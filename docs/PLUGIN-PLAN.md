@@ -1305,6 +1305,89 @@ undo states in the one history), `state/StateChunks` CLPS, `.slkit` in `ui/Prese
 | kit | `.slkit` save -> load byte-identical; with the original sample deleted and the library off it loads and renders bit for bit with no Locate banner |
 | snapshots (artifact) | dark and light at 100 %: the pattern strip with a playing slot; the Divide badge with ghost lines at ÷7; the selection bar's Divide tool |
 
+
+### M8.6 Shaping: envelope, drive, pan, filter (Kalan 2026-12-12)
+
+Added with M8.5 and for the same reason: these are new parameters and lanes, and the parameter list freezes at the
+first release (M9). Kalan's rule, which decides what belongs inside StrandLock: anything the same on every note can be
+a Cubase insert (reverb, delay, EQ, compression); anything that changes note by note has to live in StrandLock.
+Velocity amount was asked for too and already exists (`velSens`, index 44). Decisions: 7.12.
+
+**The parity rule.** Every new parameter's default, and every new lane's default, gives the M8 build's output bit for
+bit: amp envelope defaults are today's fixed 8 ms attack and 60 ms release with sustain 1, Drive 0 and a flat Drive
+lane bypass the drive stage entirely, Pan lane 0.5 is today's stereo image, resonance 0 with Low-pass is today's Tone
+filter. So every `engine/renders.json` case, every fixture and every earlier test passes unchanged. Builders confirm
+the prototype's exact envelope and filter shapes before choosing the default curves, and NOTES-M8.6 records them.
+
+**Deliverable.**
+1. **Amp envelope (ADSR).** Attack, Decay, Sustain, Release per voice, multiplied with the Volume lane (the knobs set
+   the overall shape, the lane adds the detail). A slide chain is one voice and keeps its envelope (no new attack,
+   D2); a Divide or Chop piece with Restart sample here starts a new attack. After a note's end the voice keeps
+   sounding for Release with every lane held at its last value, so a note can ring past its end; voice stealing
+   still uses its 5 ms fade. Live keys use the same envelope (the live template's Volume curve multiplies on top).
+2. **Drive (saturation) with a Drive lane.** A per-voice stage after the source and before Tone, so the Tone lane can
+   tame it. Knobs: Drive (dB), **Character** (Soft, Tape, **Harmonic**, Hard, Fold), Harmonics (even to odd balance,
+   used by Harmonic), Mix, Auto gain, Quality (oversampling). **Harmonic** adds chosen harmonics instead of clipping:
+   Chebyshev shapers T2..T5 on the level-normalised signal, the even ones (T2, T4: warm, octave-like) weighed against
+   the odd ones (T3, T5: buzzy, fifth-like) by the Harmonics knob, amount set by Drive. The **Drive lane** (new,
+   per note, its own colour) adds `v x 24 dB` on top of the knob, so single notes can be pushed harder.
+3. **Pan lane.** Per note, 0..1, default 0.5 = centre, equal-power balance of the voice's stereo output (a stereo
+   sound keeps its width and is moved, not collapsed). Per-note panning is the one thing a Cubase insert cannot do.
+4. **Tone resonance and filter type.** Resonance (0..1) and Type (Low-pass, Band-pass, High-pass) on the filter the
+   Tone lane drives. Tone 1.0 stays "open" in every type: Low-pass cutoff `60 x 2^(v x 8.3)` Hz as now; High-pass
+   cutoff `60 x 2^((1 - v) x 8.3)` Hz (so 1.0 passes everything and lowering it thins the sound); Band-pass centre
+   follows the Low-pass mapping, with its width set by Resonance. Resonance is capped below self-oscillation and the
+   M2 peak and NaN guards stay in place.
+
+**New lanes** (appended after `refresh`, so every existing lane id, mode key and fixture is unchanged; the lane list
+was always meant to grow, risks 6.1):
+
+| id | mode key | name | default v | real value | group | colour (dark / light) |
+|---|---|---|---|---|---|---|
+| drive | 9 | Drive | 0 | + v x 24 dB on top of the Drive knob | tone | `#FF3B3B` / `#C81E1E` |
+| pan | 0 | Pan | 0.5 | (v - 0.5) x 2 = -1 left .. +1 right, equal power | level | `#A9B8D0` / `#5D6B82` |
+
+Both are full lanes: nodes, Shapes, Pattern, Random, copy and paste, Divide's Slice and Repeat, and mod-wheel targets
+(wheel targets are plugin state, 2.2, so no frozen list changes). The light colours meet M2's 3:1 contrast test.
+
+**New parameters** (indices 50 on, after `bypass`; added to `docs/parameters.json` and the code in the same commit,
+because `Tests/plugin/test_params.cpp` checks the layout against the JSON; `tools/fixtures/params.js` marks them
+plugin-only, since the prototype's `defaultInst()` has no such fields):
+
+| # | id | name | type | range | default | unit | smooth |
+|---|---|---|---|---|---|---|---|
+| 50 | ampAttack | Attack | float | 0.5 .. 10000, skew centre 50 | 8 | ms | none (read at note start) |
+| 51 | ampDecay | Decay | float | 1 .. 10000, skew centre 300 | 300 | ms | none |
+| 52 | ampSustain | Sustain | float | 0 .. 1 | 1 | % | control |
+| 53 | ampRelease | Release | float | 1 .. 20000, skew centre 400 | 60 | ms | none (read at release) |
+| 54 | driveAmount | Drive | float | 0 .. 36 | 0 | dB | control |
+| 55 | driveChar | Character | choice | Soft, Tape, Harmonic, Hard, Fold | Soft | | none |
+| 56 | driveHarm | Harmonics | float | 0 (even) .. 1 (odd) | 0.5 | % | control |
+| 57 | driveMix | Drive Mix | float | 0 .. 1 | 1 | % | control |
+| 58 | driveAutoGain | Auto Gain | bool | | on | | none |
+| 59 | driveQuality | Drive Quality | choice | Off, 2x, 4x | 2x | | none (latency-free polyphase; reported 0 latency) |
+| 60 | toneRes | Resonance | float | 0 .. 1 | 0 | % | control |
+| 61 | toneType | Filter Type | choice | Low-pass, Band-pass, High-pass | Low-pass | | none |
+
+**Files.** `engine/AmpEnvelope`, `engine/Drive` (shapers, Chebyshev table, oversampler), the Tone filter's resonance
+and types, the voice chain order (source -> drive -> tone -> hollow -> pan -> amp envelope x Volume lane),
+`model` lane registry (drive, pan), `ui/theme.json` lane colours, roll modes 9 and 0, the Sample tab or a new
+**Shape** tab with the envelope, Drive and Filter knobs, `docs/parameters.json`, `tools/fixtures/params.js`,
+`Tests/engine/test_envelope.cpp`, `test_drive.cpp`, `test_pan.cpp`, `test_filter_types.cpp`.
+
+| Test | Pass criterion |
+|---|---|
+| parity | with every new parameter and lane at its default: every `engine/renders.json` case and every M0-M8.5 test passes unchanged (bit for bit where it was) |
+| envelope | Attack 100 ms: level reaches 0.99 of target within 100 ms +- 1 ms; Sustain 0.5 after Decay holds 0.5 within 1e-3; Release 2 s rings 2 s past the note end (> -60 dB at 1.9 s, silent by 2.1 s); a slide chain shows no second attack; a restarted Divide piece does |
+| drive bypass | Drive 0 with a flat Drive lane: output bit for bit with the stage removed |
+| drive aliasing | a 5 kHz sine at 48 kHz, Drive 24 dB, Hard: at Quality 4x at most -60 dB of energy off the harmonic lines; Off is printed only |
+| Harmonic | a 200 Hz sine, Character Harmonic: Harmonics 0 puts at least 20 dB more energy in the 2nd and 4th harmonics than the 3rd and 5th; Harmonics 1 the reverse |
+| auto gain | each Character at Drive 0, 12, 24, 36 dB on pink noise: RMS within 1.5 dB of the dry signal with Auto Gain on |
+| pan | lane 0 and 1 put the mono test tone at least 60 dB down in the far channel; 0.5 is bit for bit with M8; a stereo source keeps its inter-channel correlation within 0.01 |
+| filter | High-pass at Tone 1.0 within 0.1 dB of flat from 20 Hz to 20 kHz; Resonance 1 never self-oscillates (silence in = silence out after 1 s) and the peak guard holds |
+| CPU | 16 voices x 8 heads, Drive 4x on every voice at 96 kHz: printed against the M8 figure, gate faster than real time |
+| snapshots (artifact) | dark and light: modes 9 and 0 with drawn lanes; the Shape tab with all knobs |
+
 ### M9 Release
 
 **Deliverable.** Factory sound and clip presets built on the starter sounds, README in GrainLock's style (PROMPT 15:
@@ -1894,6 +1977,18 @@ reviewed; these decisions hold whatever that order is.
 6. **A drag-out of plain MIDI notes** (the pattern's notes onto a Cubase track, without the curves) is wanted later,
    not in v1; it waits for the drag sources and goes to v1.1.
 
+
+### 7.12 M8.6: Kalan's decisions (2026-12-12)
+
+1. **All four shaping additions go in v1, before the freeze:** the amp envelope, Drive with its lane, the Pan lane,
+   and Resonance with a filter type. Velocity amount already exists (`velSens`).
+2. **Harmonic saturation is one of the Drive characters** (Kalan asked for it by name): adding even or odd
+   harmonics, not just clipping.
+3. **Drive and Pan are visible lanes with their own colours,** drawn per note like Tone and Formant.
+4. **No built-in reverb, delay or LFO in v1:** Cubase inserts do whole-track effects better, and lane patterns
+   already give per-note wobble.
+5. The defaults reproduce today's sound exactly, so M0-M8.5 never change.
+
 ---
 
 ## 8. Deviations
@@ -2024,7 +2119,9 @@ reviewed; these decisions hold whatever that order is.
 **Kalan's additions (2026-12-12):** Divide (1..128 by wheel or typing), the 16-pattern bank with trigger notes, and
 presets and kits that carry their sample. They are milestone M8.5 (section 4) with the decisions in 7.11. Two
 defaults there are worth a yes from Kalan before M8.5 starts: (a) a trigger starts its pattern at the note (Start: From
-the note), with Locked to the song as the switch; (b) a trigger note's velocity is ignored in v1.
+the note), with Locked to the song as the switch; (b) a trigger note's velocity is ignored in v1. Kalan said yes
+to both the same day. Later that day he added M8.6 (envelope, Drive with Harmonic, the Pan lane, resonance and
+filter type; decisions 7.12).
 
 ---
 
