@@ -25,7 +25,9 @@ everywhere: MIDI 60 = C3.
 lanes. *Lane*: a 0..1 curve over a note (nodes plus an optional generator). *Snapshot*: the compiled, read-only form
 of a clip the audio thread plays. *Voice*: one sounding note (a chain of slid notes is one voice). *Head*: one of up
 to 8 playheads inside a voice. *Grain*: one windowed read. *Tick*: the 32-sample control step. *Inst*: the
-instrument settings (BLUEPRINT 1.4).
+instrument settings (BLUEPRINT 1.4). *Pattern* (M8.5): one clip in the bank; *Bank*: the 16 patterns an instance
+holds; *Trigger note*: a Cubase MIDI note in the trigger zone that plays a pattern; *Divide*: splitting a note into
+N equal pieces of its own length (M8.5).
 
 ---
 
@@ -544,6 +546,15 @@ full up is exactly +1); CC64 >= 64 -> sustain; CC120/CC123 -> `allNotesOff`; whi
 CC is reported to the UI (M8). JUCE's VST3 wrapper turns Cubase's controller parameters back into MIDI (7-bit,
 risks 6.4).
 
+**Triggered play (M8.5, Kalan 2026-12-12).** With the bank's Play switch on Triggered, MidiRouter sends note on/off
+inside the trigger zone (16 notes from `triggerZoneStart`, default MIDI 0 = C-2) to `Engine::triggerPattern(slot,
+sampleOffset)` / `releasePattern(slot)` instead of `noteOn` / `noteOff`; every note outside the zone is a live key as
+above. HostSync gives the clip clock `beat = ppq - patternOrigin` instead of `ppq - clip.offsetBeats`, where
+`patternOrigin` is the trigger's host beat (Start: From the note) or the song's bar 1 plus `offsetBeats` (Start:
+Locked to the song). With Play on Follow song (the default, and every state saved before M8.5) nothing in this
+section changes: the selected pattern plays exactly as the single clip does today. Section 4, M8.5 and 7.11 hold the
+rules.
+
 ### 1.11 CMake and CI
 
 - `CMakeLists.txt` (GrainLock's, adapted): `project(StrandLock VERSION 0.1.0)`, C++20, `CMAKE_MSVC_RUNTIME_LIBRARY
@@ -753,7 +764,8 @@ Then chunks:        u32 tag (FourCC) | u16 chunkVersion | u16 flags | u32 payloa
 | `SMPL` | 1 | u8 kind (0 starter, 1 file). Starter: str8 id, i32 seed. File: str16 path, u64 fileSize, 32-byte SHA-256 of the original bytes, f64 fileSampleRate, u32 channels, u64 fileFrames, u64 loadedStartFrame, u64 loadedFrames (the part loaded from a long file, in the original file's frames; 0 and fileFrames for a whole file), str16 displayName. Embedding: u8 keepInProject (the project's "Keep the sound in the project" toggle: 1 on, the default; 0 off), u8 embedAnswer (this file's answer to the 20-50 MB question: 0 not asked, 1 yes, 2 no, 3 just the Region). Analysis cache: u8 analysed, u8 hasPitch, f64 midi, f64 cents, u8 hasKey, u8 key, str8 scale, u8 partCount, parts (u8 kind, f64 start, f64 end, f64 bpm, u8 tempoFound, str8 label: the prototype's labels hold the part's time, so they are stored, not rebuilt). A cache this version cannot read is dropped and the sound analysed again. | M0 (starter), M7 (file) |
 | `SAUD` | 1 | optional embedded audio: u8 encoding (0 = the original file's bytes, 1 = FLAC 24-bit excerpt, 2 = int16 PCM interleaved), u32 channels, f64 sampleRate, u64 excerptStartFrame, u64 excerptFrames (in the original file's frames; the loaded range for encodings 0 and 2), u64 byteLength, bytes | M7 |
 | `UIST` | 1 | u8 theme (0 dark, 1 light), u16 uiScalePercent, u16 logicalWidth, u16 logicalHeight, u8 mode (1..8), str8 subLane, str8 tab, u8 folded, f32 zoomH, f32 zoomV, f64 scrollBeat, f32 scrollRow, f32 gridBeats (0 = free), u8 scope (each/across), u16 copyMask, f64 stripViewA, f64 stripViewB | M0 (+ fields appended by M4-M6) |
-| reserved | | `CLPL` clip lanes (v1.1), `CLPS` clip slots (v1.2), `HEAD` per-head table, `MACR` macro assignments, `MODM` modulation matrix | later |
+| `CLPS` | 1 | the pattern bank (pulled forward from v1.2 into M8.5, Kalan 2026-12-12). u8 play (0 Follow song, the default; 1 Triggered), u8 start (0 From the note, the default; 1 Locked to the song), u8 triggerZoneStart (MIDI 0..112, default 0 = C-2), u8 selectedSlot (0..15), u8 slotCount = 16; then per slot 0..15: str8 name, u8 used, and for used slots 1..15 a u32 length + a CLIP payload in the CLIP record layout (slot 0 is the `CLIP` chunk itself, so a state without `CLPS` is a one-pattern bank on Follow song and loads exactly as before). (append-only) | M8.5 |
+| reserved | | `CLPL` clip lanes (v1.1), `HEAD` per-head table, `MACR` macro assignments, `MODM` modulation matrix | later |
 
 **The CLIP records.** Every record starts with its own length, so a later version can add fields to any of them (A8
 chance and every-other-pass, risks 5.3 mute and sample slots, more note sample settings: H5, E4) without breaking a
@@ -809,7 +821,10 @@ gen record      u16 recordLength | str8 kind | str8 shape | str8 rate | f64 d0, 
   accepted (it keeps a running encoded size; each note's size is cached by its serial) and refuses an edit that would
   pass either, leaving the clip unchanged and naming the cap in a toast, exactly as Chop refuses. That covers
   Duplicate, Paste, Rec (the pass stops adding notes and says so), import (refused whole) and every tool. Every count
-  is validated against the bytes left in its record before any allocation.
+  is validated against the bytes left in its record before any allocation. **The bank (M8.5):** the two clip caps
+  apply to the whole bank (the `CLIP` chunk plus every pattern in `CLPS`, notes and bytes added up), so
+  `totalLength` keeps its limit; the `CLPS` chunk is exempt from the 1 MiB rule and counts against `kMaxClipBytes`
+  instead. Divide, pattern Duplicate and pattern paste refuse past either cap like every other tool.
 - An id longer than 255 UTF-8 bytes (possible only in an imported prototype save) is replaced at import by
   `normalizeNote`'s deterministic missing-id rule (8.2 #27).
 - The clip decoder rebuilds notes through `model::normalizeNote`, so even a valid-looking but odd chunk (NaN nodes,
@@ -844,7 +859,16 @@ never blocked.
 the Dice pins (the prototype's `strandlock_v4_pins`), the last sound preset (`strandlock_v4_lastpreset`) and the
 library switch. **User presets** (M8, the prototype's "My presets"): `Documents\StrandLock\Presets\<name>.slsound` is
 a StrandLock state blob holding PARM with only the parameters a sound preset touches (`touchedBy` has
-`soundPreset`), INST (seed) and SMPL (the sound reference, no audio); `<name>.slclip` holds a CLIP chunk.
+`soundPreset`), INST (seed), SMPL (the sound reference) and **SAUD: the sound's audio, embedded by default** (Kalan
+2026-12-12: a preset travels with its sample). The embed follows the project's rules above (the original bytes up to
+20 MB without asking; 20-50 MB asks Yes / Just the Region / Link only; above 50 MB the Region excerpt) and the save
+box has a **Link only (smaller file)** switch that writes no SAUD. A starter sound never writes SAUD (it is rebuilt
+from its id and seed). Loading a `.slsound` finds its sound in the usual order (path by SHA-256, library, the
+preset's own SAUD, Locate), so a preset copied to another computer just plays. `<name>.slclip` holds a CLIP chunk
+(the selected pattern; patterns are clips, so a clip preset loads into the selected slot). **Whole instruments**
+(M8.5): `<name>.slkit` is the full state blob (PARM, INST, SMPL, SAUD embedded as for `.slsound`, CLIP, CLPS):
+sound, sample, every pattern and every curve in one file, under a third "Kits" menu; loading one is one undo step
+and replaces the whole instrument.
 
 **Prototype saves (M8, `state/PrototypeImport`).**
 - **Getting the file.** Neither prototype can export a save (both keep it in the browser's storage), so the README
@@ -1180,7 +1204,8 @@ SMPL file references and SAUD, `ui/strip/PartChips`, suggestion line, `Tests/ana
 **Deliverable.** Rec through an audio-thread queue (risks 8.2) with velocity, bend (with bendRange), wheels and CC64,
 one undo step per pass; the live template (A4, if cheap: a chosen note's lanes shape live keys; its note id in INST);
 the Mod wheels tab with MIDI Learn and Let go (targets and CCs in INST); Sound and Clip preset menus kept separate
-(U4) plus user presets (`.slsound` / `.slclip`, section 3); prototype save import (Paste or drop, section 3); notes
+(U4) plus user presets (`.slsound` with its sample embedded by default and a Link only switch, `.slclip`, section 3);
+prototype save import (Paste or drop, section 3); notes
 that cross the loop end hold on (F3); Vibrato Sync.
 
 **Files.** `doc/Recorder.*`, engine RecTap (`rt::SpscFifo<RecEvent, 8192>`), `ui/tabs/ModWheelsTab`, `ui/PresetMenus`,
@@ -1194,15 +1219,98 @@ that cross the loop end hold on (F3); Vibrato Sync.
 | Rec lanes | a bend of +1 at bendRange 7 records +7 st (pitch lane 0.5 + 7/24 within 1e-6); wheel curves simplified with RDP 0.012 stay within 0.012 of the played values |
 | Rec undo | one pass = 1 undo step; Overdub/Replace per open question 2; a pass that reaches 4096 notes stops adding notes with a toast, and the pass so far is still 1 undo step |
 | presets | loading each of the 8 sound presets changes 0 clip bytes; loading each of the 12 clip presets changes 0 parameters; user preset save -> load is byte-identical (the `.slsound` / `.slclip` file) |
+| preset carries its sample (Kalan 2026-12-12) | a `.slsound` saved from a user file (the `TestSignals` WAV, about 2 MB) holds SAUD; with the original file deleted and the library off it loads and renders bit-identical to before the delete, with no Locate banner; with Link only on it holds no SAUD and shows the Locate banner; a starter-sound preset holds no SAUD; the 20-50 MB question and the 50 MB Region rule behave as the M7 embedding tests |
 | import | each of the 4 prototype saves imports to `state/import.json`: the clip exactly (node values within 1e-12), the clip settings and UIST fields exactly, INST fields exactly, and parameter fields within `(double)(float)` of the fixture's value (1.6 #12); the import is 1 undo step; "Paste prototype save" with the same text gives the same result |
 | F3 tie across the loop | a note crossing the clip end: min envelope across the loop point > 0.999, playhead continues within 0.002; with `tieAcrossLoop` off every `engine/renders.json` case still passes |
 | Vibrato Sync | synced 1/8 at 120 bpm: vibrato period = 0.25 s within 1 %; Free is bit-identical to M3 |
+
+### M8.5 Patterns and Divide (Kalan 2026-12-12)
+
+Added after M8 and before M9 because it changes the saved state (the `CLPS` chunk), which freezes at the first
+release. It adds no parameters, so the frozen parameter list (M9) is unchanged. Decisions: 7.11.
+
+**Deliverable.**
+1. **Divide.** Split a note into N equal pieces of *its own* length, N = 1..128, by mouse wheel or by typing.
+   - Model: `model::divide(clip, ids, count, curves, maxNotes)` built on Chop's piece code (piece 0 keeps the note's
+     id and incoming links, the note's own link moves to the last piece, pieces after the first get Restart sample
+     here, a 'different' generator keeps the original's key, Y7). Piece k runs from `s + l*k/N` to `s + l*(k+1)/N`,
+     each edge computed by multiplication (never a running sum), so the last piece ends exactly at `s + l`. N = 1
+     changes nothing and pushes no undo step. Each selected note is divided by its own length.
+   - Curves: **Slice** (default, as Chop: each piece gets its own part of every lane, `sliceNodes`) or **Repeat**
+     (each piece gets the whole lane squeezed into it, generators copied as they are). The choice sits in the Divide
+     badge and the selection bar and is remembered per user.
+   - Gesture (Build mode only; lane modes never divide, the lock rule): click a note to select it; with the pointer
+     over a selected note, the wheel opens a Divide preview: a "÷N" badge by the pointer and ghost cut lines on every
+     selected note. Wheel up = N + 1, down = N - 1 (clamped 1..128); Shift + wheel steps through 1, 2, 3, 4, 6, 8, 12,
+     16, 24, 32, 48, 64, 96, 128. Smooth-scroll devices accumulate to one step per wheel notch. Click or Enter
+     commits; Esc, or moving the pointer off the selected notes, cancels with nothing changed. The wheel over empty
+     roll or unselected notes keeps its normal scroll and zoom.
+   - Typing: while the badge shows and Keys is on, digits type N (Backspace edits, Enter commits). With Keys off
+     (keys belong to Cubase, M4), double-clicking the badge opens a number box. The selection bar gets a **Divide**
+     tool with the same number box and the Slice / Repeat switch.
+   - Preview pushes 0 undo steps and publishes 0 snapshots (as U6 ghosts); a commit is 1 undo step "Divide (÷N)".
+     Past 4096 notes (or the byte cap) it refuses with a toast, as Chop does.
+   - Very short pieces: 128 pieces of a quarter note at 120 bpm are about 3.9 ms long. Every restarted piece fades in
+     and the piece before it fades out over min(the engine's restart fade, a quarter of the piece), so a fine divide
+     stutters without clicking. If the engine has no restart fade today, P3 adds one and NOTES-M8.5 records it.
+2. **The pattern bank.** Each instance holds 16 patterns (slot 1 is today's clip). A pattern is a full clip (its own
+   bars, loop, notes, lanes and Divide results); the sound, the Sample tab, macros and mod wheels are shared.
+   - **Play: Follow song** (default; every older state loads this way): the selected pattern plays with the song
+     exactly as the single clip does today (1.10 unchanged).
+   - **Play: Triggered**: a Cubase note in the trigger zone (16 notes from `triggerZoneStart`, default C-2..D#-1,
+     out of the way of playable keys) plays that slot's pattern: it starts at the note-on sample, plays while the
+     note is held (looping if the pattern's loop is on, otherwise once to its end), and its voices release at the
+     note-off. One pattern plays at a time: a new trigger releases the old pattern's voices and starts the new one on
+     its sample; the old trigger's note-off then does nothing. The trigger note's pitch only picks the slot (no
+     transpose) and its velocity is ignored in v1 (the pattern's own velocities play). Notes outside the zone are
+     live keys as always; Rec records them into the selected pattern and never records trigger notes.
+   - **Start: From the note** (default): the pattern's bar 1 is the trigger's note-on, so a trigger copied anywhere in
+     Cubase plays the same thing. **Start: Locked to the song**: the pattern's bar 1 is the song's bar 1 plus
+     `offsetBeats` (pattern position = song position modulo its length), so pressing Play in the middle of a long
+     trigger note is always in step. With From the note, Play started inside a held trigger plays the pattern from
+     its own start at that point (if Cubase chases the note at all); the README says to start before the trigger or
+     use Locked.
+   - Engine: every used pattern is compiled to its snapshot ahead of time (one `SnapshotCache` per slot), so a trigger
+     only switches which snapshot the clip scheduler reads, at the trigger's sample: no compile, allocation or lock
+     on the audio thread.
+   - UI: a pattern strip above the roll: 16 slots with name, trigger-note label (Cubase naming) and a light while
+     playing; click a slot to edit it (not an undo step); right-click Rename, Duplicate to next empty slot, Copy,
+     Paste, Clear (1 undo step each); the Play and Start switches and the trigger zone box beside it. Each slot has a
+     drag handle that drags a one-note MIDI clip (its trigger pitch, the pattern's length) onto a Cubase track,
+     built on the M7 drag sources once Kalan's checklist answers allow (7.9 (f)); if Cubase will not take the drag,
+     the handle is hidden and the README shows how to draw trigger notes.
+3. **Kits.** `.slkit` saves and loads the whole instrument (section 3) under a "Kits" menu.
+4. **Checklist and README.** A `docs/CUBASE-CHECKLIST.md` M8.5 section: trigger notes at C-2 play their patterns;
+   does Cubase send a chased note-on when Play starts inside a trigger note (Preferences > MIDI > Chase Events); the
+   slot drag handle onto a MIDI track. README sections for Divide, the bank, triggers and kits go into M9's README.
+
+**Files.** `model/Divide` (or `model::divide` beside `chop`), `model/Bank`, `doc/BankDocument` (selected slot, per-slot
+undo states in the one history), `state/StateChunks` CLPS, `.slkit` in `ui/PresetMenus`, `engine` trigger path
+(`triggerPattern`, `releasePattern`, per-slot snapshots), `host/MidiRouter` (trigger zone), `host/HostSync`
+(`patternOrigin`), `ui/roll/DivideGesture` (pure state machine like `RollGestures`), `ui/roll/DivideBadge`,
+`ui/roll/SelectionBar` (Divide tool), `ui/bank/PatternStrip`, `Tests/model/test_divide.cpp`,
+`Tests/ui/test_divide_gesture.cpp`, `Tests/plugin/test_bank_state.cpp`, `test_kit.cpp`,
+`Tests/engine/test_triggers.cpp`, `test_divide_fades.cpp`, `Tests/ui/test_pattern_strip.cpp`.
+
+| Test | Pass criterion |
+|---|---|
+| divide (model) | every fixture note x N = 1..128: N pieces, starts and lengths add up exactly, the last end equals `s + l` bit for bit; Slice lanes equal `sliceNodes` at the same edges; Repeat lanes equal the note's lanes node for node; ids, links, Restart and the 'different' key as Chop; N = 1 returns the same clip; past 4096 notes refused with the clip unchanged |
+| divide (gesture) | wheel steps and the Shift ladder give the expected N; Esc and pointer-off cancel with 0 changes; commit = 1 undo step; preview = 0 undo steps and 0 snapshots; digits type N only with Keys on (with Keys off every key passes to Cubase, M4's test); 500 seeded wheel and key events in each lane mode: 0 notes divided |
+| divide (sound) | a quarter note at 120 bpm, 48 kHz, divided by 128 on Tape and on Voice: 128 piece onsets; peak <= 0.98; largest sample step at piece edges < 1.5 x the largest step inside pieces |
+| bank state | a state with no CLPS loads as one pattern on Follow song and renders bit for bit with the M8 build; CLPS round trip byte-identical; section 3's truncation, corruption and forward-compatibility tests with CLPS present; the caps count the whole bank |
+| Follow song parity | every `engine/renders.json` case and every M2 host-sync test passes unchanged with a 16-pattern bank on Follow song |
+| triggers | triggers at sample offsets 0, 1 and 511 in 512-sample blocks: the pattern's first note starts exactly at the trigger sample plus its own start; note-off releases; a second trigger replaces the first on its sample; loop off ends at the pattern length; zone edges (`triggerZoneStart - 1` and `+ 16`) are live keys; Follow song treats the zone as live keys |
+| Locked to the song | Play started at 10 seeded positions inside a held trigger: after the bounded chase (1.8) the output equals the same span of an uninterrupted render bit for bit |
+| allocations | 100 triggers a second across all 16 slots for 60 s: 0 allocations on the audio thread (Debug CRT), no snapshot built on it |
+| kit | `.slkit` save -> load byte-identical; with the original sample deleted and the library off it loads and renders bit for bit with no Locate banner |
+| snapshots (artifact) | dark and light at 100 %: the pattern strip with a playing slot; the Divide badge with ghost lines at ÷7; the selection bar's Divide tool |
 
 ### M9 Release
 
 **Deliverable.** Factory sound and clip presets built on the starter sounds, README in GrainLock's style (PROMPT 15:
 download, install to `C:\Program Files\Common Files\VST3`, rescan, Instrument track, drag a sample in, the modes table
-with every gesture and key, mod wheels and MIDI Learn, recording, Quick Controls, ASIO-Guard note, how to report a
+with every gesture and key, mod wheels and MIDI Learn, recording, Divide, the pattern bank and trigger notes (M8.5),
+kits and presets that carry their sample, Quick Controls, ASIO-Guard note, how to report a
 problem with Cubase version, sample rate, buffer and the sample used), committed sound fingerprints, the frozen
 parameter copy `docs/parameters-v1.json`, and `tools/check-params.js` (fails CI if a released id, range or choice
 list changes). Tag only when Kalan says so.
@@ -1745,7 +1853,8 @@ files where a part needs them. The model (M1) changes only as F3 needs; any othe
 5. **Presets.** Sound presets (8) and Clip presets (12: PROMPT's 6 and 6 added, 8.2 #23) are two separate menus
    (U4). A sound preset changes no clip byte, a clip preset no parameter. User presets follow section 3
    (`Documents\StrandLock\Presets\<name>.slsound` and `<name>.slclip`) and show under "My presets" in each menu; a
-   save followed by a load gives the same file byte for byte.
+   save followed by a load gives the same file byte for byte. A `.slsound` embeds its sample by default with a Link
+   only switch (section 3, Kalan 2026-12-12).
 6. **Prototype import** follows section 3 exactly: v3 and v4 saves, "Paste prototype save" or a dropped `.json` or
    `.txt` file holding a save; one undo step "Import prototype save"; settings the prototypes never had get the
    plugin's defaults (beatsPerBar 4, offsetBeats 0, tieAcrossLoop on); it never changes the loaded sound's audio.
@@ -1763,6 +1872,27 @@ files where a part needs them. The model (M1) changes only as F3 needs; any othe
    10-minute load is accepted; (f) the drag sources wait for Kalan's checklist answers; (g) the plan-text updates
    NOTES-M7 lists (1.1's sixth analysis file, 1.11's sanitizer groups, 8.2 rows for decision 3 and the input guards)
    are folded in at M9.
+
+
+### 7.11 M8.5: Kalan's decisions (2026-12-12)
+
+From a design talk with Kalan, before M8 started. The architect writes the M8.5 order and ownership (parts P1 Divide,
+P2 bank model, state and kits, P3 engine and host triggers, P4 pattern strip, drag handle and checklist) when M8 is
+reviewed; these decisions hold whatever that order is.
+
+1. **Notes are built inside StrandLock; Cubase arranges.** StrandLock stays a clip instrument that outputs audio live
+   (no export step while working; Render in Place only to commit or save CPU). The detail (pieces, curves) lives in
+   StrandLock; Cubase shows simple trigger notes. Kalan chose this over Note Expression or MIDI-out designs.
+2. **Divide is wanted for every count up to 128**, by wheel and by typed value, splitting by the note's own length
+   (not the grid). Slice is the default curve behaviour (it matches Chop); Repeat is the switch.
+3. **Pattern triggers over a locked timeline.** Kalan's words: build phrases in StrandLock, then copy and move the
+   trigger notes in Cubase so the music moves with them; editing a pattern once changes every copy.
+4. **Presets carry their sample** (embedded by default, Link only as the option), and a whole-instrument kit file
+   exists. Project embedding stays as M7 built it (on by default), so no separate "collect samples" button is needed.
+5. **Defaults chosen here, open to change by Kalan:** Start From the note (Locked as the switch); one pattern at a
+   time; trigger velocity ignored; trigger zone at C-2; 16 slots.
+6. **A drag-out of plain MIDI notes** (the pattern's notes onto a Cubase track, without the curves) is wanted later,
+   not in v1; it waits for the drag sources and goes to v1.1.
 
 ---
 
@@ -1889,6 +2019,12 @@ files where a part needs them. The model (M1) changes only as F3 needs; any othe
 7. **Quick Controls:** a one-time README step is fine if Cubase does not pick the macros up by itself. M9.
 8. **Lock at 96 kHz:** keep the prototype's thinning (the newest Lock note plays 4 of its 8 heads at B = 96).
 9. **Play inside long notes:** keep the bounded chase (1.8); such notes may come in up to about 0.35 s after Play.
+
+
+**Kalan's additions (2026-12-12):** Divide (1..128 by wheel or typing), the 16-pattern bank with trigger notes, and
+presets and kits that carry their sample. They are milestone M8.5 (section 4) with the decisions in 7.11. Two
+defaults there are worth a yes from Kalan before M8.5 starts: (a) a trigger starts its pattern at the note (Start: From
+the note), with Locked to the song as the switch; (b) a trigger note's velocity is ignored in v1.
 
 ---
 
