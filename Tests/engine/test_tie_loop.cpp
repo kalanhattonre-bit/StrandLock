@@ -324,9 +324,11 @@ SL_TEST ("engine", tieLoopHostCycle)
     // A no-op is not a pass: a cycle of 3.5 beats does not meet the clip's end, so its wrap is a jump, and the note stops.
     const Played jumped = cycled (3.5);
     const std::int64_t wrap = 7 * kBeat / 2;
-    note (fmt ("the host cycles over 3.5 beats: min envelope %.6f, rms after its wrap %.6f", jumped.minEnv, rig::rms (jumped.L, wrap + 4000, n)));
-    check (jumped.minEnv < 0.5 && rig::rms (jumped.L, wrap + 4000, n) < 1e-4 && rig::rms (jumped.L, 3 * kBeat, wrap) > 0.05,
-           "negative control: a cycle that does not fit the clip jumps, so the note stops at the wrap");
+    // (the ramp source's right channel is a steady 0.5; its left one is still quiet this early in the sound)
+    const double before = rig::rms (jumped.R, 3 * kBeat + 2400, wrap), stopped = rig::rms (jumped.R, wrap + 4000, n);
+    note (fmt ("the host cycles over 3.5 beats: rms %.6f before its wrap, %.6f after it, min envelope %.6f", before, stopped, jumped.minEnv));
+    check (before > 0.05 && stopped < 1e-4 && jumped.minEnv < 0.5,
+           fmt ("negative control: a cycle that does not fit the clip jumps, so the note stops at the wrap (rms %.4f, then %.6f)", before, stopped));
 }
 
 SL_TEST ("engine", tieLoopWholeLoopNote)
