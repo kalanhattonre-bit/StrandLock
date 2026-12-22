@@ -261,6 +261,12 @@ namespace sl::ui
     void FlatButton::setIcon (Icon i)                           { icon = i; repaint(); }
     void FlatButton::setFontPx (float px)                       { fontPx = px; repaint(); }
 
+    void FlatButton::setOnColour (Tok colour)
+    {
+        onColour = colour;
+        repaint();
+    }
+
     int FlatButton::preferredWidth() const
     {
         float w = 2.0f * kPadX;
@@ -303,7 +309,7 @@ namespace sl::ui
         }
         else if (on)
         {
-            fill = edge = theme (Tok::acc);
+            fill = edge = theme (onColour);
             ink = theme (Tok::onacc);
         }
         if (! on && isMouseOver && enabled)
@@ -476,6 +482,12 @@ namespace sl::ui
             case Icon::stop:
             {
                 g.fillRoundedRectangle (juce::Rectangle<float> (s * 0.62f, s * 0.62f).withCentre (c), 1.0f);
+                break;
+            }
+
+            case Icon::record:
+            {
+                g.fillEllipse (juce::Rectangle<float> (s * 0.66f, s * 0.66f).withCentre (c));   // Rec (M8): the prototype's dot
                 break;
             }
 

@@ -397,6 +397,9 @@ namespace sl::ui::roll
         /** A short message in the toast, for ms milliseconds. */
         void toast (const std::string& text, int ms = 2400) const;
 
+        /** A slider is held: what it did so far is not an undo step yet (M8 W3: Rec's notes wait for it). */
+        bool isUnfinished() const { return live.has_value() && live->dirty && host.doc.current() == live->last; }
+
     private:
         struct Live
         {

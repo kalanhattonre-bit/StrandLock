@@ -300,8 +300,10 @@ void StrandLockEditor::takeDisplayFrame()
 
 void StrandLockEditor::timerCallback()
 {
-    // 30 Hz: the controls and the heads; 15 Hz: the rest of the page; 10 Hz: free old versions (plan 1.3).
+    // 30 Hz: the controls and the heads, and what Rec and MIDI Learn heard (M8 W3); 15 Hz: the rest of the page; 10 Hz: free
+    // old versions (plan 1.3).
     ++ticks;
+    proc.hearAudioThread();
     if (ticks % 2 == 0)
     {
         refreshNow();

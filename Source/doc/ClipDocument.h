@@ -105,6 +105,10 @@ namespace sl::doc
             hands it to the SnapshotPublisher and drops its encoded CLIP payload). */
         std::function<void (const model::ClipPtr&, std::uint64_t version)> onClipChanged;
 
+        /** Called before an edit (apply; setNonParam and setInstState with other values), with no lock held, on the thread
+            that makes it: M8 W3's Rec makes the notes it added so far their own undo step first (sl-ui.js setClip, setInst). */
+        std::function<void()> onBeforeEdit;
+
         //==========================================================================================
         // The roll's state (PLUGIN-PLAN 7.6: selection, mode, active lane). Read from any thread; changed on the
         // message thread. Every new clip version drops what it no longer holds: selected notes that are gone (the

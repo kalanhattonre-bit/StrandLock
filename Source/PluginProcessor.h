@@ -7,13 +7,16 @@
 #include "doc/ClipDocument.h"
 #include "doc/CommandQueue.h"
 #include "doc/EditHistory.h"
+#include "doc/Recorder.h"
 #include "doc/SampleManager.h"
 #include "doc/SnapshotPublisher.h"
 #include "engine/DisplayFrame.h"
 #include "engine/Engine.h"
+#include "engine/RecTap.h"
 #include "engine/SampleData.h"
 #include "host/HostInfo.h"
 #include "host/HostSync.h"
+#include "host/MidiRouter.h"
 #include "params/ParamBridge.h"
 #include "params/ParameterLayout.h"
 #include "rt/VersionExchange.h"
@@ -25,6 +28,8 @@
 
 #include <array>
 #include <atomic>
+#include <functional>
+#include <limits>
 #include <memory>
 #include <mutex>
 #include <optional>
@@ -414,9 +419,52 @@ public:
     std::uint32_t getUiStateChanges() const noexcept { return uiStateChanges; }
 
     /** UI -> audio commands (doc/CommandQueue.h): processBlock drains it at the start of every block. Auditions,
-        "Let go" of a wheel and all notes off play now; the previewStart / previewStop commands and MIDI Learn (M8)
-        are taken and ignored (Preview's switch is setPreview below). */
+        "Let go" of a wheel, MIDI Learn, the Mod wheels tab's controls and all notes off play now; the previewStart /
+        previewStop commands are taken and ignored (Preview's switch is setPreview below). */
     sl::doc::CommandQueue& getCommandQueue() noexcept { return *commands; }
+
+    //----------------------------------------------------------------------------------------------
+    // Rec (M8 W3, PLUGIN-PLAN 7.10 decisions 1 and 2; doc/Recorder.h). Message thread unless it says otherwise.
+
+    /** The Rec button. On: the keys played while the clip plays (Cubase's Play or Preview) become notes of the clip. Off:
+        the keys still down end here, and the pass is one undo step. Not saved with the project; loading a project turns it
+        off. */
+    void setRecArmed (bool on);
+    bool isRecArmed() const noexcept { return recTap->isArmed(); }
+
+    /** Takes what the audio thread heard: Rec's notes, and a CC MIDI Learn found. The processor's 10 Hz timer calls it (so
+        Rec works with the window closed), the editor's timer 30 times a second. */
+    void hearAudioThread();
+
+    /** The notes Rec has added so far become one undo step now: "Record (n notes)". Undo, Redo, presets and imports call it
+        first; every other edit does it through the document (ClipDocument::onBeforeEdit) and pushUndoStep. */
+    void finishRecPass();
+
+    /** Notes Rec has added that are no undo step yet. */
+    int getRecPassNotes() const noexcept { return recorder->passNotes(); }
+
+    /** The roll says while a drag or a slider is held (nullptr: never). Every step of one starts from the clip it began with,
+        so a note recorded meanwhile would be lost: Rec's notes wait, and join the clip when it ends. */
+    void setEditHeldCheck (std::function<bool()> isHeld) { editHeld = std::move (isHeld); }
+
+    //----------------------------------------------------------------------------------------------
+    // The mod wheels (M8 W3, 7.10 decision 3). They move only the keys played live. Message thread.
+
+    /** MIDI Learn for a wheel (0 = Mod 1, 1 = Mod 2): the next CC that moves becomes its CC, one undo step "Learn CC". -1, or
+        the wheel that is learning already: stops learning. */
+    void learnWheel (int wheel);
+    int getLearningWheel() const noexcept { return learning; }
+
+    /** What a wheel moves: a lane's index, or -1 for nothing. One undo step "Mod 1 target". */
+    void setWheelTarget (int wheel, int lane);
+
+    /** What the audio thread plays now (any thread): a wheel's value, NaN while the lanes rule; the bend; the pedal. */
+    float getWheelValue (int wheel) const noexcept { return shownWheel[wheel == 1 ? 1 : 0].load (std::memory_order_relaxed); }
+    float getBendValue() const noexcept { return shownBend.load (std::memory_order_relaxed); }
+    bool isSustainDown() const noexcept { return shownSustain.load (std::memory_order_relaxed); }
+
+    /** Rec's ear on the audio thread (for the tests). */
+    sl::engine::RecTap& getRecTap() noexcept { return *recTap; }
 
     //----------------------------------------------------------------------------------------------
     // Preview (U5, plan 1.10, 7.8 decision 3).
@@ -560,6 +608,18 @@ private:
     std::atomic<std::uint32_t> previewStops { 0 };
     std::atomic<bool> previewPlaying { false };
     std::atomic<std::uint64_t> blocksProcessed { 0 };
+
+    // Rec (M8 W3): the audio thread's ear with its queue (on the heap: about 800 KB), the message thread's note builder, MIDI
+    // Learn, and what the audio thread shows of the wheels.
+    std::unique_ptr<sl::engine::RecTap> recTap = std::make_unique<sl::engine::RecTap> (*engine);
+    std::unique_ptr<sl::doc::Recorder> recorder;
+    std::function<bool()> editHeld;
+    std::atomic<bool> recForget { false };   // a state load came (it may run on another thread)
+    sl::host::MidiLearn midiLearn;
+    int learning = -1;                       // message thread: the wheel MIDI Learn is armed for
+    std::array<std::atomic<float>, 2> shownWheel { std::numeric_limits<float>::quiet_NaN(), std::numeric_limits<float>::quiet_NaN() };
+    std::atomic<float> shownBend { 0.0f };
+    std::atomic<bool> shownSustain { false };
 
     // The document and its hand-offs. Declared before the two threads below, so they outlive them.
     sl::doc::ClipDocument clipDoc { nonParam };

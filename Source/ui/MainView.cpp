@@ -12,6 +12,7 @@
 #include "ui/tabs/MacrosTab.h"
 #include "ui/tabs/NoteSettingsTab.h"
 #include "ui/tabs/SampleTab.h"
+#include "ui/tabs/ModWheelsTab.h"
 #include "ui/tabs/SlidesTab.h"
 #include "ui/tabs/SoundTab.h"
 
@@ -27,7 +28,7 @@ namespace sl::ui
         constexpr int kHintHeight = 30;
         constexpr int kPaneScrollBar = 8;
         constexpr int kMinScrollingPane = 32 + 2 * 2 * kPaneScrollBar;   // LookAndFeel_V2: minimum thumb = 2 x thickness
-        constexpr int kComingHeight = 32;   // a tab that is not built yet: its one line
+
         constexpr int kBarPadX = 8, kItemHeight = 26, kGap = 5, kModeGap = 4;
         constexpr int kHistoryButtonWidth = 30, kGridBoxWidth = 70;
         constexpr int kZoomGap = 10;   // between the zoom buttons and Hide / Show in the tab row
@@ -36,17 +37,6 @@ namespace sl::ui
         const char* const kTabNames[] = { "Sample", "Macros", "Note settings", "Slides", "Copy / Paste", "Mod wheels", "Sound", "Diagnostics" };
         const char* const kTabIds[] = { "sample", "macros", "note", "glide", "copy", "mods", "sound", "diag" };
 
-        // What each tab that is not built yet will hold, and when.
-        const char* const kComing[] = {
-            nullptr,
-            nullptr,
-            nullptr,
-            nullptr,
-            nullptr,
-            "The two mod wheels, MIDI Learn and Let go arrive in M8.",
-            nullptr,
-            nullptr,
-        };
 
         // Decision 6: a click on a tab while the window is too short for its controls
         constexpr const char* kTooShort = "This window is too short to show the tab. Make the window taller and the tab opens by itself.";
@@ -86,21 +76,6 @@ namespace sl::ui
         {
             return "Slide into" + juce::String::charToString ((juce::juce_wchar) 0x2026);
         }
-
-        /** A pane that is not built yet: one plain line saying what comes there, and when. */
-        class ComingPanel final : public juce::Component
-        {
-        public:
-            ComingPanel (const Theme& t, const juce::String& text) : line (t, text, Caption::Style::sub)
-            {
-                addAndMakeVisible (line);
-            }
-
-            void resized() override { line.setBounds (getLocalBounds().reduced (8, 6).withHeight (20)); }
-
-        private:
-            Caption line;
-        };
 
         /** A juce::Label inside c shows its text box now (Label::showEditor): an inspector box, a Sample tab knob's
             value, or a box a later tab adds. */
@@ -203,6 +178,7 @@ namespace sl::ui
     MainView::MainView (const Theme& t, StrandLockProcessor& p)
         : theme (t),
           processor (p),
+          recButton (t, "Rec", FlatButton::Icon::record),
           undoButton (t, false),
           redoButton (t, true),
           themeButton (t, "Light", FlatButton::Icon::sun),
@@ -230,6 +206,17 @@ namespace sl::ui
           hintBar (t)
     {
         // Top bar: Undo and Redo (with Keys off too: PLUGIN-PLAN 7.6 decision 3), then M0's controls and the Grid.
+        // M8 W3: Rec, before Undo as in the prototype, red while armed.
+        recButton.setOnColour (Tok::warn);
+        recButton.setTooltip ("Record what you play on the keys, the wheels and the bend");
+        recButton.onClick = [this]
+        {
+            processor.setRecArmed (! processor.isRecArmed());
+            if (processor.isRecArmed())
+                showToast ("Armed: press Play in Cubase, then play the keys and wheels");
+            roll.refresh();
+            syncRollControls();
+        };
         undoButton.onClick = [this] { roll.undo(); };
         redoButton.onClick = [this] { roll.redo(); };
         themeButton.setTooltip ("Dark or light (remembered for every project)");
@@ -258,7 +245,7 @@ namespace sl::ui
         uiScaleBox.setTooltip ("Make everything in StrandLock bigger or smaller");
         uiScaleBox.setTitle ("UI Scale");
         uiScaleBox.onChange = [this] { if (onUiScale && uiScaleBox.getSelectedId() > 0) onUiScale (uiScaleBox.getSelectedId()); };
-        for (juce::Component* c : { (juce::Component*) &undoButton, (juce::Component*) &redoButton, (juce::Component*) &themeButton,
+        for (juce::Component* c : { (juce::Component*) &recButton, (juce::Component*) &undoButton, (juce::Component*) &redoButton, (juce::Component*) &themeButton,
                                     (juce::Component*) &keysButton, (juce::Component*) &tempoLabel, (juce::Component*) &gridLabel,
                                     (juce::Component*) &gridBox, (juce::Component*) &scaleLabel, (juce::Component*) &status,
                                     (juce::Component*) &uiScaleBox })
@@ -372,9 +359,13 @@ namespace sl::ui
             noteSettings->onLayoutChange = [this] { resized(); };
             panels[noteTab] = std::move (ns);
         }
-        for (int i = 0; i < numTabs; ++i)
-            if (kComing[i] != nullptr)
-                panels[(std::size_t) i] = std::make_unique<ComingPanel> (t, kComing[i]);
+        {
+            // M8 W3: the two mod wheels, MIDI Learn, Let go, Bend and Sustain
+            auto mw = std::make_unique<ModWheelsTab> (t, apvts, processor);
+            modWheels = mw.get();
+            modWheels->onToast = [this] (const juce::String& text, int ms) { showToast (text, ms); };
+            panels[modsTab] = std::move (mw);
+        }
 
         for (auto& panel : panels)
             if (panel != nullptr)
@@ -500,6 +491,8 @@ namespace sl::ui
             copyPaste->onLayoutChange = nullptr;
         if (noteSettings != nullptr)
             noteSettings->onLayoutChange = nullptr;
+        if (modWheels != nullptr)
+            modWheels->onToast = nullptr;
         strip.onEdit = nullptr;
         strip.onLayoutChange = nullptr;
         strip.onHint = nullptr;
@@ -688,6 +681,11 @@ namespace sl::ui
             samplePanel->sync();
         if (macrosPanel != nullptr)
             macrosPanel->sync();
+
+        // the Mod wheels tab and Rec (M8 W3): what the wheels do and play now, and whether Rec is armed
+        if (modWheels != nullptr)
+            modWheels->sync();
+        recButton.setToggleState (processor.isRecArmed(), juce::dontSendNotification);
 
         // Undo and Redo (sl-ui.js historyChanged): enabled when there is a step, the step's name in the tooltip
         const auto undoLabel = processor.undoLabel(), redoLabel = processor.redoLabel();
@@ -1095,7 +1093,7 @@ namespace sl::ui
         // or the last one before it (M0's rule). 0 when not even one row fits: the tabs fold until the window is taller.
         const auto* tp = dynamic_cast<const TabPanel*> (panels[(std::size_t) openTabIndex].get());
         if (tp == nullptr)
-            return room - kComingHeight >= rollFloor ? kComingHeight : 0;
+            return 0;
         const int most = juce::jmax (80, room * 2 / 5);
         const auto whole = tp->rowEnds (width);
         if (! whole.empty() && whole.back() <= most && room - whole.back() >= rollFloor)
@@ -1118,7 +1116,7 @@ namespace sl::ui
                                     .withTrimmedTop (kTopMargin).withTrimmedBottom (kTopMargin);
         card = area;
 
-        // Top bar: logo, wordmark | Undo, Redo | theme, Keys | tempo | Grid | UI Scale ......... status
+        // Top bar: logo, wordmark | Rec, Undo, Redo | theme, Keys | tempo | Grid | UI Scale ......... status
         topBarArea = area.removeFromTop (kTopBarHeight);
         {
             topBarSeparators.clear();
@@ -1139,6 +1137,7 @@ namespace sl::ui
                 x += 1 + kGap;
             };
             separator();
+            place (recButton, recButton.preferredWidth());
             place (undoButton, kHistoryButtonWidth);
             place (redoButton, kHistoryButtonWidth);
             separator();

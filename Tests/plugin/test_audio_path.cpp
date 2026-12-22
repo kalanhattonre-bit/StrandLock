@@ -286,7 +286,7 @@ SL_TEST ("plugin", editorCommandsPlay)
     const int two = f->numVoices;
     p.getCommandQueue().push (doc::UiCommand::letGoWheel (0));
     p.getCommandQueue().push (doc::UiCommand::previewStart());   // M6: taken and ignored
-    p.getCommandQueue().push (doc::UiCommand::midiLearnArm (1)); // M8: taken and ignored
+    p.getCommandQueue().push (doc::UiCommand::midiLearnArm (1)); // M8: arms MIDI Learn, which plays nothing
     p.getCommandQueue().push (doc::UiCommand::allNotesOff());
     run (1);
     // A steal fades in 5 ms (240 samples), inside this 256-sample block; a release would take 60 ms.

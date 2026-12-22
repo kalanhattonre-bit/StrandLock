@@ -161,3 +161,67 @@ Each part of M8 writes its own section here (PLUGIN-PLAN 7.10): W1, W2, W3, W4, 
 - `MenuItem::on` marks an item with a dot, and `MenuItem::lastWidth` makes a row's last button narrow.
 - **M8.5.** A `.slclip` holds one CLIP chunk, so a pattern can use it as it is. A `.slkit` can use `PresetSave` and
   `makeSaud`, and `PresetMenus` takes a third `PresetKind`.
+
+## W3: Rec and the Mod wheels tab
+
+### Progress
+
+- Done: the code (files below) and the tests, read through; not yet built.
+- Next: the first CI run, the pictures, main.
+
+### Where things are
+
+- `engine/RecTap.h`: Rec's ear on the audio thread. It stands between MidiRouter and the Engine and passes every call on.
+  While Rec is armed and the clip plays it pushes a `RecEvent` for each key, bend, wheel and pedal move, and for what the
+  clock does (starts, stops, jumps, goes round). `Engine` got a few read-only calls for it (`clipBeat`, `wheelNow`, ...).
+- `doc/Recorder`: the notes and their curves (`write` is the prototype's `commitRec`), the passes. `recordedCurve` is the
+  curve alone.
+- `PluginProcessor`: `setRecArmed`, `hearAudioThread` (the processor's 10 Hz timer and the editor's 30 Hz one),
+  `finishRecPass`, `setEditHeldCheck`, `learnWheel`, `setWheelTarget`, `getWheelValue`.
+- `doc/ClipDocument::onBeforeEdit`: called before every edit, so Rec's notes become their own step first.
+- `host/MidiRouter.h`: `MidiLearn`. `doc/CommandQueue`: `setController`, and `keyOn` / `keyOff` (the piano strip's keys).
+- `ui/tabs/ModWheelsTab`; the Rec button is in the top bar, before Undo.
+- Tests: `Tests/plugin/test_rec.cpp` (groups rec, alloc, state), `Tests/ui/test_mod_wheels.cpp` (and the `w3_*` pictures).
+
+### Decisions
+
+- **A note's beat is the engine's own.** The tap reads the engine's clock at the exact sample, so a recorded note plays
+  back on the sample it was played on. It works the same with Cubase's Play and with Preview.
+- **Any edit ends the pass, by one hook.** `ClipDocument` calls it before it changes; `pushUndoStep` does it for a knob.
+  Undo, Redo, presets and imports first take the events still waiting (`finishRecPass`).
+- **Recorded notes wait while a drag is held.** A drag on the roll (or a slider of the selection bar) builds each step from
+  the clip it began with. A note that joined meanwhile would vanish at the next mouse move. So it joins after the drag.
+- **The curve is within 0.012 of every value played.** RDP measures against straight lines, but the segments are smooth, as
+  in the prototype, and a smooth segment bows away from its line. So the played points that end up too far off are put
+  back. A curve that needs more than 128 nodes is simplified further, as every lane is.
+- **The wheels are read when they move, not every 30 ms.** Between two moves the curve holds the old value until 30 ms
+  before the next one, which is what the prototype's readings gave.
+- **Before a wheel is first moved in a note, the lane is at its default.** The prototype wrote 0 there, but the key played
+  the default. On Volume that would have recorded silence.
+- **A wheel on Pitch and the bend add up**, as they do on a live key. The prototype kept only the bend.
+- **A key hit just before the loop end** (with the Grid on) goes to beat 0. The prototype lost it when it was let go before
+  the loop end. A key hit just before bar 1 goes to bar 1.
+- **A jump of the position ends the pass** too, and a held note carries on at the new place. The prototype had no jumps.
+- **The same key again** ends the note before it, also without the pedal, because the engine starts a new voice.
+- **MIDI Learn passes over CC 64 and 120 to 127** (the pedal and the channel messages). It takes any other CC, also one a
+  wheel has already: MidiRouter plays two wheels on one CC. A second click on Learn stops it. So does closing the window.
+- **A full queue**: every note held ends at the gap, because its key up may be lost. The toast gives the count, once.
+- **Loading a project turns Rec off.** Rec is not saved.
+- **The tab has Bend and Sustain too**, as the prototype's does. Bend range stays on the Sound tab.
+
+### For the architect
+
+- 8.2 needs rows for: RDP 0.012 with the played points put back; the values before a wheel's first move; the wheel on
+  Pitch with the bend; the key just before the loop end.
+- The prototype's computer keys (A to K, Z and X) play notes with Keys on. No part of M8 has them in its list. The Keys
+  button's toast and `KeyRouter.h` still say they come with M8. They would go through `UiCommand::keyOn`, and Rec would
+  record them.
+
+### Hand-off for W4
+
+- The live template: a recorded note does not take the template's lanes yet. `Recorder::write` is the place: after
+  `addNote`, before the wheels' lanes. The wheels and the bend then go over them.
+- `RecorderHost` is how the Recorder asks the project for anything (add one more function there).
+- A clip that comes in (preset, import, Undo) goes through `ClipDocument`; `onClipChanged` is where to look whether the
+  template's note is still there. Changing INST there must not end a pass of Rec: `setInstState` calls `onBeforeEdit`.
+- `UiCommand::setController` and `ToolSlider::isDragging` are new and general.

@@ -532,6 +532,8 @@ namespace sl::ui::roll
                           } };
     }
 
+    static_assert (kMinPitch == doc::kRecLowestKey && kMaxPitch == doc::kRecHighestKey, "Rec puts every key inside the roll's rows");
+
     RollView::RollView (const Theme& t, StrandLockProcessor& p)
         : theme (t),
           processor (p),
@@ -570,8 +572,12 @@ namespace sl::ui::roll
         tools->setGhosts (&ghosts);
 
         // a key pressed on the piano plays until the mouse lets go (sl-ui.js liveOn / liveOff)
-        piano.onPress = [this] (int pitch) { processor.getCommandQueue().push (doc::UiCommand::auditionOn (pitch, kPianoVelocity)); };
-        piano.onRelease = [this] (int pitch) { processor.getCommandQueue().push (doc::UiCommand::auditionOff (pitch)); };
+        // M8 W3: they are keys played live, so Rec records them (an audition while a note is dragged it does not)
+        piano.onPress = [this] (int pitch) { processor.getCommandQueue().push (doc::UiCommand::keyOn (pitch, kPianoVelocity)); };
+        piano.onRelease = [this] (int pitch) { processor.getCommandQueue().push (doc::UiCommand::keyOff (pitch)); };
+
+        // M8 W3: a drag or a slider builds every step from the clip it started with, so recorded notes wait until it ends
+        processor.setEditHeldCheck ([this] { return gestures->isDragging() || tools->isUnfinished(); });
 
         refresh();
     }
@@ -591,6 +597,7 @@ namespace sl::ui::roll
         if (gestures->isDragging())
             gestures->pointerUp();
         tools->endLive();
+        processor.setEditHeldCheck (nullptr);
         stopTimer();
         hbar.removeListener (this);
         vbar.removeListener (this);
@@ -1209,7 +1216,8 @@ namespace sl::ui::roll
     {
         if (gestures->isDragging())
             return;
-        // sl-ui.js undo: "Nothing to undo", or the step's name
+        // sl-ui.js undo: "Nothing to undo", or the step's name. The notes Rec added so far are a step of their own first
+        processor.finishRecPass();
         const auto label = processor.undoLabel();
         if (! processor.canUndo() || ! processor.undo())
             toast ("Nothing to undo");
@@ -1222,6 +1230,7 @@ namespace sl::ui::roll
     {
         if (gestures->isDragging())
             return;
+        processor.finishRecPass();
         const auto label = processor.redoLabel();
         if (! processor.canRedo() || ! processor.redo())
             toast ("Nothing to redo");

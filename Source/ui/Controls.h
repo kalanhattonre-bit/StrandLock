@@ -140,12 +140,15 @@ namespace sl::ui
     class FlatButton : public juce::Button
     {
     public:
-        enum class Icon { none, sun, moon, keys, folder, notes, nodes, chevronDown, chevronUp, copy, padlock, play, stop, dice };
+        enum class Icon { none, sun, moon, keys, folder, notes, nodes, chevronDown, chevronUp, copy, padlock, play, stop, dice, record };
 
         FlatButton (const Theme&, const juce::String& buttonText, Icon icon = Icon::none);
 
         void setKeyChip (const juce::String& keyText);
         void setLaneColour (std::optional<Tok> laneColour);
+
+        /** The fill while on (the accent unless set): shell.html's button.rec.on is the warning colour (M8 W3). */
+        void setOnColour (Tok colour);
         void setJoins (bool joinsLeft, bool joinsRight);
         void setIcon (Icon newIcon);
         void setFontPx (float px);
@@ -162,6 +165,7 @@ namespace sl::ui
         Icon icon;
         juce::String keyChip;
         std::optional<Tok> lane;
+        Tok onColour = Tok::acc;
         bool joinLeft = false, joinRight = false;
         float fontPx = 12.0f;
     };

@@ -43,6 +43,7 @@ namespace sl::ui
 {
     class TabPanel;
     class CopyPasteTab;
+    class ModWheelsTab;
     class SlidesTab;
     class SampleTab;
     class MacrosTab;
@@ -153,6 +154,7 @@ namespace sl::ui
         FlatButton& getKeysButton() noexcept { return keysButton; }
         FlatButton& getUndoButton() noexcept { return undoButton; }
         FlatButton& getRedoButton() noexcept { return redoButton; }
+        FlatButton& getRecButton() noexcept { return recButton; }   // M8 W3
         FlatButton& getSelectAllButton() noexcept { return selectAll; }
         FlatButton& getDuplicateButton() noexcept { return duplicate; }
         FlatButton& getDeleteButton() noexcept { return deleteNotes; }
@@ -172,6 +174,7 @@ namespace sl::ui
         MacrosTab& getMacrosTab() noexcept { return *macrosPanel; }
         NoteSettingsTab& getNoteSettingsTab() noexcept { return *noteSettings; }
         SoundTab& getSoundTab() noexcept { return *soundPanel; }
+        ModWheelsTab& getModWheelsTab() noexcept { return *modWheels; }   // M8 W3
         DiagnosticsPage& getDiagnosticsPage() noexcept { return *diagPage; }
         WaveStrip& getStrip() noexcept { return strip; }
         SoundBanner& getSoundBanner() noexcept { return *soundBanner; }   // M7 V3: the question, Locate, a part kept
@@ -234,6 +237,7 @@ namespace sl::ui
         StrandLockProcessor& processor;
 
         // Top bar.
+        FlatButton recButton;   // M8 W3
         HistoryButton undoButton, redoButton;
         FlatButton themeButton, keysButton;
         Caption tempoLabel, gridLabel, scaleLabel, status;
@@ -258,6 +262,7 @@ namespace sl::ui
         MacrosTab* macrosPanel = nullptr;    // panels[macrosTab] (M6 T1)
         NoteSettingsTab* noteSettings = nullptr;   // panels[noteTab] (M6 T2)
         SoundTab* soundPanel = nullptr;            // panels[soundTab] (M7: Detect, Key, Scale)
+        ModWheelsTab* modWheels = nullptr;         // panels[modsTab] (M8 W3)
         juce::Component paneContent;   // every panel, so a theme switch and the focus rules reach the hidden ones too
         juce::Viewport paneViewport, diagViewport;
         std::unique_ptr<DiagnosticsPage> diagPage;

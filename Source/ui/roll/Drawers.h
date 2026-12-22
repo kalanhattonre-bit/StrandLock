@@ -130,6 +130,7 @@ namespace sl::ui::roll
             disabled). */
         void dragTo (float x);
         void release();
+        bool isDragging() const noexcept { return dragging; }
 
         void paint (juce::Graphics&) override;
         void mouseDown (const juce::MouseEvent&) override;

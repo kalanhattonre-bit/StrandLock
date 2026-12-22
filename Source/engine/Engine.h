@@ -259,6 +259,20 @@ namespace sl::engine
         /** Samples rendered since prepare (JS this.k). */
         std::int64_t sampleTime() const noexcept { return k; }
 
+        // M8 W3 (RecTap.h): the clock and the live controllers at the next sample to be rendered.
+        bool isPlaying() const noexcept { return clock.playing; }
+        bool clipLoops() const noexcept { return clock.loop; }
+        double clipBeat() const noexcept { return clock.songBeat (k); }   // the clip's beat while playing (JS songBeat)
+        double clipLength() const noexcept { return clock.Lb; }           // beats
+        double tempo() const noexcept { return clock.bpm; }
+        bool isSustained() const noexcept { return sustain; }
+        double bendNow() const noexcept { return ctx.bend; }              // -1..1
+        /** A mod wheel's value (0 = Mod 1, 1 = Mod 2), NaN while the lanes rule (never moved, or let go). */
+        double wheelNow (int i) const noexcept
+        {
+            return ctx.wheelTouched[i] ? ctx.wheel[i] : std::numeric_limits<double>::quiet_NaN();
+        }
+
         /** Every version the engine reads now: its own snapshot and sample, and those of every voice that is not
             done (a releasing voice's old note, a stolen voice's old sample). f (VersionKind, const void* version,
             std::uint64_t epoch) once per pointer held, repeats included. The integration step's addition

@@ -12,8 +12,9 @@
 //   CC120, CC123              allNotesOff ()
 //   pitch wheel               setController (bend, (v - 8192) / 8192 below centre, / 8191 above: full up is +1)
 //
-// Everything else is ignored (MIDI Learn is M8). JUCE's VST3 wrapper turns Cubase's controller parameters back
-// into 7-bit MIDI, so a CC is one byte of value (risks 6.4).
+// Everything else is ignored. While MIDI Learn is armed (M8) the first CC that has no fixed use is learned instead of
+// played (MidiLearn below). JUCE's VST3 wrapper turns Cubase's controller parameters back into 7-bit MIDI, so a CC is one
+// byte of value (risks 6.4).
 //
 // Written against the engine's public API as a template, so the tests pass a recording fake: Sink needs
 // setTransport (const engine::Transport&), noteOn (double, double), noteOff (double), allNotesOff (),
@@ -25,21 +26,58 @@
 
 #include <juce_audio_basics/juce_audio_basics.h>
 
+#include <atomic>
 #include <cstdint>
 #include <limits>
+#include <optional>
+#include <utility>
 
 namespace sl::host
 {
-    /** The CCs the two mod wheels listen to (the INST state, ParamBridge's NonParamAtomics). */
+    inline constexpr int kSustainCc = 64;
+    inline constexpr int kAllSoundOffCc = 120;
+    inline constexpr int kAllNotesOffCc = 123;
+
+    /** MIDI Learn (M8, PLUGIN-PLAN 1.10, 7.10 decision 3). Armed for a wheel, it takes the first CC that has no fixed use
+        here: not the sustain pedal (64) and not the channel messages (120 to 127). Taken, that CC message plays nothing (as
+        in the prototype), and the message thread hears which it was. */
+    class MidiLearn
+    {
+    public:
+        /** Audio thread (the midiLearnArm command): 0 = Mod 1, 1 = Mod 2, -1 lets go. */
+        void arm (int wheel) noexcept { armed = wheel == 0 || wheel == 1 ? wheel : -1; }
+
+        /** Audio thread: a CC arrived. True when it was learned. */
+        bool take (int cc) noexcept
+        {
+            if (armed < 0 || cc < 0 || cc == kSustainCc || cc >= kAllSoundOffCc)
+                return false;
+            heard.store (armed * 128 + cc, std::memory_order_release);
+            armed = -1;
+            return true;
+        }
+
+        /** Message thread: the wheel and the CC learned since the last call, once. */
+        std::optional<std::pair<int, int>> takeHeard() noexcept
+        {
+            const int h = heard.exchange (-1, std::memory_order_acq_rel);
+            if (h < 0)
+                return std::nullopt;
+            return std::make_pair (h / 128, h % 128);
+        }
+
+    private:
+        int armed = -1;   // audio thread
+        std::atomic<int> heard { -1 };
+    };
+
+    /** The CCs the two mod wheels listen to (the INST state, ParamBridge's NonParamAtomics), and MIDI Learn. */
     struct MidiSettings
     {
         int mod1Cc = 1;
         int mod2Cc = 2;
+        MidiLearn* learn = nullptr;
     };
-
-    inline constexpr int kSustainCc = 64;
-    inline constexpr int kAllSoundOffCc = 120;
-    inline constexpr int kAllNotesOffCc = 123;
 
     /** The pitch wheel's 14-bit value as the engine's bend: -1 at 0, 0 at 8192, exactly +1 at 16383. */
     constexpr double bendOf (int value14) noexcept
@@ -73,6 +111,8 @@ namespace sl::host
                     break;
 
                 case 0xb0:
+                    if (settings.learn != nullptr && settings.learn->take (d1))
+                        break;
                     if (d1 == settings.mod1Cc)
                         engine.setController (engine::Ctrl::mod1, d2 / 127.0);
                     if (d1 == settings.mod2Cc)

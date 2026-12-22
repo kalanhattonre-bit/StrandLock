@@ -1,0 +1,272 @@
+// M8 W3 on screen (PLUGIN-PLAN 7.10 decisions 1 and 3; shell.html's Rec button and "mods" pane):
+// - the Rec button before Undo: a click arms Rec (red, with the prototype's toast), a second one ends it; Undo is ready
+//   while a pass runs, and takes the whole pass;
+// - the Mod wheels tab: 11 targets a wheel (the 10 lanes and off), a pick is one undo step; Learn CC listens, says so and
+//   stops on a second click; the sliders play through the CommandQueue and follow the wheels on the keyboard; Let go; the
+//   bend springs back; Sustain;
+// - a note recorded while a note is dragged on the roll waits for the drag, and neither loses the other;
+// - pictures: the tab at rest, listening and played, dark and light, and the narrow window with Rec armed.
+
+#include <juce_audio_processors/juce_audio_processors.h>
+
+#include "PluginEditor.h"
+#include "PluginProcessor.h"
+#include "core/Lanes.h"
+#include "model/Clip.h"
+#include "support/Check.h"
+#include "support/Harness.h"
+#include "support/TestRegistry.h"
+#include "ui/MainView.h"
+#include "ui/Theme.h"
+#include "ui/roll/Drawers.h"
+#include "ui/roll/RollGestures.h"
+#include "ui/roll/RollView.h"
+#include "ui/tabs/ModWheelsTab.h"
+
+#include <cmath>
+#include <memory>
+#include <string>
+#include <utility>
+#include <vector>
+
+namespace
+{
+    using namespace sl;
+    using namespace sl::test;
+    using ui::MainView;
+
+    struct WheelRig
+    {
+        StrandLockProcessor proc;
+        harness::FakePlayHead head;
+        std::unique_ptr<StrandLockEditor> editor;
+        juce::AudioBuffer<float> buffer { 2, 480 };
+        juce::MidiBuffer midi;
+        juce::int64 pos = 0;
+
+        explicit WheelRig (ui::ThemeId theme = ui::ThemeId::dark, int width = 1100, int height = 680)
+        {
+            proc.waitForSounds();
+            auto& s = proc.getUserSettings();
+            s.setTheme (theme);
+            s.setUiScalePercent (100);
+            s.setKeysDefault (false);
+            model::Clip c = model::newClip (4);
+            c.notes.push_back (std::make_shared<const model::Note> (model::mkNote (60, 8, 2, "n1")));
+            proc.editClip ("Start", std::move (c));
+            head.info.setBpm (120.0);
+            head.info.setIsPlaying (true);
+            proc.setPlayHead (&head);
+            proc.setPlayConfigDetails (0, 2, 48000.0, 480);
+            proc.prepareToPlay (48000.0, 480);
+            editor = std::make_unique<StrandLockEditor> (proc);
+            editor->setLogicalSize (width, height);
+            view().getRoll().setMenusShown (false);
+            view().openTab (MainView::modsTab);
+            editor->refreshNow();
+        }
+
+        ~WheelRig()
+        {
+            editor.reset();
+            proc.setPlayHead (nullptr);
+            proc.releaseResources();
+            proc.getUserSettings().setTheme (state::Theme::dark);
+        }
+
+        WheelRig (const WheelRig&) = delete;
+        WheelRig& operator= (const WheelRig&) = delete;
+
+        MainView& view() { return editor->getView(); }
+        ui::ModWheelsTab& tab() { return view().getModWheelsTab(); }
+        std::string label() { return proc.undoLabel().value_or ("none"); }
+
+        /** Blocks of 480 samples with these messages in the first one, then the editor's timer. */
+        void run (int blocks, std::vector<juce::MidiMessage> messages = {})
+        {
+            for (int b = 0; b < blocks; ++b)
+            {
+                midi.clear();
+                if (b == 0)
+                    for (const auto& m : messages)
+                        midi.addEvent (m, 0);
+                head.info.setPpqPosition ((double) pos / 24000.0);
+                proc.processBlock (buffer, midi);
+                pos += 480;
+            }
+            proc.hearAudioThread();
+            editor->refreshNow();
+        }
+
+        juce::Image picture() { return editor->createComponentSnapshot (editor->getLocalBounds(), true, 1.0f); }
+    };
+
+    /** x on a ToolSlider's track for a value 0..1 of its range (valueAt's inverse, found by looking). */
+    float xFor (const ui::roll::ToolSlider& s, double value)
+    {
+        float best = 0.0f;
+        double off = 1e9;
+        for (int x = 0; x < s.getWidth(); ++x)
+            if (const double d = std::abs (s.valueAt ((float) x) - value); d < off)
+            {
+                off = d;
+                best = (float) x;
+            }
+        return best;
+    }
+
+    juce::Image modsPlayed (ui::ThemeId theme, int width = 1100, int height = 680)
+    {
+        WheelRig r (theme, width, height);
+        r.proc.setWheelTarget (1, core::laneIndex (core::LaneId::refresh));
+        r.view().getRecButton().onClick();
+        r.run (4, { juce::MidiMessage::controllerEvent (1, 1, 90), juce::MidiMessage::pitchWheel (1, 12000), juce::MidiMessage::controllerEvent (1, 64, 127) });
+        r.tab().getLearnButton (1).onClick();
+        r.editor->refreshNow();
+        return r.picture();
+    }
+}
+
+SL_TEST ("ui", recButton)
+{
+    section ("The Rec button: a click arms Rec, lit in the warning colour, with the prototype's toast; a second click ends the pass; Undo takes it whole");
+
+    WheelRig r;
+    auto& rec = r.view().getRecButton();
+    auto& undo = r.view().getUndoButton();
+    check (rec.isVisible() && rec.getButtonText() == "Rec" && ! rec.getToggleState() && rec.getRight() < undo.getX()
+               && rec.getTooltip() == "Record what you play on the keys, the wheels and the bend",
+           "it stands before Undo, unlit");
+    rec.onClick();
+    const auto picture = r.picture();
+    const auto at = r.view().getBounds().getPosition() + rec.getPosition() + juce::Point<int> (5, rec.getHeight() / 2);
+    const auto fill = picture.getPixelAt (at.x, at.y);
+    const auto want = ui::palette (ui::ThemeId::dark)[ui::Tok::warn];
+    check (r.proc.isRecArmed() && rec.getToggleState() && fill == want && r.view().getToastText().startsWith ("Armed: press Play"),
+           fmt ("armed: filled #%s (the warning colour), toast \"%s\"", fill.toDisplayString (false).toRawUTF8(), r.view().getToastText().toRawUTF8()));
+
+    r.run (10, { juce::MidiMessage::noteOn (1, 64, (juce::uint8) 100) });
+    r.run (10, { juce::MidiMessage::noteOff (1, 64) });
+    const auto during = r.proc.getDocument().current()->notes.size();
+    check (during == 2 && r.proc.getRecPassNotes() == 1 && undo.isEnabled() && undo.getTooltip().contains ("Record (1 note)"),
+           fmt ("the played note joins the clip at once (%d notes), and Undo already names the pass: \"%s\"", (int) during, undo.getTooltip().toRawUTF8()));
+    r.run (10, { juce::MidiMessage::noteOn (1, 67, (juce::uint8) 100) });
+    r.run (10, { juce::MidiMessage::noteOff (1, 67) });
+    undo.onClick();
+    check (r.proc.getDocument().current()->notes.size() == 1 && r.view().getToastText() == "Undo: Record (2 notes)" && r.proc.isRecArmed(),
+           fmt ("Undo while it records takes both notes and says so: \"%s\"; Rec stays on", r.view().getToastText().toRawUTF8()));
+    rec.onClick();
+    r.editor->refreshNow();
+    check (! r.proc.isRecArmed() && ! rec.getToggleState(), "a second click ends it");
+}
+
+SL_TEST ("ui", modWheelsTab)
+{
+    section ("The Mod wheels tab: targets, Learn CC, Let go, the sliders, the bend and Sustain");
+
+    WheelRig r;
+    auto& tab = r.tab();
+    check (r.view().getOpenTab() == MainView::modsTab && tab.isVisible() && ! tab.getSlider (0).getBounds().isEmpty()
+               && tab.getTargetBox (0).getNumItems() == 11 && tab.getTargetBox (1).getNumItems() == 11
+               && tab.getTargetBox (0).getText() == "Vibrato" && tab.getTargetBox (1).getText() == "Tone"
+               && tab.getTargetBox (0).getItemText (10) == "Sample: Refresh" && tab.getLearnButton (0).getButtonText() == "Learn CC 1"
+               && tab.getLearnButton (1).getButtonText() == "Learn CC 2" && tab.getSlider (0).getValueText() == "at rest",
+           "11 targets each (off and the 10 lanes), Mod 1 on Vibrato and CC 1, Mod 2 on Tone and CC 2, both at rest");
+
+    // every target of both wheels, one step each, and Undo
+    int steps = 0, stored = 0;
+    for (int w = 0; w < 2; ++w)
+        for (int i = 0; i < 11; ++i)
+        {
+            const auto before = r.proc.historySize();
+            const auto inst = r.proc.readInst();
+            const int was = w == 0 ? inst.mod1.target : inst.mod2.target;
+            tab.getTargetBox (w).setSelectedItemIndex (i, juce::sendNotificationSync);
+            const auto now = r.proc.readInst();
+            stored += (w == 0 ? now.mod1.target : now.mod2.target) == i - 1 ? 1 : 0;
+            steps += (int) (r.proc.historySize() - before) == (was == i - 1 ? 0 : 1) && r.label() == (w == 0 ? "Mod 1 target" : "Mod 2 target") ? 1 : 0;
+        }
+    check (stored == 22 && steps == 22, fmt ("%d of 22 picks reach the audio thread's instrument, %d are one undo step \"Mod 1 target\" or \"Mod 2 target\"", stored, steps));
+    r.proc.undo();
+    r.editor->refreshNow();
+    check (tab.getTargetBox (1).getText() == "Sample: Grain", "Undo: the menu follows (" + tab.getTargetBox (1).getText().toStdString() + ")");
+
+    // Learn CC
+    auto& learn = tab.getLearnButton (0);
+    learn.onClick();
+    const bool listening = learn.getToggleState() && learn.getButtonText() == "Move a wheel or knob" && r.view().getToastText() == "Move the wheel or knob you want for Mod 1";
+    learn.onClick();
+    const bool stopped = ! learn.getToggleState() && learn.getButtonText() == "Learn CC 1";
+    learn.onClick();
+    r.run (2, { juce::MidiMessage::controllerEvent (1, 21, 50) });
+    check (listening && stopped && learn.getButtonText() == "Learn CC 21" && ! learn.getToggleState() && r.label() == "Learn CC",
+           "Learn CC listens and says so, a second click stops it, and CC 21 becomes Mod 1's (\"" + learn.getButtonText().toStdString() + "\")");
+
+    // the wheel on the keyboard moves the slider; the slider moves the wheel; Let go
+    r.run (2, { juce::MidiMessage::controllerEvent (1, 21, 127) });
+    auto& slider = tab.getSlider (0);
+    const auto followed = slider.getValueText();
+    slider.dragTo (xFor (slider, 0.5));
+    slider.release();
+    r.run (2);
+    const float played = r.proc.getWheelValue (0);
+    const auto dragged = slider.getValue();
+    tab.getLetGoButton (0).onClick();
+    r.run (2);
+    check (followed == "1.00" && std::abs ((double) played - dragged) < 1e-6 && std::abs (dragged - 0.5) < 0.02,
+           fmt ("CC 21 at 127 shows 1.00; dragging the slider to %.2f plays %.2f", dragged, (double) played));
+    check (std::isnan (r.proc.getWheelValue (0)) && slider.getValueText() == "at rest" && r.view().getToastText() == "Mod 1 let go: the lanes rule again",
+           "Let go: the wheel is free, and the slider is at rest");
+
+    // the bend springs back; Sustain
+    auto& bend = tab.getBendSlider();
+    bend.dragTo (xFor (bend, 1.0));
+    r.run (1);
+    const float bent = r.proc.getBendValue();
+    bend.release();
+    r.run (1);
+    tab.getSustainButton().onClick();
+    r.run (1);
+    const bool down = r.proc.isSustainDown() && tab.getSustainButton().getToggleState();
+    r.run (1, { juce::MidiMessage::controllerEvent (1, 64, 0) });
+    check (std::abs (bent - 1.0f) < 1e-6f && std::abs (r.proc.getBendValue()) < 1e-6f && std::abs (bend.getValue()) < 1e-9,
+           fmt ("Bend plays %.2f while held and springs back to 0", (double) bent));
+    check (down && ! tab.getSustainButton().getToggleState(), "Sustain holds, and a pedal that comes up lets it go");
+}
+
+SL_TEST ("ui", recWaitsForADrag)
+{
+    section ("A note recorded while a note is dragged on the roll: both edits stay, each its own undo step");
+
+    WheelRig r;
+    r.view().setFolded (true);
+    r.editor->refreshNow();
+    r.view().getRecButton().onClick();
+    auto& g = r.view().getRoll().getGestures();
+    const auto& geo = g.geometry();
+    const double x = 9.0 * geo.beatWidth(), y = geo.cy (60.0);
+    const auto noteOf = [&r] (int key) -> model::NotePtr
+    {
+        for (const auto& n : r.proc.getDocument().current()->notes)
+            if (n->p > key - 0.5 && n->p < key + 0.5)
+                return n;
+        return nullptr;
+    };
+    g.pointerDown (x, y, {}, 1000.0);
+    r.run (5, { juce::MidiMessage::noteOn (1, 72, (juce::uint8) 100) });
+    r.run (5, { juce::MidiMessage::noteOff (1, 72) });
+    const bool waited = g.isDragging() && noteOf (72) == nullptr;
+    g.pointerMove (x + geo.beatWidth(), y, {});
+    g.pointerMove (x + 2.0 * geo.beatWidth(), y, {});
+    g.pointerUp();
+    const auto moveLabel = r.label();
+    r.run (1);
+    const auto moved = noteOf (60), recorded = noteOf (72);
+    check (waited && moved != nullptr && recorded != nullptr && std::abs (moved->s - 10.0) < 1e-9 && moveLabel == "Move notes" && r.label() == "Record (1 note)",
+           fmt ("the drag moved its note to beat %.2f and the played note joined after it (\"%s\", then \"%s\")", moved != nullptr ? moved->s : -1.0, moveLabel.c_str(), r.label().c_str()));
+}
+
+SL_SNAPSHOT (w3_mods_dark_100)        { WheelRig r; return r.picture(); }
+SL_SNAPSHOT (w3_mods_played_dark_100)  { return modsPlayed (ui::ThemeId::dark); }
+SL_SNAPSHOT (w3_mods_played_light_100) { return modsPlayed (ui::ThemeId::light); }
+SL_SNAPSHOT (w3_rec_narrow_900x560)    { return modsPlayed (ui::ThemeId::dark, 900, 560); }

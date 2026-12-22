@@ -146,6 +146,31 @@ StrandLockProcessor::StrandLockProcessor()
     sampleManager->onCommitted = [this] (const doc::SoundView& v) { textContext.soundSeconds.store (v.seconds()); };
     clipDoc.onClipChanged = [this] (const model::ClipPtr& c, std::uint64_t v) { publisher->submit (c, v); };
 
+    // Rec (M8 W3): the notes it builds join the clip as edits with no undo step; a pass is one step, which keeps everything
+    // but the clip as the last step had it (a drag of the Region held meanwhile makes its own).
+    doc::RecorderHost rec;
+    rec.clip = [this] { return clipDoc.current(); };
+    rec.add = [this] (model::EditResult r) { return clipDoc.apply (std::move (r)); };
+    rec.commit = [this] (const std::string& label)
+    {
+        const std::lock_guard<std::mutex> hold (historyLock);
+        const auto last = history.current();
+        history.push (label, clipDoc.current(), last ? last->np : clipDoc.nonParam(), {});
+    };
+    rec.grid = [this] { return (double) getUiState().gridBeats; };
+    rec.bendRange = [this] { return readInst().bendRange; };
+    rec.wheelTargets = [this]
+    {
+        return std::array<int, 2> { (int) nonParam.mod1Target.load (std::memory_order_relaxed), (int) nonParam.mod2Target.load (std::memory_order_relaxed) };
+    };
+    rec.toast = [this] (const std::string& text, int ms) { say (text, ms); };
+    recorder = std::make_unique<doc::Recorder> (std::move (rec));
+    clipDoc.onBeforeEdit = [this]
+    {
+        if (loadingState.load() == 0 && ! recorder->isAdding())
+            recorder->endPass();
+    };
+
     clipDoc.replace (firstOpenClip());
     resetHistory();
     sampleManager->loadStarter (sounds::kDefaultStarter, 1, doc::LoadOrigin::startup);
@@ -163,6 +188,7 @@ StrandLockProcessor::~StrandLockProcessor()
 {
     stopTimer();
     clipDoc.onClipChanged = nullptr;
+    clipDoc.onBeforeEdit = nullptr;
     sampleManager.reset();   // stops the worker (it may be making a sound)
     publisher.reset();       // stops the compiler
     cancelPendingUpdate();
@@ -173,6 +199,7 @@ StrandLockProcessor::~StrandLockProcessor()
 void StrandLockProcessor::prepareToPlay (double sampleRate, int samplesPerBlock)
 {
     // The audio thread is idle here (a host calls prepareToPlay between blocks, never during one).
+    recTap->interrupted();   // keys Rec heard go down end here
     engine->prepare (sampleRate);
     engine->setInst (params::readInst (paramRefs, nonParam));
     engine->setBypass (params::readBypass (paramRefs));
@@ -201,6 +228,7 @@ void StrandLockProcessor::prepareToPlay (double sampleRate, int samplesPerBlock)
 void StrandLockProcessor::releaseResources()
 {
     // The engine first lets go of every version (its voices stop), so the exchanges may free what they like.
+    recTap->interrupted();
     engine->forgetVersions();
     snapshots.setPrepared (false);
     samples.setPrepared (false);
@@ -209,6 +237,7 @@ void StrandLockProcessor::releaseResources()
 void StrandLockProcessor::reset()
 {
     // The host clears the plugin's tails (VST3 setProcessing (false)); never during a block.
+    recTap->interrupted();
     engine->reset();
     hostSync.reset();
 }
@@ -274,6 +303,9 @@ void StrandLockProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::
         eng.snapRamps();   // plan 2.3: the first block and a state load play their values at once
     firstBlock = false;
 
+    auto& tap = *recTap;   // M8 W3: Rec's ear between the inputs and the engine
+    tap.beginBlock();
+
     doc::UiCommand command;
     while (commands->pop (command))
         applyCommand (command);
@@ -298,13 +330,17 @@ void StrandLockProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::
             if (off && transport.start.playing)
                 previewStops.fetch_add (1, std::memory_order_acq_rel);
         }
-        const host::MidiSettings settings { nonParam.mod1Cc.load (std::memory_order_relaxed), nonParam.mod2Cc.load (std::memory_order_relaxed) };
-        host::MidiRouter::renderBlock (eng, transport, midi, settings, buffer.getWritePointer (0), buffer.getWritePointer (1), n);
+        const host::MidiSettings settings { nonParam.mod1Cc.load (std::memory_order_relaxed), nonParam.mod2Cc.load (std::memory_order_relaxed), &midiLearn };
+        host::MidiRouter::renderBlock (tap, transport, midi, settings, buffer.getWritePointer (0), buffer.getWritePointer (1), n);
     }
     else
     {
         buffer.clear();
     }
+    for (int w = 0; w < 2; ++w)   // M8 W3: the Mod wheels tab shows them
+        shownWheel[(std::size_t) w].store ((float) eng.wheelNow (w), std::memory_order_relaxed);
+    shownBend.store ((float) eng.bendNow(), std::memory_order_relaxed);
+    shownSustain.store (eng.isSustained(), std::memory_order_relaxed);
     previewPlaying.store (hostSync.isPreviewing(), std::memory_order_release);
     // M7 V4 (plan 7.9 decision 7b): Preview's switch as this block read it, and its clock's beat, for the Diagnostics
     // page and Copy report.
@@ -346,19 +382,33 @@ void StrandLockProcessor::applyCommand (const doc::UiCommand& command) noexcept
     {
         case doc::UiCommandKind::auditionOn:
         {
+            if (command.key)   // M8 W3: a key on the piano strip is played live, and Rec hears it
+            {
+                recTap->noteOn (static_cast<double> (command.note), command.velocity);
+                break;
+            }
             engine::NoteOnOpts opts;
             opts.startPos = command.startPos;
             eng.noteOn (static_cast<double> (command.note), command.velocity, opts);
             break;
         }
         case doc::UiCommandKind::auditionOff:
-            eng.noteOff (static_cast<double> (command.note));
+            if (command.key)
+                recTap->noteOff (static_cast<double> (command.note));
+            else
+                eng.noteOff (static_cast<double> (command.note));
             break;
         case doc::UiCommandKind::letGoWheel:
-            eng.releaseController (command.wheel == 1 ? engine::Ctrl::mod2 : engine::Ctrl::mod1);
+            recTap->releaseController (command.wheel == 1 ? engine::Ctrl::mod2 : engine::Ctrl::mod1);
+            break;
+        case doc::UiCommandKind::setController:   // M8 W3: the Mod wheels tab's wheels, Bend and Sustain
+            recTap->setController (static_cast<engine::Ctrl> (command.wheel), command.velocity);
+            break;
+        case doc::UiCommandKind::midiLearnArm:
+            midiLearn.arm (command.wheel);
             break;
         case doc::UiCommandKind::allNotesOff:
-            eng.allNotesOff();
+            recTap->allNotesOff();
             break;
         case doc::UiCommandKind::rawAuditionOn:   // M7 V4: the sound as recorded, held outside the Region
             eng.rawAuditionOn (command.startPos);
@@ -368,7 +418,6 @@ void StrandLockProcessor::applyCommand (const doc::UiCommand& command) noexcept
             break;
         case doc::UiCommandKind::previewStart:   // Preview's switch is setPreview's atomic word, read every block (M6)
         case doc::UiCommandKind::previewStop:
-        case doc::UiCommandKind::midiLearnArm:   // MIDI Learn is M8
             break;
     }
 }
@@ -380,9 +429,74 @@ void StrandLockProcessor::setPreview (bool on)
     previewSwitch.set (on);
 }
 
+//==================================================================================================
+// Rec, the mod wheels and MIDI Learn (M8 W3).
+
+void StrandLockProcessor::setRecArmed (bool on)
+{
+    if (on == recTap->isArmed())
+        return;
+    if (on)
+    {
+        if (recForget.exchange (false))
+            recorder->forget();
+        const auto lostSoFar = recTap->droppedEvents();
+        recorder->arm (recTap->arm(), lostSoFar);
+        return;
+    }
+    recTap->disarm();
+    recorder->take (recTap->getQueue());
+    recorder->finish (recTap->lastBeat());
+}
+
+void StrandLockProcessor::hearAudioThread()
+{
+    if (recForget.exchange (false))
+        recorder->forget();   // another project: nothing recorded so far belongs to this clip
+    recorder->take (recTap->getQueue());
+    if (! editHeld || ! editHeld())
+        recorder->play();
+
+    if (const auto heard = midiLearn.takeHeard())
+    {
+        const auto [wheel, cc] = *heard;
+        if (wheel != learning)
+            return;   // learning was stopped meanwhile
+        learning = -1;
+        auto s = clipDoc.instState();
+        (wheel == 1 ? s.mod2Cc : s.mod1Cc) = (std::uint8_t) cc;
+        clipDoc.setInstState (s);
+        pushUndoStep ("Learn CC", {});   // sl-ui.js: patchInst ({ mod1: { cc } }, 'Learn CC')
+        say ("Mod " + std::to_string (wheel + 1) + " now follows CC " + std::to_string (cc), 2400);
+    }
+}
+
+void StrandLockProcessor::finishRecPass()
+{
+    hearAudioThread();
+    recorder->endPass();
+}
+
+void StrandLockProcessor::learnWheel (int wheel)
+{
+    (void) midiLearn.takeHeard();   // a CC heard for the wheel before this click no longer counts
+    learning = wheel != learning && (wheel == 0 || wheel == 1) ? wheel : -1;
+    commands->push (doc::UiCommand::midiLearnArm (learning));
+}
+
+void StrandLockProcessor::setWheelTarget (int wheel, int lane)
+{
+    auto s = clipDoc.instState();
+    auto& target = wheel == 1 ? s.mod2Target : s.mod1Target;
+    target = lane >= 0 && lane < core::kNumLanes ? core::kLanes[lane].code : "off";
+    clipDoc.setInstState (s);
+    pushUndoStep (wheel == 1 ? "Mod 2 target" : "Mod 1 target", {});   // sl-ui.js: patchInst ({ mod1: { target } }, 'Mod 1 target')
+}
+
 void StrandLockProcessor::timerCallback()
 {
     collectVersions();
+    hearAudioThread();   // M8 W3
 
     // M7: the suggestions follow the sound that plays; a root suggestion for a new Region is asked for once the Region
     // has stayed put for 250 ms (sl-ui.js suggestRoot); E3 ends once the engine changes by other means.
@@ -467,6 +581,7 @@ bool StrandLockProcessor::pushUndoStep (const std::string& label, const std::vec
         if (i >= 0 && i < params::kNumParams && i != params::index (params::P::bypass))
             values.emplace_back (i, params::plainValueOf (*paramList[(std::size_t) i]));
     }
+    recorder->endPass();   // M8 W3: a parameter's change reaches no document edit, so Rec's notes become their step here
     const std::lock_guard<std::mutex> hold (historyLock);
     return history.push (label, clipDoc.current(), clipDoc.nonParam(), values);
 }
@@ -533,6 +648,7 @@ void StrandLockProcessor::applyStep (const doc::EditHistory::Step& step)
 
 bool StrandLockProcessor::undo()
 {
+    finishRecPass();
     std::optional<doc::EditHistory::Step> step;
     {
         const std::lock_guard<std::mutex> hold (historyLock);
@@ -545,6 +661,7 @@ bool StrandLockProcessor::undo()
 
 bool StrandLockProcessor::redo()
 {
+    finishRecPass();
     std::optional<doc::EditHistory::Step> step;
     {
         const std::lock_guard<std::mutex> hold (historyLock);
@@ -557,6 +674,8 @@ bool StrandLockProcessor::redo()
 
 bool StrandLockProcessor::canUndo() const
 {
+    if (recorder->passNotes() > 0)
+        return true;   // M8 W3: Undo makes them a step, then takes it back
     const std::lock_guard<std::mutex> hold (historyLock);
     return history.canUndo();
 }
@@ -569,6 +688,8 @@ bool StrandLockProcessor::canRedo() const
 
 std::optional<std::string> StrandLockProcessor::undoLabel() const
 {
+    if (recorder->passNotes() > 0)
+        return recorder->passLabel();
     const std::lock_guard<std::mutex> hold (historyLock);
     return history.undoLabel();
 }
@@ -622,6 +743,7 @@ int StrandLockProcessor::deliverSoundLoads()
         // (fix pass RT2-1).
         if (p.view == nullptr || ! sampleManager->isNewest (p.request))
             continue;
+        finishRecPass();   // M8 W3: Rec's notes are their own step before the sound (and an import's clip)
         const auto with = takeExtras (p.request);   // M8 W2: a built-in sound preset or an import
         if (with && with->save)
         {
@@ -1715,6 +1837,7 @@ doc::EditOutcome StrandLockProcessor::loadClipPreset (const std::string& idOrNam
         out.message = "Could not load that clip";
         return out;
     }
+    finishRecPass();
     std::string name = idOrName;
     for (const auto& p : model::clipPresets())
         if (idOrName == p.id)
@@ -1751,6 +1874,7 @@ doc::EditOutcome StrandLockProcessor::loadClipPresetFile (const juce::File& file
         out.message = "Could not read the preset \"" + name + "\"";
         return out;
     }
+    finishRecPass();
     auto out = editClip ("My clip: " + name, std::move (*clip));
     if (out.accepted)
         clipDoc.setSelection ({}, std::string());
@@ -2011,6 +2135,7 @@ StrandLockProcessor::ImportOutcome StrandLockProcessor::importPrototypeSave (con
 
     // The person's own sound file is loaded: a save never holds one, so it stays, with its root and its Region (they belong
     // to that file; the save's are fractions of another sound).
+    finishRecPass();
     const auto edit = clipDoc.apply (save.clip);
     if (edit.refused)
     {
@@ -2322,6 +2447,9 @@ void StrandLockProcessor::loadState (const void* data, std::size_t size)
     if (request != 0)
         awaitedSound.store (request, std::memory_order_release);
 
+    // M8 W3: Rec goes off, and what it heard belonged to the clip before.
+    recTap->disarm();
+    recForget.store (true);
     clipDoc.setNonParam (np);
     clipDoc.replace (clip ? std::make_shared<const model::Clip> (std::move (*clip)) : defaultClip());
     wantsUsedFile.store (false);

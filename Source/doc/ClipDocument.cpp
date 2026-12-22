@@ -122,6 +122,8 @@ namespace sl::doc
 
     EditOutcome ClipDocument::apply (model::EditResult proposed)
     {
+        if (onBeforeEdit && ! proposed.refused)
+            onBeforeEdit();
         const std::lock_guard<std::mutex> edit (editLock);
         const model::ClipPtr before = current();
 
@@ -214,6 +216,8 @@ namespace sl::doc
 
     void ClipDocument::setNonParam (const NonParamState& s)
     {
+        if (onBeforeEdit && ! sameNonParam (s, nonParam()))
+            onBeforeEdit();
         const std::lock_guard<std::mutex> edit (editLock);
         {
             const std::lock_guard<std::mutex> hold (readLock);
@@ -224,6 +228,8 @@ namespace sl::doc
 
     void ClipDocument::setInstState (const state::InstState& s)
     {
+        if (onBeforeEdit && state::encodeInst (s) != state::encodeInst (instState()))
+            onBeforeEdit();
         const std::lock_guard<std::mutex> edit (editLock);
         {
             const std::lock_guard<std::mutex> hold (readLock);
