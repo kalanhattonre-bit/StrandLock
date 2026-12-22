@@ -227,6 +227,20 @@ namespace sl::ui
             auto c = std::make_unique<Caption> (t, " ", Caption::Style::sub);
             libraryStatus = &add (std::move (c), 120, 18);
         }
+        // M8 W2: what was made in the old StrandLock page (PLUGIN-PLAN 3 "Prototype saves").
+        newRow();
+        {
+            auto b = std::make_unique<FlatButton> (t, "Paste prototype save", FlatButton::Icon::copy);
+            b->setTooltip ("Bring in what you made in the old StrandLock page: its notes and settings replace the ones here, as one undo step");
+            b->onClick = [this]
+            {
+                if (onPastePrototype)
+                    onPastePrototype();
+            };
+            const int w = b->preferredWidth();
+            pastePrototype = &add (std::move (b), w, 26);
+        }
+        caption ("Copy the save in the old StrandLock page, then click here. Or drop it on the window as a .json or .txt file.", Caption::Style::sub);
         newRow();
         caption ("The sound menu and Browse are on the waveform strip below; its chips suggest the root, the key and the parts.",
                  Caption::Style::sub);

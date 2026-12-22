@@ -17,6 +17,8 @@
 #include "params/ParamBridge.h"
 #include "params/ParameterLayout.h"
 #include "rt/VersionExchange.h"
+#include "state/PresetFiles.h"
+#include "state/PrototypeImport.h"
 #include "state/StateChunks.h"
 #include "state/StateFormat.h"
 #include "state/UserSettings.h"
@@ -300,7 +302,8 @@ public:
         found nowhere: every setting is kept until a file is chosen); or that only part of the sound was kept. */
     struct SoundNotice
     {
-        enum class Kind : std::uint8_t { none, question, locate, partKept };
+        // loadUsed (M8 W2): an imported prototype save ended on a sound file, which a save does not hold
+        enum class Kind : std::uint8_t { none, question, locate, partKept, loadUsed };
         Kind kind = Kind::none;
         std::string text;
     };
@@ -327,6 +330,88 @@ public:
 
     /** Waits until the newest clip version is compiled and handed to the audio thread (at most timeoutMs). */
     bool waitForSnapshot (int timeoutMs = kLoadWaitMs);
+
+    //----------------------------------------------------------------------------------------------
+    // Presets (M8 W2, PLUGIN-PLAN 3 "User presets", 7.10 decision 5; U4: sounds and clips stay apart). Message thread.
+
+    /** One of the 8 built-in sound presets (model::soundPresets, by id or name): its starter with its own root, SOUND_BASE
+        and its settings, all when the starter is ready, as one undo step "Sound preset: <name>". The clip and every other
+        setting stay. Returns the sound request, 0 for an unknown preset. */
+    std::uint64_t loadSoundPreset (const std::string& idOrName);
+
+    /** One of the 12 built-in clip presets (model::clipPresets, by id or name): its bars and notes, as one undo step
+        "Clip preset: <name>". How the clip is played (loop, offset, held over the loop end) stays as it is, and so does
+        every parameter. */
+    sl::doc::EditOutcome loadClipPreset (const std::string& idOrName);
+
+    /** A .slsound: the worker reads it and finds its sound (its path by SHA-256, the library, the preset's own copy, else
+        the Locate banner), then the settings and the sound load together, as one undo step "My preset: <name>". */
+    std::uint64_t loadSoundPresetFile (const juce::File& file);
+
+    /** A .slclip: the clip with its settings, one undo step "My clip: <name>". refused with a message when the file cannot
+        be read. */
+    sl::doc::EditOutcome loadClipPresetFile (const juce::File& file);
+
+    /** Which of the sound's audio a preset saved now would hold (plan 3: the project's embedding rules). */
+    enum class PresetSound : std::uint8_t
+    {
+        builtIn,   // a built-in sound: nothing to keep
+        whole,     // the whole file (up to 20 MB)
+        ask,       // 20 to 50 MB: the person is asked (the whole file, just the Region, or Link only)
+        region,    // above 50 MB: the Region and up to 1 s either side
+        kept,      // the copy StrandLock plays from, as it is (its file is gone)
+        missing,   // the sound file was found nowhere: the preset can only name it
+        loading    // a sound is still on its way
+    };
+    struct PresetPlan
+    {
+        PresetSound sound = PresetSound::builtIn;
+        std::string name;             // the sound's
+        std::uint64_t bytes = 0;      // the file's size
+    };
+    PresetPlan getPresetPlan() const;
+
+    /** What goes in: automatic follows the plan (it cannot answer ask), the others are the person's answer. */
+    enum class PresetKeep : std::uint8_t { automatic, wholeFile, region, linkOnly };
+
+    /** Saves the sound under this name (Documents\StrandLock\Presets\<name>.slsound, over one of the same name): the worker
+        makes and writes it, and a toast says what became of it. False (nothing saved) when the name is not a legal one, the
+        sound is still loading, or automatic was given where the person has to be asked. */
+    bool saveSoundPreset (const juce::String& name, PresetKeep keep);
+
+    /** Saves the clip as <name>.slclip. False when the name is not a legal one or the file could not be written. */
+    bool saveClipPreset (const juce::String& name);
+
+    /** Takes a preset file away (into the Recycle Bin where there is one). */
+    bool removePreset (const juce::File& file);
+
+    /** True while the preset loaded last is this one and its sound still plays (the menus mark it): a built-in preset's
+        id, or "mine:<name>". */
+    bool isSoundPresetLoaded (const std::string& id) const;
+
+    /** Tells what became of the presets being saved (the toasts); the processor's AsyncUpdater calls it. */
+    int deliverPresetSaves();
+
+    /** Waits until every preset asked for is written, then delivers the results. For the tests. */
+    bool waitForPresetSaves (int timeoutMs = kLoadWaitMs);
+
+    //----------------------------------------------------------------------------------------------
+    // Prototype saves (M8 W2, PLUGIN-PLAN 3, 7.10 decision 6). Message thread.
+
+    struct ImportOutcome
+    {
+        bool ok = false;
+        std::string message;   // why not, in words for the person
+        bool notASave = false; // the text is no prototype save (else a cap refused it)
+    };
+
+    /** A v3 or v4 prototype save's text (pasted, or a dropped file's): its clip, instrument and starter as one undo step
+        "Import prototype save", and its editor settings. A sound file of the person's that plays now stays, with its own
+        root and Region: an import never takes it away. */
+    ImportOutcome importPrototypeSave (const std::string& text);
+
+    /** Counts the imports that changed the editor's settings (UIST), so an open editor knows to follow them. */
+    std::uint32_t getUiStateChanges() const noexcept { return uiStateChanges; }
 
     /** UI -> audio commands (doc/CommandQueue.h): processBlock drains it at the start of every block. Auditions,
         "Let go" of a wheel and all notes off play now; the previewStart / previewStop commands and MIDI Learn (M8)
@@ -427,6 +512,24 @@ private:
     void updateEngineSuggestion();                          // E3 ends once the engine changes by other means
     int currentRoot() const;
     float currentCents() const;
+
+    // M8 W2 (message thread): what a sound load brings with it besides the sound, applied with it in one undo step.
+    struct LoadExtras
+    {
+        std::uint64_t request = 0;
+        std::string label, toast, presetId;
+        sl::core::InstPatch patch;                    // the settings (the root and cents stay the sound's own)
+        std::optional<sl::state::PrototypeSave> save; // an import: its clip and editor settings too
+    };
+    std::optional<LoadExtras> takeExtras (std::uint64_t request);
+    std::vector<std::pair<int, float>> writeSoundPreset (const sl::state::SoundPreset& preset);
+    void applyImportedUi (const sl::state::PrototypeSave& save);
+    std::vector<LoadExtras> extras;
+    std::string presetLoaded;                         // the sound preset loaded last here, and the sound it loaded
+    sl::state::SampleRef presetSound;
+    std::atomic<bool> presetForgotten { false };      // a state load came since (it may run on another thread)
+    std::atomic<bool> wantsUsedFile { false };        // SoundNotice::Kind::loadUsed
+    std::uint32_t uiStateChanges = 0;
 
     sl::params::TextContext textContext;
     juce::AudioProcessorValueTreeState apvts;

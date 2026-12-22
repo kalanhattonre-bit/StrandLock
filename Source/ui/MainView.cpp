@@ -6,6 +6,7 @@
 #include "core/Version.h"
 #include "params/ParamIds.h"
 #include "ui/Logo.h"
+#include "ui/PresetMenus.h"
 #include "ui/roll/LaneMenu.h"
 #include "ui/tabs/CopyPasteTab.h"
 #include "ui/tabs/MacrosTab.h"
@@ -217,6 +218,7 @@ namespace sl::ui
           duplicate (t, "Duplicate"),
           deleteNotes (t, "Delete"),
           clearAll (t, kClearAll),
+          clipPresets (t, "Clip presets", FlatButton::Icon::notes),
           freehandButton (t, "Freehand"),
           linkButton (t, slideIntoText()),
           multiButton (t, "Multi"),
@@ -294,7 +296,9 @@ namespace sl::ui
         linkButton.onClick = [this] { roll.armLink(); };
         multiButton.setTooltip ("Each click adds a note to the selection (same as Ctrl+click)");
         multiButton.onClick = [this] { roll.setMulti (! multiButton.getToggleState()); };
-        for (auto* b : { &selectAll, &duplicate, &deleteNotes, &clearAll, &freehandButton, &linkButton, &multiButton })
+        clipPresets.setTooltip ("Clip presets: notes and their lanes. The sound stays");
+        clipPresets.onClick = [this] { presets->openClips (clipPresets); };
+        for (auto* b : { &selectAll, &duplicate, &deleteNotes, &clearAll, &clipPresets, &freehandButton, &linkButton, &multiButton })
             addAndMakeVisible (*b);
         // the selection bar (M5) under the selection row: a drawer that opens or closes moves what is below it
         addAndMakeVisible (selectionBar);
@@ -346,6 +350,7 @@ namespace sl::ui
         }
         {
             auto sp = std::make_unique<SoundTab> (t, processor);   // M7: Detect pitch & key, Key, Scale and Scale lock
+            sp->onPastePrototype = [this] { importPrototype (juce::SystemClipboard::getTextFromClipboard()); };   // M8 W2
             soundPanel = sp.get();
             panels[soundTab] = std::move (sp);
         }
@@ -419,7 +424,14 @@ namespace sl::ui
         // M7 V3: the sound line (the 20-50 MB question, Locate, a part kept) under the top bar while it has something to say.
         soundBanner = std::make_unique<SoundBanner> (t, p);
         soundBanner->onToast = [this] (const juce::String& text, int ms) { showToast (text, ms); };
+        soundBanner->onBrowse = [this] { strip.browse(); };
         addChildComponent (*soundBanner);
+        // M8 W2: the preset menus (they open in the roll's menu panel) and the save box over the page.
+        presets = std::make_unique<PresetMenus> (t, p, roll);
+        presets->onToast = [this] (const juce::String& text, int ms) { showToast (text, ms); };
+        strip.onPresets = [this] (juce::Component& button) { presets->openSounds (button); };
+        uiStateSeen = p.getUiStateChanges();
+        addChildComponent (presets->getSaveBox());
         toast = std::make_unique<Toast> (t);
         addChildComponent (*toast);
         addChildComponent (hintBar.getHover());
@@ -491,6 +503,8 @@ namespace sl::ui
         strip.onEdit = nullptr;
         strip.onLayoutChange = nullptr;
         strip.onHint = nullptr;
+        strip.onPresets = nullptr;
+        roll.closeMenu();   // a preset menu's items act through the menus, which go before the roll
         roll.onToast = nullptr;
         roll.onToastFor = nullptr;
         roll.onEdit = nullptr;
@@ -701,7 +715,67 @@ namespace sl::ui
 
     bool MainView::isTyping() const
     {
-        return boxBeingTyped (*this);
+        return boxBeingTyped (*this) || (presets != nullptr && presets->getSaveBox().isTyping());
+    }
+
+    bool MainView::importPrototype (const juce::String& text)
+    {
+        const auto out = processor.importPrototypeSave (text.toStdString());
+        if (! out.ok)
+            showToast (juce::String::fromUTF8 (out.message.c_str())
+                           + (out.notASave ? ". Copy the save in the old StrandLock page first (press F12 there, then use the Console)" : ""), 5000);
+        roll.refresh();
+        syncRollControls();
+        return out.ok;
+    }
+
+    bool MainView::takeDroppedFile (const juce::File& file)
+    {
+        if (file.hasFileExtension ("slsound"))
+        {
+            presets->loadSoundFile (file);
+            return true;
+        }
+        if (file.hasFileExtension ("slclip"))
+        {
+            presets->loadClipFile (file);
+            return true;
+        }
+        if (! file.hasFileExtension ("json;txt"))
+            return false;
+        // The largest clip is 4096 notes: a save is never near 64 MB.
+        const auto out = file.existsAsFile() && file.getSize() <= 64 * 1024 * 1024
+                           ? processor.importPrototypeSave (file.loadFileAsString().toStdString())
+                           : StrandLockProcessor::ImportOutcome { false, "Could not read that file" };
+        if (! out.ok)
+            showToast (file.getFileName() + ": " + juce::String::fromUTF8 (out.message.c_str()), 5000);
+        roll.refresh();
+        syncRollControls();
+        return true;
+    }
+
+    void MainView::followUiState()
+    {
+        // The page as the save left it (sl-ui.js init): the grid, the mode and its Sample lane, the tab and its fold. Each
+        // setter below writes UIST again with what it shows, so the wanted state is read once, first.
+        const auto ui = processor.getUiState();
+        for (int i = 0; i < 4; ++i)
+            if (ui.subLane == core::laneInfo (core::kSampleLanes[i]).code)
+                subLane = i;
+        roll.setGrid ((double) ui.gridBeats);
+        for (int i = 0; i < (int) gridSteps.size(); ++i)
+            if (juce::exactlyEqual (gridSteps[(std::size_t) i], roll.getGrid()))
+                gridBox.setSelectedId (i + 1, juce::dontSendNotification);
+        int tab = openTabIndex;
+        for (int i = 0; i < numTabs; ++i)
+            if (ui.tab == kTabIds[i])
+                tab = i;
+        openTab (tab);
+        if (ui.folded != 0)
+            setFolded (true);
+        setMode ((int) ui.mode, subLane);
+        if (onThemeFollow)
+            onThemeFollow();
     }
 
     bool MainView::handleKey (const juce::KeyPress& key, bool keysNow)
@@ -814,6 +888,14 @@ namespace sl::ui
             tempoText = tempo;
             repaint (topBarArea);
         }
+
+        if (uiStateSeen != processor.getUiStateChanges())
+        {
+            uiStateSeen = processor.getUiStateChanges();
+            followUiState();
+        }
+        if (presets != nullptr)
+            presets->getSaveBox().refresh();
 
         // the roll: the host's tempo (the vibrato's squiggle), then what the document holds now (the playhead comes
         // from the display frames, at 30 Hz: PluginEditor::takeDisplayFrame), and the rows that show it
@@ -988,6 +1070,11 @@ namespace sl::ui
             right -= w + kGap;
         }
         selRowSeparator = right - 1;
+        // M8 W2: Clip presets, left of the line, where Clear all's longer words never push it.
+        {
+            const int w = clipPresets.preferredWidth();
+            clipPresets.setBounds (selRowSeparator - kGap - w, cy - kItemHeight / 2, w, kItemHeight);
+        }
 
         const int barWidth = selRowArea.getWidth() - 2 * kBarPadX;
         selectionBar.setBounds (selRowArea.getX() + kBarPadX, selRowArea.getY() + kSelRowHeight, barWidth, barHeight);

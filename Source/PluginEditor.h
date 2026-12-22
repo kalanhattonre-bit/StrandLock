@@ -49,6 +49,9 @@ public:
     // What the top bar's controls call (and the tests).
 
     void setThemeId (sl::ui::ThemeId theme);
+
+    /** Draws in this theme and keeps nothing (an import changed the project's own copy, M8 W2). */
+    void showTheme (sl::ui::ThemeId theme);
     sl::ui::ThemeId getThemeId() const noexcept { return theme.id(); }
 
     /** 75 .. 200; the window keeps its logical size and grows or shrinks with it. */

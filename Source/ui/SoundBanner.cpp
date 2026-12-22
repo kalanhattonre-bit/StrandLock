@@ -15,8 +15,15 @@ namespace sl::ui
           locateButton (t, "Locate sample...", FlatButton::Icon::folder),
           yesButton (t, "Yes"),
           noButton (t, "No"),
-          regionButton (t, "Just the Region")
+          regionButton (t, "Just the Region"),
+          browseButton (t, "Browse...", FlatButton::Icon::folder)
     {
+        browseButton.setTooltip ("Choose the sound file you used in the old StrandLock page");
+        browseButton.onClick = [this]
+        {
+            if (onBrowse)
+                onBrowse();
+        };
         locateButton.setTooltip ("Choose the sound file: it plays with every setting as it was (one undo step)");
         locateButton.onClick = [this] { chooseFile(); };
         yesButton.setTooltip ("Keep the whole file inside the Cubase project (asked once for this file)");
@@ -25,7 +32,7 @@ namespace sl::ui
         noButton.onClick = [this] { processor.answerEmbedQuestion (StrandLockProcessor::EmbedAnswer::no); refresh(); };
         regionButton.setTooltip ("Keep only the Region (and up to 1 s either side) in the project, as 24-bit FLAC");
         regionButton.onClick = [this] { processor.answerEmbedQuestion (StrandLockProcessor::EmbedAnswer::region); refresh(); };
-        for (auto* b : { &locateButton, &yesButton, &noButton, &regionButton })
+        for (auto* b : { &locateButton, &yesButton, &noButton, &regionButton, &browseButton })
             addChildComponent (*b);
         setInterceptsMouseClicks (false, true);
         refresh();
@@ -46,6 +53,7 @@ namespace sl::ui
             case StrandLockProcessor::SoundNotice::Kind::question: now = Kind::question; break;
             case StrandLockProcessor::SoundNotice::Kind::locate:   now = Kind::locate; break;
             case StrandLockProcessor::SoundNotice::Kind::partKept: now = Kind::partKept; break;
+            case StrandLockProcessor::SoundNotice::Kind::loadUsed: now = Kind::loadUsed; break;
         }
         const auto words = juce::String::fromUTF8 (notice.text.c_str());
         const bool cameOrWent = (now == Kind::none) != (kind == Kind::none);
@@ -56,6 +64,7 @@ namespace sl::ui
             locateButton.setVisible (kind == Kind::locate || kind == Kind::partKept);
             for (auto* b : { &yesButton, &noButton, &regionButton })
                 b->setVisible (kind == Kind::question);
+            browseButton.setVisible (kind == Kind::loadUsed);
             resized();
             repaint();
         }
@@ -103,6 +112,7 @@ namespace sl::ui
         };
         // From the right: Locate, or the question's three answers (Yes first, reading from the left).
         place (locateButton);
+        place (browseButton);
         place (regionButton);
         place (noButton);
         place (yesButton);

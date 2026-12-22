@@ -36,12 +36,17 @@
 //   library (Documents\StrandLock\Samples\<sha256 prefix>.<ext>, by its SHA-256), then in the SAUD bytes the project
 //   kept; else it is missing, and Locate (a file the person picks) loads it with every setting kept. Copies into the
 //   library are jobs too. Every read, hash, encode and copy happens on the worker.
+// - The person's sound presets (M8 W2, plan 3 "User presets"): loadPreset reads a .slsound here and finds its sound in
+//   the same order (its path, the library, the preset's own SAUD, else missing), then hands both over together, so the
+//   settings and the sound change at the same moment. savePreset makes the preset's SAUD and writes the file here; a save
+//   is never dropped, whatever is loaded after it, and one still waiting when StrandLock closes is written first.
 
 #include "analysis/Analysis.h"
 #include "engine/OctaveLevels.h"
 #include "engine/SampleData.h"
 #include "rt/VersionExchange.h"
 #include "sounds/StarterSounds.h"
+#include "state/PresetFiles.h"
 #include "state/StateChunks.h"
 #include "core/Inst.h"
 
@@ -212,6 +217,41 @@ namespace sl::doc
         std::optional<RootHeard> rootHeard;    // the root heard in the sound (a short file) or in its first Region (U2)
         std::optional<analysis::Part> part;    // the suggested part the Region starts on (U2), if any
         bool locate = false;                   // M7 V3: Locate found the project's file: no patch, every setting stays
+        std::shared_ptr<const state::SoundPreset> preset;   // M8 W2: the .slsound it came from (its settings; no patch)
+        std::string presetName;                             // and that preset's name
+    };
+
+    /** A .slsound to write (M8 W2): what it holds, and which of the sound's audio goes in with it. */
+    struct PresetSave
+    {
+        enum class Keep : std::uint8_t
+        {
+            nothing,     // a built-in sound, or Link only
+            original,    // the file's own bytes (or, when they cannot be read again, the sound as it plays)
+            excerpt,     // frames [fromFrame, fromFrame + frames) of the sound as FLAC 24-bit
+            asKept       // the copy the sound was decoded from (view->saud), as it is
+        };
+
+        juce::File file;
+        std::string name;
+        state::SoundPreset preset;               // its saud is made here
+        std::shared_ptr<const SoundView> view;   // the sound, for original, excerpt and asKept
+        Keep keep = Keep::nothing;
+        std::int64_t fromFrame = 0, frames = 0;
+    };
+
+    /** What a PresetSave did. */
+    struct PresetSaved
+    {
+        std::string name;
+        juce::File file;
+        bool ok = false;               // the file was written
+        bool replaced = false;         // over one of the same name
+        bool builtIn = false;          // a built-in sound: nothing to keep
+        bool wanted = false;           // its audio was to go in
+        std::uint64_t soundBytes = 0;  // the SAUD in it (0: none)
+        bool part = false;             // only the Region and what is either side of it
+        bool tooLong = false;          // the Region excerpt would be over 50 MB, so the preset holds none
     };
 
     /** The whole of a file longer than 10 minutes, coarsely (the part picker draws it): the lowest and highest mid
@@ -307,6 +347,12 @@ namespace sl::doc
             patch, so every setting stays as it was. */
         std::uint64_t locate (const juce::File& file, const state::SampleRef& project, bool keepOriginal);
 
+        /** M8 W2: the person's sound preset in file. The worker reads it and finds its sound as loadRef does, with the
+            preset's own SAUD as the last place to look; both are handed over like a user load (takePending) with preset
+            set. A sound found nowhere is handed over too (the default starter plays, missing), so the settings load and
+            Locate can find it. keepOriginal as loadFile's. */
+        std::uint64_t loadPreset (const juce::File& file, bool keepOriginal);
+
         /** Blocks until that request is finished (committed, waiting in takePending, failed, or replaced by a
             newer one), at most timeoutMs. True when it is. */
         bool waitFor (std::uint64_t request, int timeoutMs);
@@ -373,6 +419,13 @@ namespace sl::doc
 
         /** The embed results since the last call, oldest first (any thread). */
         std::vector<EmbedResult> takeEmbedResults();
+
+        /** M8 W2: writes a .slsound (its SAUD made first, by the same code as the project's). Unlike the other jobs it is
+            never dropped or stopped by a newer sound or job. waitJobs waits for it too. */
+        std::uint64_t savePreset (PresetSave save);
+
+        /** The preset saves done since the last call, oldest first (any thread). */
+        std::vector<PresetSaved> takePresetsSaved();
 
         //==========================================================================================
         // The library (M7 V3, plan 3): off unless the person turns it on.
@@ -453,7 +506,7 @@ namespace sl::doc
         std::function<void()> libraryProbe;
 
     private:
-        enum class Kind : std::uint8_t { starter, file, ref, locate };
+        enum class Kind : std::uint8_t { starter, file, ref, locate, preset };
 
         struct Request
         {
@@ -467,6 +520,7 @@ namespace sl::doc
             LoadOrigin origin = LoadOrigin::user;
             bool keepOriginal = false;           // M7 V3: keep the file's bytes (at most 20 MB) with the sound
             state::PayloadPtr saud;              // M7 V3, ref: the SAUD payload the project kept
+            std::shared_ptr<const state::SoundPreset> preset;   // M8 W2: the .slsound whose sound this is
         };
 
         struct Job
@@ -510,8 +564,14 @@ namespace sl::doc
         std::uint64_t enqueueJob (Job j);
         void run() override;
         void process (const Request& r);
+        void processPreset (const Request& r);
+        void runSave (PresetSave save);
         void runJob (const Job& j);
         void runEmbed (const Job& j);
+
+        /** The SAUD payload that keeps sound v: its file's bytes (original), or frames [from, from + count) as FLAC. stop is
+            asked between blocks. (The job's own fields of the result are the caller's.) */
+        EmbedResult makeSaud (const SoundView& v, bool original, std::int64_t from, std::int64_t count, const std::function<bool()>& stop) const;
         void runLibrary (const Job& j);
         Made starterSound (sounds::StarterId id, std::int32_t seed);
 
@@ -565,6 +625,8 @@ namespace sl::doc
         std::vector<LoadReport> reports;
         std::vector<JobResult> results;
         std::vector<EmbedResult> embedResults;   // M7 V3
+        std::deque<PresetSave> saves;            // M8 W2: presets to write, oldest first
+        std::vector<PresetSaved> saved;          // and what became of them
         juce::File library;                      // M7 V3: the library folder
         std::atomic<bool> libraryEnabled { false };
         std::atomic<std::int64_t> librarySize { -1 };

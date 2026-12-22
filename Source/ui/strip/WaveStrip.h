@@ -1,7 +1,7 @@
 #pragma once
 
 // The waveform strip (PLUGIN-PLAN 4 M2; sl-ui.js "strip (Sample editor)", shell.html #stripRow): on the left the
-// sound column (the starter menu, Browse..., Sound presets for M8), on the right the file line (the sound's name,
+// sound column (the starter menu, Browse..., Sound presets), on the right the file line (the sound's name,
 // length and root) with At the end and the zoom buttons, and under it the sound's waveform with the Region box.
 //
 // What the mouse does on the waveform, as in the prototype:
@@ -107,6 +107,9 @@ namespace sl::ui
             and the rows that show the notes. */
         std::function<void()> onEdit;
 
+        /** Sound presets was clicked (M8 W2): MainView opens the menu at that button. */
+        std::function<void (juce::Component&)> onPresets;
+
         //==========================================================================================
         // For the tests.
 
@@ -114,6 +117,7 @@ namespace sl::ui
         const juce::String& headerText() const noexcept { return header; }
         juce::ComboBox& getSoundMenu() noexcept { return soundMenu; }
         FlatButton& getBrowseButton() noexcept { return browseButton; }
+        FlatButton& getPresetsButton() noexcept { return presetsButton; }
         FlatButton& getZoomInButton() noexcept { return zoomIn; }
         FlatButton& getZoomOutButton() noexcept { return zoomOut; }
         FlatButton& getShowAllButton() noexcept { return showAllButton; }

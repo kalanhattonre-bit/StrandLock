@@ -69,3 +69,52 @@ Each part of M8 writes its own section here (PLUGIN-PLAN 7.10): W1, W2, W3, W4, 
 - `vibSync` is a parameter, so a sound preset carries it and a clip preset does not touch it. A preset from the
   prototype has no sync: it must set Free (0), or the preset would play at the rate picked before it.
 - `tieAcrossLoop` belongs to the clip, so each M8.5 pattern will have its own.
+
+## W2: presets and prototype import
+
+### Progress
+
+- Done: the code (files below), the tests and the pictures. In progress: the first CI run.
+- Next: look at the pictures, then green CI, then main.
+
+### Where things are
+
+- `state/PresetFiles`: what a `.slsound` and a `.slclip` hold, the folder, legal names, the list.
+- `state/PrototypeImport`: a save's text to a `PrototypeSave` (clip, instrument, starter, editor settings). It changes
+  nothing itself. Also `soundFieldsPatch` (a sound preset's settings) and `wholeInstPatch`.
+- `doc/SampleManager`: `loadPreset` (reads the file and finds its sound), `savePreset` (makes the SAUD, writes the
+  file), `makeSaud` (split out of `runEmbed`, so a preset's copy is made by the project's own code).
+- `PluginProcessor`: `loadSoundPreset`, `loadClipPreset`, `loadSoundPresetFile`, `loadClipPresetFile`, `getPresetPlan`,
+  `saveSoundPreset`, `saveClipPreset`, `removePreset`, `importPrototypeSave`.
+- `ui/PresetMenus`: the two menus and `PresetSaveBox`. The clip menu's button is in the selection row, the sound menu's
+  under the sound on the strip. "Paste prototype save" is in the Sound tab. Drops: `MainView::takeDroppedFile`.
+- Tests: `Tests/plugin/test_presets.cpp`, `test_import.cpp`, `Tests/ui/test_preset_menus.cpp` (and the `w2_*` pictures).
+
+### Decisions
+
+- **Settings and sound change together.** A sound preset, a `.slsound` and an import wait for their sound on the worker.
+  Then everything goes in at once, as one undo step. A newer load overtakes an older one, and nothing of the older one
+  is left behind.
+- **A `.slsound` also holds the root and cents.** Section 3 names the parameters a sound preset touches. But the root
+  belongs to the sound (plan 2.4) and loading a sound sets it to C3. A tuned sound saved without its root would come
+  back out of tune. INST holds the seed and the exact Region edges; its other fields are defaults and are not read.
+- **Sound presets leave Vibrato speed and Vibrato sync alone.** W1's hand-off said to set Vibrato sync to Free. But
+  `docs/parameters.json` (frozen) does not list either as a sound preset's, and the prototype's sound presets do not
+  touch the vibrato. An import does set Vibrato sync to Free, because it sets the vibrato speed too.
+- **A built-in clip preset keeps how the clip is played**: loop, offset and "Hold over the loop end". It is bars and
+  notes (U4), and the prototype's Loop button stays too. A `.slclip` brings all its own settings.
+- **An import keeps the person's own sound file.** Section 3 says the save's starter loads. Decision 6 says an import
+  never changes the loaded sound's audio. So a built-in sound gives way to the save's starter, and a sound file stays,
+  with its own root and Region (they are fractions of that file).
+- **The 20-50 MB question is asked at each save of a preset.** The person can answer differently for two presets of one
+  file, and the project's own question stays separate. A preset that holds its file brings that answer into the project,
+  so there is no second question.
+- **A save is never dropped.** A newer sound does not stop it, and one still waiting when StrandLock closes is written
+  first. A sound asked for meanwhile waits for it (a 50 MB file takes about a second).
+- **A sound found nowhere still loads the preset's settings**, with the Locate banner. A sound playing from a copy (its
+  file is gone) is saved with that copy, as it is.
+- **"Load the sound file you used"** is a line under the top bar with Browse..., after an import of a session that ended
+  on a sound file. It goes when another sound loads, or on Undo.
+- **Removing a preset** puts the file in the Recycle Bin, after a click on its cross and a second one on Remove.
+- **Dropped `.slsound` and `.slclip` files load too.** The plan does not ask for it; it is how a preset from another
+  computer gets in without finding the folder.

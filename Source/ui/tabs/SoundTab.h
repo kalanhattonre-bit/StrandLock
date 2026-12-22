@@ -4,6 +4,7 @@
 
 #include "core/Inst.h"
 
+#include <functional>
 #include <optional>
 
 class StrandLockProcessor;
@@ -55,6 +56,10 @@ namespace sl::ui
             as HostSync plays then), and the list's words follow the clip's beats per bar. */
         void refresh (std::optional<double> hostBpm = std::nullopt);
 
+        /** "Paste prototype save" was clicked (M8 W2): MainView imports what the clipboard holds. */
+        std::function<void()> onPastePrototype;
+
+        FlatButton& getPastePrototypeButton() noexcept { return *pastePrototype; }   // M8 W2
         FlatButton& getDetectButton() noexcept { return *detect; }
         juce::ComboBox& getKeyBox() noexcept { return *keyBox; }
         juce::ComboBox& getScaleBox() noexcept { return *scaleBox; }
@@ -85,6 +90,7 @@ namespace sl::ui
         Caption* keepStatus = nullptr;
         FlatButton* libraryToggle = nullptr;
         Caption* libraryStatus = nullptr;
+        FlatButton* pastePrototype = nullptr;
         Knob* vibSpeed = nullptr;
         VibratoSyncColumn* vibSync = nullptr;
         int shownBeatsPerBar = 4;   // the words the sync's list has now

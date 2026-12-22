@@ -17,6 +17,7 @@ namespace sl::state
         const char* const kKeysKey = "keysDefault";
         const char* const kPinsKey = "dicePins";   // the Dice fields pinned, comma separated (M6)
         const char* const kLibraryKey = "libraryOn";   // the sound library (M7): off unless turned on
+        const char* const kLastPresetKey = "lastSoundPreset";   // M8
 
         /** The names that are Dice fields, each once, in their order. */
         std::vector<std::string> onlyDiceFields (const std::vector<std::string>& names)
@@ -154,6 +155,20 @@ namespace sl::state
     void UserSettings::setLibraryOn (bool on)
     {
         properties->setValue (kLibraryKey, on);
+        changed();
+    }
+
+    std::string UserSettings::lastSoundPreset() const
+    {
+        return properties->getValue (kLastPresetKey).toStdString();
+    }
+
+    void UserSettings::setLastSoundPreset (const std::string& id)
+    {
+        const auto text = juce::String::fromUTF8 (id.c_str());
+        if (properties->getValue (kLastPresetKey) == text)
+            return;
+        properties->setValue (kLastPresetKey, text);
         changed();
     }
 

@@ -60,6 +60,11 @@ namespace sl::state
         bool libraryOn() const;
         void setLibraryOn (bool on);
 
+        /** The sound preset loaded last (M8; the prototype's strandlock_v4_lastpreset): a built-in preset's id, or
+            "mine:<name>". Empty before the first. The preset menu marks it while its sound plays. */
+        std::string lastSoundPreset() const;
+        void setLastSoundPreset (const std::string& id);
+
         /** Saves now; false when the file could not be written (shown, never thrown). */
         bool save();
 

@@ -40,6 +40,7 @@ StrandLockEditor::StrandLockEditor (StrandLockProcessor& p)
 
     view.onThemeToggle = [this] { setThemeId (theme.isDark() ? ThemeId::light : ThemeId::dark); };
     view.onKeysToggle = [this] { setKeysOn (! keysOn); };
+    view.onThemeFollow = [this] { if (theme.isDark() != (proc.getTheme() == ThemeId::dark)) showTheme (proc.getTheme()); };
     view.onUiScale = [this] (int percent) { setUiScalePercent (percent); };
     view.setKeysOn (keysOn);
     view.setUiScalePercent (uiScalePercent);
@@ -124,6 +125,11 @@ void StrandLockEditor::setUiScalePercent (int percent)
 void StrandLockEditor::setThemeId (ThemeId t)
 {
     proc.setTheme (t);   // this person's choice (every project) and this project's copy
+    showTheme (t);
+}
+
+void StrandLockEditor::showTheme (ThemeId t)
+{
     theme.set (t);
     lookAndFeel.refreshColours();
     sendLookAndFeelChange();
@@ -182,14 +188,20 @@ bool StrandLockEditor::keyStateChanged (bool isKeyDown)
 }
 
 //==================================================================================================
-// Drops: a sound file loads as the sound (sl-ui.js: the first file dropped, rooted at C3); the Diagnostics page
-// records every drop (checklist step 6).
+// Drops: a sound file loads as the sound (sl-ui.js: the first file dropped, rooted at C3), a .json or .txt file as a
+// prototype save, a .slsound or .slclip as that preset (M8 W2); the Diagnostics page records every drop (checklist step 6).
 
 bool StrandLockEditor::isInterestedInFileDrag (const juce::StringArray&) { return true; }
 
-void StrandLockEditor::fileDragEnter (const juce::StringArray&, int, int)
+void StrandLockEditor::fileDragEnter (const juce::StringArray& files, int, int)
 {
-    view.showDropOverlay (true, "Drop a sound file to load it");
+    const auto first = files.isEmpty() ? juce::String() : files[0].toLowerCase();
+    if (first.endsWith (".slsound") || first.endsWith (".slclip"))
+        view.showDropOverlay (true, "Drop the preset to load it");
+    else if (first.endsWith (".json") || first.endsWith (".txt"))
+        view.showDropOverlay (true, "Drop a prototype save to bring it in");
+    else
+        view.showDropOverlay (true, "Drop a sound file to load it");
 }
 
 void StrandLockEditor::fileDragExit (const juce::StringArray&)
@@ -205,7 +217,12 @@ void StrandLockEditor::filesDropped (const juce::StringArray& files, int, int)
     {
         // juce::File asserts on a relative path; a host could drop one, and it cannot be loaded anyway.
         if (juce::File::isAbsolutePath (files[0]))
-            view.getStrip().loadFile (juce::File (files[0]));
+        {
+            // M8 W2: a preset or a prototype save by its extension, else a sound file.
+            const juce::File file (files[0]);
+            if (! view.takeDroppedFile (file))
+                view.getStrip().loadFile (file);
+        }
         else
             view.showToast ("Could not read that file as sound");
     }

@@ -7,6 +7,8 @@
 // - Locate: the project's file was found nowhere (not at its path, not in the library, not kept in the project). The
 //   default sound plays meanwhile, and every setting is kept until a file is chosen with "Locate sample...".
 // - Part kept: only a Region excerpt of the sound was kept in the project; "Locate sample..." brings back all of it.
+// - A sound file to load again (M8 W2): an imported prototype save ended on a sound file, which a save does not hold;
+//   "Browse..." opens the strip's chooser.
 // MainView lays it out and refreshes it on the editor's timer; the processor decides what it says
 // (StrandLockProcessor::getSoundNotice). Message thread only.
 
@@ -33,6 +35,9 @@ namespace sl::ui
         /** Where the line's toasts go (MainView shows them): the text and how long, in ms. */
         std::function<void (const juce::String&, int)> onToast;
 
+        /** Browse... was clicked on the line about the sound file an imported save used. */
+        std::function<void()> onBrowse;
+
         /** Opens the chooser for Locate (a test calls locate (file) instead). */
         void chooseFile();
 
@@ -44,6 +49,8 @@ namespace sl::ui
         FlatButton& getYesButton() noexcept { return yesButton; }
         FlatButton& getNoButton() noexcept { return noButton; }
         FlatButton& getRegionButton() noexcept { return regionButton; }
+        FlatButton& getBrowseButton() noexcept { return browseButton; }
+        bool isLoadUsed() const noexcept { return kind == Kind::loadUsed; }
         bool isQuestion() const noexcept { return kind == Kind::question; }
         bool isLocate() const noexcept { return kind == Kind::locate; }
         bool isPartKept() const noexcept { return kind == Kind::partKept; }
@@ -54,13 +61,13 @@ namespace sl::ui
         static constexpr int height = 32;
 
     private:
-        enum class Kind { none, question, locate, partKept };
+        enum class Kind { none, question, locate, partKept, loadUsed };
 
         const Theme& theme;
         StrandLockProcessor& processor;
         Kind kind = Kind::none;
         juce::String text;
-        FlatButton locateButton, yesButton, noButton, regionButton;
+        FlatButton locateButton, yesButton, noButton, regionButton, browseButton;
         std::unique_ptr<juce::FileChooser> chooser;
         juce::Rectangle<int> textArea;
 

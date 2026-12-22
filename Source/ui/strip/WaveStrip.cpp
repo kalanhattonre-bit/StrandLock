@@ -73,8 +73,12 @@ namespace sl::ui
 
         browseButton.setTooltip ("Load your own sound file (or drop one anywhere on the window)");
         browseButton.onClick = [this] { browse(); };
-        presetsButton.setEnabled (false);
-        presetsButton.setTooltip ("Sound presets arrive in M8");
+        presetsButton.setTooltip ("Sound presets: a sound with its engine, Sample settings and macros. Your notes stay");
+        presetsButton.onClick = [this]
+        {
+            if (onPresets)
+                onPresets (presetsButton);
+        };
         zoomOut.setTooltip ("Zoom out on the sound");
         zoomOut.onClick = [this] { zoom (1.6); };
         zoomIn.setTooltip ("Zoom in on the sound");

@@ -48,6 +48,7 @@ namespace sl::ui
     class MacrosTab;
     class NoteSettingsTab;
     class SoundTab;
+    class PresetMenus;
 
     /** The top bar's Undo and Redo buttons: a curved arrow (shell.html's undo and redo signs), drawn as a path. */
     class HistoryButton final : public FlatButton
@@ -70,6 +71,16 @@ namespace sl::ui
         std::function<void()> onThemeToggle;
         std::function<void()> onKeysToggle;
         std::function<void (int)> onUiScale;
+
+        /** An import set the project's own theme (M8 W2): the editor shows the theme that counts now. */
+        std::function<void()> onThemeFollow;
+
+        /** A dropped file that is a preset (.slsound, .slclip) or may hold a prototype save (.json, .txt) is taken here (M8
+            W2); false for any other file (a sound). */
+        bool takeDroppedFile (const juce::File& file);
+
+        /** "Paste prototype save" (M8 W2): text as an import, with a toast when it is not a save. True when it was one. */
+        bool importPrototype (const juce::String& text);
 
         /** The theme changed: icons, texts and colours follow. */
         void themeChanged();
@@ -146,6 +157,8 @@ namespace sl::ui
         FlatButton& getDuplicateButton() noexcept { return duplicate; }
         FlatButton& getDeleteButton() noexcept { return deleteNotes; }
         FlatButton& getClearAllButton() noexcept { return clearAll; }
+        FlatButton& getClipPresetsButton() noexcept { return clipPresets; }   // M8 W2
+        PresetMenus& getPresetMenus() noexcept { return *presets; }           // M8 W2
         FlatButton& getFreehandButton() noexcept { return freehandButton; }
         FlatButton& getSlideIntoButton() noexcept { return linkButton; }
         FlatButton& getMultiButton() noexcept { return multiButton; }
@@ -199,6 +212,7 @@ namespace sl::ui
         void paintModes();
         void updateHint();
         void saveUiState();
+        void followUiState();   // an import changed the project's editor settings (M8 W2)
         void layoutPane();
         void layoutSelectionRow();
         int paneHeightFor (int width, int room) const;   // decision 6: whole rows above the roll's floor, or 0 (fold)
@@ -231,7 +245,7 @@ namespace sl::ui
         std::vector<std::unique_ptr<LaneWrap>> laneWraps;   // modes 2 .. 8
         std::vector<std::unique_ptr<FlatButton>> subChips;  // Travel, Heads, Grain, Refresh
         Caption selInfo;
-        FlatButton selectAll, duplicate, deleteNotes, clearAll;
+        FlatButton selectAll, duplicate, deleteNotes, clearAll, clipPresets;
         FlatButton freehandButton, linkButton, multiButton;
 
         // Tabs.
@@ -254,6 +268,8 @@ namespace sl::ui
         WaveStrip strip;
         HintBar hintBar;
         std::vector<ParamSynced*> synced;   // every control bound to a parameter (the panels and the strip)
+        std::unique_ptr<PresetMenus> presets;       // M8 W2: the two preset menus and the save box
+        std::uint32_t uiStateSeen = 0;              // the imports the page has followed
         std::unique_ptr<SoundBanner> soundBanner;   // M7 V3
         std::unique_ptr<Toast> toast;
         KeyRouter keyRouter;

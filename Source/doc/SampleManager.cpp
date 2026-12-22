@@ -450,6 +450,36 @@ namespace sl::doc
         return enqueue (std::move (r));
     }
 
+    std::uint64_t SampleManager::loadPreset (const juce::File& file, bool keepOriginal)
+    {
+        Request r;
+        r.kind = Kind::preset;
+        r.file = file;
+        r.origin = LoadOrigin::user;
+        r.keepOriginal = keepOriginal;
+        return enqueue (std::move (r));
+    }
+
+    std::uint64_t SampleManager::savePreset (PresetSave save)
+    {
+        std::uint64_t id = 0;
+        {
+            const std::lock_guard<std::mutex> hold (lock);
+            saves.push_back (std::move (save));
+            id = ++jobsAsked;
+        }
+        notify();
+        return id;
+    }
+
+    std::vector<PresetSaved> SampleManager::takePresetsSaved()
+    {
+        const std::lock_guard<std::mutex> hold (lock);
+        std::vector<PresetSaved> out;
+        out.swap (saved);
+        return out;
+    }
+
     bool SampleManager::waitFor (std::uint64_t request, int timeoutMs)
     {
         std::unique_lock<std::mutex> hold (lock);
@@ -751,11 +781,33 @@ namespace sl::doc
 
     void SampleManager::run()
     {
+        // The oldest preset waiting to be written (M8 W2), if any: made outside the lock.
+        auto writeOneSave = [this]
+        {
+            PresetSave s;
+            {
+                const std::lock_guard<std::mutex> hold (lock);
+                if (saves.empty())
+                    return false;
+                s = std::move (saves.front());
+                saves.pop_front();
+            }
+            runSave (std::move (s));
+            {
+                const std::lock_guard<std::mutex> hold (lock);
+                ++jobsDone;
+            }
+            finishedChanged.notify_all();
+            if (onJobDone && ! threadShouldExit())
+                onJobDone();
+            return true;
+        };
+
         while (! threadShouldExit())
         {
             Request r;
             Job j;
-            bool gotRequest = false, gotJob = false;
+            bool gotRequest = false, gotJob = false, gotSave = false;
             {
                 const std::lock_guard<std::mutex> hold (lock);
                 if (! held && ! queue.empty())
@@ -767,6 +819,10 @@ namespace sl::doc
                     finishedAtomic.store (finished, std::memory_order_release);
                     working = true;
                     gotRequest = true;
+                }
+                else if (! held && ! saves.empty())
+                {
+                    gotSave = true;
                 }
                 else if (! held)
                 {
@@ -788,13 +844,19 @@ namespace sl::doc
                     }
                 }
             }
-            if (! gotRequest && ! gotJob)
+            if (! gotRequest && ! gotJob && ! gotSave)
             {
                 finishedChanged.notify_all();
                 wait (-1.0);
                 continue;
             }
             finishedChanged.notify_all();
+
+            if (gotSave)
+            {
+                writeOneSave();
+                continue;
+            }
 
             if (gotJob)
             {
@@ -832,6 +894,50 @@ namespace sl::doc
             if (workerProbe)
                 workerProbe (false);
         }
+
+        // StrandLock is closing: a preset the person saved just before is still written.
+        while (writeOneSave()) {}
+    }
+
+    void SampleManager::runSave (PresetSave save)
+    {
+        PresetSaved res;
+        res.name = save.name;
+        res.file = save.file;
+        res.builtIn = save.preset.sound.kind == state::kSampleStarter;
+        res.wanted = save.keep != PresetSave::Keep::nothing;
+        try
+        {
+            res.replaced = save.file.existsAsFile();
+            save.preset.saud = nullptr;
+            if (save.view != nullptr)
+            {
+                if (save.keep == PresetSave::Keep::asKept)
+                {
+                    save.preset.saud = save.view->saud;
+                    res.part = save.view->source == SoundSource::excerpt;
+                }
+                else if (res.wanted)
+                {
+                    const bool original = save.keep == PresetSave::Keep::original;
+                    auto made = makeSaud (*save.view, original, save.fromFrame, save.frames, [] { return false; });
+                    save.preset.saud = std::move (made.saud);
+                    res.tooLong = made.tooLong;
+                    res.part = ! original;
+                }
+            }
+            if (save.preset.saud != nullptr)
+                res.soundBytes = static_cast<std::uint64_t> (save.preset.saud->size());
+            const auto bytes = state::encodeSoundPreset (save.preset);
+            // Written beside it and then renamed, so a file cut short never takes the place of a good one.
+            res.ok = save.file.getParentDirectory().createDirectory().wasOk() && save.file.replaceWithData (bytes.data(), bytes.size());
+        }
+        catch (...)
+        {
+            res.ok = false;   // out of memory, most likely
+        }
+        const std::lock_guard<std::mutex> hold (lock);
+        saved.push_back (std::move (res));
     }
 
     void SampleManager::finish (std::uint64_t request, LoadReport report, std::unique_ptr<engine::SampleData> data,
@@ -1538,27 +1644,25 @@ namespace sl::doc
         {
             return supersededBy (j.afterRequest) || newestJob[kindIndex].load (std::memory_order_acquire) > j.id;
         };
-        const SoundView& v = *j.view;
-        const auto& f = v.ref.file;
-        EmbedResult res;
+        auto res = makeSaud (*j.view, j.original, j.fromFrame, j.frameCount, stop);
         res.job = j.id;
-        res.soundRequest = v.request;
-        res.sound = v.ref;
-
-        auto deliver = [this, &res]
-        {
-            {
-                const std::lock_guard<std::mutex> hold (lock);
-                embedResults.push_back (std::move (res));
-            }
-            if (onJobDone)
-                onJobDone();
-        };
-        auto countStop = [this]
+        res.soundRequest = j.view->request;
+        res.sound = j.view->ref;
         {
             const std::lock_guard<std::mutex> hold (lock);
-            ++stops;
-        };
+            if (res.stopped)
+                ++stops;
+            embedResults.push_back (std::move (res));
+        }
+        if (onJobDone)
+            onJobDone();
+    }
+
+    EmbedResult SampleManager::makeSaud (const SoundView& v, bool original, std::int64_t fromFrame, std::int64_t frameCount,
+                                         const std::function<bool()>& stop) const
+    {
+        const auto& f = v.ref.file;
+        EmbedResult res;
 
         // A FLAC 24-bit copy of frames [from, from + count) of the sound as it plays: each sample rounded to the nearest
         // 24-bit step, so a 16-bit sound keeps every bit and a float one is within 2^-24 of it. Never over 50 MB.
@@ -1596,7 +1700,6 @@ namespace sl::doc
                 {
                     if (stop())
                     {
-                        countStop();
                         res.stopped = true;
                         return;
                     }
@@ -1637,12 +1740,9 @@ namespace sl::doc
         };
 
         if (v.ref.kind != state::kSampleFile || ! v.hasSamples() || v.frames <= 0)
-        {
-            deliver();
-            return;
-        }
+            return res;
 
-        if (j.original)
+        if (original)
         {
             // The file's own bytes: kept with the sound since its load, or read again from its path, else from the library
             // copy, each only while its size and SHA-256 are the saved file's.
@@ -1652,8 +1752,7 @@ namespace sl::doc
                 if (state::decodeSaud (v.original->data(), v.original->size(), sv))
                     res.header = sv.header;
                 res.saud = v.original;
-                deliver();
-                return;
+                return res;
             }
             std::vector<juce::File> places;
             if (const auto at = fileAt (f.path))
@@ -1676,10 +1775,8 @@ namespace sl::doc
                 {
                     if (stop())
                     {
-                        countStop();
                         res.stopped = true;
-                        deliver();
-                        return;
+                        return res;
                     }
                     const auto want = static_cast<int> (std::min<std::size_t> (std::size_t { 1 } << 20, total - done));
                     const int n = in.read (bytes + done, want);
@@ -1700,18 +1797,16 @@ namespace sl::doc
                 state::patchSaudHeader (*payload, h);
                 res.header = h;
                 res.saud = std::move (payload);
-                deliver();
-                return;
+                return res;
             }
             // Neither can be read: the sound as it plays, the whole of it.
             res.fromMemory = true;
             excerptOf (0, v.frames);
-            deliver();
-            return;
+            return res;
         }
 
-        excerptOf (j.fromFrame, j.frameCount);
-        deliver();
+        excerptOf (fromFrame, frameCount);
+        return res;
     }
 
     void SampleManager::runLibrary (const Job& j)
@@ -1795,8 +1890,44 @@ namespace sl::doc
     }
 
     //==============================================================================================
+    void SampleManager::processPreset (const Request& r)
+    {
+        // M8 W2: the .slsound is read here (it can hold 50 MB), then its sound is found as a project's is.
+        std::shared_ptr<const state::SoundPreset> preset;
+        if (r.file.existsAsFile() && r.file.getSize() <= static_cast<juce::int64> (state::kMaxTotalBytes))
+        {
+            juce::MemoryBlock bytes;
+            if (r.file.loadFileAsData (bytes))
+                if (auto p = state::decodeSoundPreset (bytes.getData(), bytes.getSize()))
+                    preset = std::make_shared<const state::SoundPreset> (std::move (*p));
+        }
+        if (preset == nullptr)
+        {
+            LoadReport report;
+            report.request = r.id;
+            report.origin = r.origin;
+            report.name = r.file.getFileNameWithoutExtension().toStdString();
+            report.message = "Could not read the preset \"" + report.name + "\"";
+            finish (r.id, std::move (report), nullptr, nullptr, nullptr);
+            return;
+        }
+        Request q = r;
+        q.kind = Kind::ref;
+        q.ref = preset->sound;
+        q.saud = preset->saud;
+        q.preset = std::move (preset);
+        process (q);
+    }
+
     void SampleManager::process (const Request& r)
     {
+        if (r.kind == Kind::preset)
+        {
+            processPreset (r);
+            return;
+        }
+        // What names the sound, for the toasts: a project, or one of the person's presets (M8 W2).
+        const std::string holder = r.preset != nullptr ? "preset" : "project";
         LoadReport report;
         report.request = r.id;
         report.origin = r.origin;
@@ -1826,7 +1957,8 @@ namespace sl::doc
         auto handOver = [&] (Made m, double a, double b, std::optional<RootHeard> heard, std::optional<analysis::Part> part)
         {
             m.view->request = r.id;
-            m.view->origin = r.origin;
+            // a preset's sound comes with its Region and its part, as a project's does: nothing is offered for it
+            m.view->origin = r.preset != nullptr ? LoadOrigin::project : r.origin;
             report.ok = true;
             report.name = m.view->name;
             if (r.origin == LoadOrigin::user)
@@ -1835,8 +1967,12 @@ namespace sl::doc
                 p->request = r.id;
                 p->data = std::move (m.data);
                 p->view = std::move (m.view);
-                p->patch = r.kind == Kind::locate ? core::InstPatch {} : soundLoadPatch (a, b);   // Locate keeps every setting
+                // Locate keeps every setting, and a preset brings its own (M8 W2)
+                p->patch = r.kind == Kind::locate || r.preset != nullptr ? core::InstPatch {} : soundLoadPatch (a, b);
                 p->locate = r.kind == Kind::locate;
+                p->preset = r.preset;
+                if (r.preset != nullptr)
+                    p->presetName = r.file.getFileNameWithoutExtension().toStdString();
                 p->regionStartExact = a;
                 p->regionEndExact = b;
                 p->report = report;
@@ -1849,6 +1985,31 @@ namespace sl::doc
                 auto data = std::move (m.data);
                 finish (r.id, report, std::move (data), std::move (m.view), nullptr);
             }
+        };
+
+        // The sound asked for is not here (its file is found nowhere, or it is a built-in sound this version lacks): the
+        // default starter plays and the view keeps the record, so a save keeps it and Locate can find it. For a preset it is
+        // handed to the owner like any user load, as the preset's settings load all the same (M8 W2).
+        auto handMissing = [&] (Made m)
+        {
+            m.view->ref = r.ref;
+            m.view->missing = true;
+            m.view->request = r.id;
+            if (r.preset != nullptr)
+            {
+                m.view->origin = LoadOrigin::project;
+                auto p = std::make_unique<PendingSound>();
+                p->request = r.id;
+                p->data = std::move (m.data);
+                p->view = std::move (m.view);
+                p->report = report;
+                p->preset = r.preset;
+                p->presetName = r.file.getFileNameWithoutExtension().toStdString();
+                finish (r.id, report, nullptr, nullptr, std::move (p));
+                return;
+            }
+            auto data = std::move (m.data);
+            finish (r.id, report, std::move (data), std::move (m.view), nullptr);
         };
 
         // A starter, by its own request or by a project's reference. Its suggested parts (kept with it in the cache of
@@ -1917,18 +2078,14 @@ namespace sl::doc
             }
             // A starter this version does not have: the default plays, and the reference is kept.
             Made m = starterSound (sounds::kDefaultStarter, 1);
-            report.message = "This project uses a built-in sound this StrandLock does not have, so the " + defaultStarterName() + " plays";
+            report.message = "This " + holder + " uses a built-in sound this StrandLock does not have, so the " + defaultStarterName() + " plays";
             report.ok = false;
             if (m.data == nullptr)
             {
                 finish (r.id, report, nullptr, nullptr, nullptr);
                 return;
             }
-            m.view->ref = r.ref;
-            m.view->missing = true;
-            m.view->request = r.id;
-            auto data = std::move (m.data);
-            finish (r.id, report, std::move (data), std::move (m.view), nullptr);
+            handMissing (std::move (m));
             return;
         }
 
@@ -1979,7 +2136,7 @@ namespace sl::doc
         std::string why;
         if (fromProject && ! decoded.error.empty())
         {
-            why = decoded.changed ? "has changed since this project was saved" : "is not at " + r.ref.file.path;
+            why = decoded.changed ? "has changed since this " + holder + " was saved" : "is not at " + r.ref.file.path;
             if (isLibraryOn())
             {
                 const auto lib = libraryFileFor (r.ref.file);
@@ -2030,7 +2187,7 @@ namespace sl::doc
             // The project's file is not there (or not the same file), in the library or in the project: the default
             // starter plays and the SMPL record is kept as it was (decision 4) until Locate finds it (M7 V3).
             report.message = decoded.changed
-                ? "The sound file \"" + projectName + "\" has changed since this project was saved, so the " + defaultStarterName() + " plays"
+                ? "The sound file \"" + projectName + "\" has changed since this " + holder + " was saved, so the " + defaultStarterName() + " plays"
                 : "Could not find the sound file \"" + projectName + "\" (" + r.ref.file.path + "), so the " + defaultStarterName() + " plays";
             report.ok = false;
             Made m = starterSound (sounds::kDefaultStarter, 1);
@@ -2039,11 +2196,7 @@ namespace sl::doc
                 finish (r.id, report, nullptr, nullptr, nullptr);
                 return;
             }
-            m.view->ref = r.ref;
-            m.view->missing = true;
-            m.view->request = r.id;
-            auto data = std::move (m.data);
-            finish (r.id, report, std::move (data), std::move (m.view), nullptr);
+            handMissing (std::move (m));
             return;
         }
 
@@ -2175,9 +2328,9 @@ namespace sl::doc
         if (! foundIn.empty())
             report.message = "The sound file \"" + projectName + "\" " + why + ", so StrandLock plays "
                            + (foundIn == "library" ? std::string ("the copy in your StrandLock library")
-                              : foundIn == "project" ? std::string ("the copy kept in the project")
-                                                     : std::string ("the part of it kept in the project (the Region and up to 1 s either side). "
-                                                                    "Use Locate sample... to play all of it"));
+                              : foundIn == "project" ? "the copy kept in the " + holder
+                                                     : "the part of it kept in the " + holder + " (the Region and up to 1 s either side). "
+                                                           "Use Locate sample... to play all of it");
         else if (locating)
             report.message = otherFile ? "That is not the file this project was saved with, so it may sound different. Every setting stays as it was"
                                        : "Found " + m.view->name + ": it plays with every setting as it was";

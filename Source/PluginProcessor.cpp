@@ -69,6 +69,45 @@ namespace
         return std::abs (a0 - a1) < 1e-9 && std::abs (b0 - b1) < 1e-9;
     }
 
+    /** The frames of a sound a Region excerpt holds (plan 3): the Region's, with up to 1 s either side, inside the loaded
+        sound. rs and re are the Region's own edges. */
+    struct ExcerptRange
+    {
+        double rs = 0.0, re = 0.0;
+        std::int64_t from = 0, count = 0;
+    };
+
+    ExcerptRange excerptRange (const doc::SoundView& view, std::pair<double, double> region)
+    {
+        ExcerptRange out;
+        const double n = (double) view.frames;
+        const double margin = std::floor (doc::SampleManager::kExcerptMarginSeconds * view.sampleRate);
+        out.rs = std::floor (std::clamp (view.toSound (region.first), 0.0, 1.0) * n);
+        out.re = std::ceil (std::clamp (view.toSound (region.second), 0.0, 1.0) * n);
+        out.from = (std::int64_t) std::max (0.0, out.rs - margin);
+        const auto to = (std::int64_t) std::min (n, out.re + margin);
+        out.count = std::max<std::int64_t> (0, to - out.from);
+        return out;
+    }
+
+    /** sl-ui-sample.js nice: a preset's name in the pickers' words ("Scatter 1/8T" reads "Scatter 1/8 triplet"). */
+    std::string niceName (std::string name)
+    {
+        for (std::size_t i = 1; i < name.size(); ++i)
+        {
+            const bool ends = i + 1 == name.size() || name[i + 1] == ' ';
+            const bool digitBefore = name[i - 1] >= '0' && name[i - 1] <= '9';
+            if (ends && digitBefore && (name[i] == 'T' || name[i] == 'D'))
+            {
+                const std::string word = name[i] == 'T' ? " triplet" : " dotted";
+                name = name.substr (0, i) + word + name.substr (i + 1);
+            }
+        }
+        return name;
+    }
+
+    const char* const kStillLoading = "A sound is still loading. Save the preset once it plays";
+
     /** How many sounds keep their own root (plan 2.4's SoundMeta) and their newest analysis cache, at most. */
     constexpr std::size_t kSoundsRemembered = 16;
 }
@@ -484,6 +523,8 @@ void StrandLockProcessor::applyStep (const doc::EditHistory::Step& step)
     if (soundChanges)
         sampleManager->loadRef (np.sound, doc::LoadOrigin::undo, saudFor (np.sound), keepInProject.load());
 
+    wantsUsedFile.store (false);   // M8 W2: an import's word about its sound file goes with the import
+
     // A root suggestion belongs to the Region it was heard in (sl-ui.js applyState: if (regionMoved) suggestRoot ()).
     const auto regionAfter = currentRegion();
     if (! sameRegion (regionBefore.first, regionBefore.second, regionAfter.first, regionAfter.second))
@@ -568,6 +609,7 @@ void StrandLockProcessor::handleAsyncUpdate()
     deliverSoundLoads();
     deliverAnalysis();
     deliverEmbed();   // M7 V3
+    deliverPresetSaves();   // M8 W2
 }
 
 int StrandLockProcessor::deliverSoundLoads()
@@ -580,24 +622,54 @@ int StrandLockProcessor::deliverSoundLoads()
         // (fix pass RT2-1).
         if (p.view == nullptr || ! sampleManager->isNewest (p.request))
             continue;
+        const auto with = takeExtras (p.request);   // M8 W2: a built-in sound preset or an import
+        if (with && with->save)
+        {
+            // An import's clip goes first: past a cap (4096 notes, 32 MiB) the whole import is refused and nothing changes.
+            const auto edit = clipDoc.apply (with->save->clip);
+            if (edit.refused)
+            {
+                say (edit.message, 5000);
+                continue;
+            }
+        }
         // The sound leaving keeps its own root and cents (plan 2.4's SoundMeta), so Undo brings it back with them.
         rememberRoot (clipDoc.soundRef(), currentRoot(), currentCents());
 
         // The sound's own root and cents and its Region, as host-visible edits (plan 2.4), then the sound. A file Locate
         // found (M7 V3) has no patch: every setting stays as it was.
-        const auto changed = params::applyPatch (apvts, p.patch);
-        auto np = clipDoc.nonParam();
-        if (! p.locate)
+        // M8 W2: a preset's or an import's settings go in with it, in the same edits.
+        auto patch = with ? with->patch : p.patch;
+        if (with)
         {
-            np.inst.regionStartExact = p.regionStartExact;
-            np.inst.regionEndExact = p.regionEndExact;
+            patch.root = p.patch.root;
+            patch.cents = p.patch.cents;
         }
+        const auto changed = p.preset != nullptr ? writeSoundPreset (*p.preset) : params::applyPatch (apvts, patch);
+        auto np = clipDoc.nonParam();
+        if (p.preset != nullptr)
+        {
+            np.inst.seed = p.preset->inst.seed;
+            np.inst.regionStartExact = p.preset->inst.regionStartExact;
+            np.inst.regionEndExact = p.preset->inst.regionEndExact;
+        }
+        else if (! p.locate)
+        {
+            np.inst.regionStartExact = patch.region.start.value_or (p.regionStartExact);
+            np.inst.regionEndExact = patch.region.end.value_or (p.regionEndExact);
+        }
+        if (with)
+            params::applyStateFields (np.inst, with->patch);
         np.sound = p.view->ref;
         if (np.sound.kind == state::kSampleFile)
         {
             // M7 V3: the project's switch, and the answer these bytes were given before (another file is asked again)
             np.sound.file.keepInProject = keepInProject.load() ? 1 : 0;
-            keepAnswerOf (np.sound);
+            // M8 W2: a preset that holds its 20-50 MB file brings the answer it was saved with (its copy may be the only one)
+            if (p.preset == nullptr || np.sound.file.embedAnswer == 0)
+                keepAnswerOf (np.sound);
+            else
+                rememberAnswer (np.sound);
         }
         std::string label = p.locate ? "Locate " + p.view->name : (p.view->builtIn ? "Sound: " : "Load ") + p.view->name;
         if (! p.locate && p.view->cut && p.view->ref.file.loadedStartFrame > 0 && p.view->ref.file.fileSampleRate > 0.0)
@@ -605,13 +677,29 @@ int StrandLockProcessor::deliverSoundLoads()
             const auto from = (long long) std::floor ((double) p.view->ref.file.loadedStartFrame / p.view->ref.file.fileSampleRate);
             label += " (from " + std::to_string (from / 60) + ":" + (from % 60 < 10 ? "0" : "") + std::to_string (from % 60) + ")";
         }
+        if (p.preset != nullptr)
+        {
+            label = "My preset: " + p.presetName;
+            if (p.report.message.empty())
+            {
+                p.report.message = p.presetName + " loaded. Your notes stay; Undo brings the previous sound back.";
+                p.report.toastMs = 3000;
+            }
+        }
+        else if (with)
+        {
+            label = with->label;
+            p.report.message = with->toast;
+            p.report.toastMs = 4000;
+        }
         clipDoc.setNonParam (np);
 
         // What listening found (M7, decision 2): suggestions only, nothing applies itself.
         Suggestions next;
         next.soundRequest = p.request;
         next.analysis = p.view->analysis;
-        if (! p.view->builtIn)
+        const std::string presetId = p.preset != nullptr ? "mine:" + p.presetName : with ? with->presetId : std::string();
+        if (! p.view->builtIn && p.preset == nullptr)   // a preset's sound brings its own root, engine and Region
         {
             const auto heard = p.rootHeard;
             if (heard.has_value() && std::abs ((double) (heard->root * 100 + heard->cents) - (double) (60 * 100)) >= 20.0)
@@ -652,12 +740,26 @@ int StrandLockProcessor::deliverSoundLoads()
             rememberCache (np.sound);
             if (np.sound.kind == state::kSampleFile)
                 sampleManager->copyToLibrary();   // M7 V3: when the library is on
+            wantsUsedFile.store (with && with->save && with->save->soundFile);
+            if (! presetId.empty())
+            {
+                presetLoaded = presetId;
+                presetSound = np.sound;
+                presetForgotten.store (false);
+                userSettings->setLastSoundPreset (presetId);
+            }
+            if (with && with->save)
+            {
+                clipDoc.setSelection ({}, std::string());
+                applyImportedUi (*with->save);
+            }
             const std::lock_guard<std::mutex> hold (historyLock);
             // The step keeps the clip of the last finished edit, not the document's: a load can finish while a roll
             // drag is held, and the document then shows the drag's unfinished clip, which no undo step may keep. The
             // drag's own step comes on its release (fix pass R4T-2).
             const auto last = history.current();
-            history.push (label, last.has_value() ? last->clip : clipDoc.current(), np, changed);
+            const bool ownClip = with && with->save;   // an import brings its clip
+            history.push (label, last.has_value() && ! ownClip ? last->clip : clipDoc.current(), np, changed);
         }
     }
     syncSound();   // a project's or Undo's sound that the worker published itself
@@ -1317,15 +1419,10 @@ void StrandLockProcessor::syncEmbed (bool now)
     }
 
     // A Region excerpt: the Region's frames with up to 1 s either side, inside the loaded sound.
-    const double n = (double) view->frames;
-    const double margin = std::floor (doc::SampleManager::kExcerptMarginSeconds * view->sampleRate);
-    const double rs = std::floor (std::clamp (view->toSound (region.first), 0.0, 1.0) * n);
-    const double re = std::ceil (std::clamp (view->toSound (region.second), 0.0, 1.0) * n);
-    const auto from = (std::int64_t) std::max (0.0, rs - margin);
-    const auto to = (std::int64_t) std::min (n, re + margin);
-    const auto count = std::max<std::int64_t> (0, to - from);
+    const auto range = excerptRange (*view, region);
+    const auto from = range.from, count = range.count;
     const std::uint64_t fileFrom = view->fileFrameOf (from);
-    const auto needFrom = view->fileFrameOf ((std::int64_t) rs), needTo = view->fileFrameOf ((std::int64_t) re);
+    const auto needFrom = view->fileFrameOf ((std::int64_t) range.rs), needTo = view->fileFrameOf ((std::int64_t) range.re);
     if (keptForThis && embedded.usable && embedded.header.encoding == state::kSaudFlac24)
     {
         const auto& h = embedded.header;
@@ -1508,6 +1605,12 @@ StrandLockProcessor::SoundNotice StrandLockProcessor::getSoundNotice() const
     SoundNotice n;
     const auto view = sampleManager->current();
     const auto np = clipDoc.nonParam();
+    if (wantsUsedFile.load() && np.sound.kind == state::kSampleStarter)
+    {
+        n.kind = SoundNotice::Kind::loadUsed;
+        n.text = "Load the sound file you used: a prototype save does not hold it, so a built-in sound plays now.";
+        return n;
+    }
     if (view == nullptr || np.sound.kind != state::kSampleFile)
         return n;
     const auto& f = np.sound.file;
@@ -1563,6 +1666,374 @@ std::string StrandLockProcessor::getEmbedStatus() const
     if (! embedNote.empty())
         return embedNote;
     return "Nothing is kept in the project yet.";
+}
+
+//==================================================================================================
+// Presets and prototype saves (M8 W2, PLUGIN-PLAN 3, 7.10 decisions 5 and 6). Message thread.
+
+std::optional<StrandLockProcessor::LoadExtras> StrandLockProcessor::takeExtras (std::uint64_t request)
+{
+    std::optional<LoadExtras> out;
+    for (auto& e : extras)
+        if (e.request == request)
+            out = std::move (e);
+    // What an older request brought goes with it: only the newest load is ever published.
+    extras.erase (std::remove_if (extras.begin(), extras.end(), [request] (const LoadExtras& e) { return e.request <= request; }), extras.end());
+    return out;
+}
+
+std::uint64_t StrandLockProcessor::loadSoundPreset (const std::string& idOrName)
+{
+    const auto made = model::applySoundPreset (readInst(), idOrName);
+    if (! made)
+        return 0;
+    const auto id = sounds::parseStarter (made->sound);
+    if (! id)
+        return 0;
+    LoadExtras e;
+    for (const auto& p : model::soundPresets())
+        if (idOrName == p.id || idOrName == p.name)
+        {
+            e.presetId = p.id;
+            e.label = std::string ("Sound preset: ") + p.name;
+            e.toast = std::string (p.name) + " loaded. Your notes stay; Undo brings the previous sound back.";
+            break;
+        }
+    e.patch = state::soundFieldsPatch (made->inst);
+    e.request = sampleManager->loadStarter (*id, 1, doc::LoadOrigin::user);
+    extras.push_back (std::move (e));
+    return extras.back().request;
+}
+
+doc::EditOutcome StrandLockProcessor::loadClipPreset (const std::string& idOrName)
+{
+    auto clip = model::loadClipPreset (idOrName);
+    if (! clip)
+    {
+        doc::EditOutcome out;
+        out.refused = true;
+        out.message = "Could not load that clip";
+        return out;
+    }
+    std::string name = idOrName;
+    for (const auto& p : model::clipPresets())
+        if (idOrName == p.id)
+            name = p.name;
+    // A preset is bars and notes (U4): how this clip is played stays (the prototype's Loop button stays too).
+    if (const auto now = clipDoc.current())
+    {
+        clip->loop = now->loop;
+        clip->offsetBeats = now->offsetBeats;
+        clip->tieAcrossLoop = now->tieAcrossLoop;
+    }
+    auto out = editClip ("Clip preset: " + niceName (name), std::move (*clip));
+    if (out.accepted)
+        clipDoc.setSelection ({}, std::string());
+    return out;
+}
+
+std::uint64_t StrandLockProcessor::loadSoundPresetFile (const juce::File& file)
+{
+    return sampleManager->loadPreset (file, keepInProject.load());
+}
+
+doc::EditOutcome StrandLockProcessor::loadClipPresetFile (const juce::File& file)
+{
+    const std::string name = file.getFileNameWithoutExtension().toStdString();
+    std::optional<model::Clip> clip;
+    juce::MemoryBlock bytes;
+    if (file.existsAsFile() && file.getSize() <= (juce::int64) state::kMaxTotalBytes && file.loadFileAsData (bytes))
+        clip = state::decodeClipPreset (bytes.getData(), bytes.getSize());
+    if (! clip)
+    {
+        doc::EditOutcome out;
+        out.refused = true;
+        out.message = "Could not read the preset \"" + name + "\"";
+        return out;
+    }
+    auto out = editClip ("My clip: " + name, std::move (*clip));
+    if (out.accepted)
+        clipDoc.setSelection ({}, std::string());
+    return out;
+}
+
+std::vector<std::pair<int, float>> StrandLockProcessor::writeSoundPreset (const state::SoundPreset& preset)
+{
+    // Every parameter a preset holds: the file's value, or the default for one it does not have. Each that differs is one
+    // host-visible edit, as applyPatch makes them.
+    std::vector<std::pair<int, float>> changed;
+    for (int i = 0; i < params::kNumParams; ++i)
+    {
+        if (! state::soundPresetHolds (i))
+            continue;
+        float v = params::defaultPlain (i);
+        for (const auto& e : preset.params)
+            if (params::findParam (e.id) == i)
+                v = params::legalPlain (i, e.value);
+        auto& p = *paramList[(std::size_t) i];
+        if (juce::exactlyEqual (params::plainValueOf (p), v))
+            continue;
+        p.beginChangeGesture();
+        params::setPlainValue (p, i, v);
+        p.endChangeGesture();
+        changed.emplace_back (i, params::plainValueOf (p));
+    }
+    return changed;
+}
+
+StrandLockProcessor::PresetPlan StrandLockProcessor::getPresetPlan() const
+{
+    const auto view = sampleManager->current();
+    const auto np = clipDoc.nonParam();
+    PresetPlan plan;
+    if (view == nullptr || ! state::sameSound (view->ref, np.sound))
+    {
+        plan.sound = PresetSound::loading;
+        return plan;
+    }
+    if (np.sound.kind == state::kSampleStarter)
+    {
+        plan.name = view->name;
+        return plan;
+    }
+    plan.name = fileNameOf (np.sound);
+    plan.bytes = np.sound.file.fileSize;
+    if (view->missing)
+        plan.sound = PresetSound::missing;
+    else if (view->saud != nullptr && view->original == nullptr)
+        plan.sound = PresetSound::kept;   // a part of it, or its samples: all StrandLock has
+    else if (plan.bytes <= doc::SampleManager::kEmbedWithoutAsking)
+        plan.sound = PresetSound::whole;
+    else if (plan.bytes <= doc::SampleManager::kEmbedMost)
+        plan.sound = PresetSound::ask;
+    else
+        plan.sound = PresetSound::region;
+    return plan;
+}
+
+bool StrandLockProcessor::saveSoundPreset (const juce::String& typed, PresetKeep keep)
+{
+    using Keep = doc::PresetSave::Keep;
+    const auto name = state::legalPresetName (typed);
+    const auto plan = getPresetPlan();
+    if (plan.sound == PresetSound::loading)
+        say (kStillLoading, 4000);
+    if (name.isEmpty() || plan.sound == PresetSound::loading || (plan.sound == PresetSound::ask && keep == PresetKeep::automatic))
+        return false;
+
+    doc::PresetSave s;
+    s.name = name.toStdString();
+    s.file = state::presetFile (state::PresetKind::sound, name);
+    s.view = sampleManager->current();
+    const auto np = clipDoc.nonParam();
+    for (int i = 0; i < params::kNumParams; ++i)
+        if (state::soundPresetHolds (i))
+            s.preset.params.push_back ({ params::kParams[i].id, params::plainValueOf (*paramList[(std::size_t) i]) });
+    s.preset.inst.seed = np.inst.seed;
+    // The exact Region edges, while the parameters hold their floats (plan 2.2); an edge automation moved has none.
+    const auto exact = [this] (params::P p, double edge)
+    {
+        return std::isfinite (edge) && juce::exactlyEqual ((float) edge, params::plainValueOf (getParam (p))) ? edge
+                                                                                                              : std::numeric_limits<double>::quiet_NaN();
+    };
+    s.preset.inst.regionStartExact = exact (params::P::regionStart, np.inst.regionStartExact);
+    s.preset.inst.regionEndExact = exact (params::P::regionEnd, np.inst.regionEndExact);
+    s.preset.sound = np.sound;
+
+    // Which of its audio goes in (plan 3): the project's rules, or the person's answer.
+    std::uint8_t answer = 0;
+    if (keep != PresetKeep::linkOnly)
+    {
+        switch (plan.sound)
+        {
+            case PresetSound::whole:
+                s.keep = keep == PresetKeep::region ? Keep::excerpt : Keep::original;
+                break;
+            case PresetSound::ask:
+                s.keep = keep == PresetKeep::region ? Keep::excerpt : Keep::original;
+                answer = (std::uint8_t) (keep == PresetKeep::region ? EmbedAnswer::region : EmbedAnswer::yes);
+                break;
+            case PresetSound::region:
+                s.keep = Keep::excerpt;
+                break;
+            case PresetSound::kept:
+                s.keep = Keep::asKept;
+                break;
+            case PresetSound::builtIn:
+            case PresetSound::missing:
+            case PresetSound::loading:
+                break;
+        }
+    }
+    if (s.preset.sound.kind == state::kSampleFile)
+    {
+        // The record says how this preset holds its sound, not how the project does. A link asks again in the next project.
+        s.preset.sound.file.keepInProject = s.keep != Keep::nothing ? 1 : 0;
+        s.preset.sound.file.embedAnswer = answer;
+    }
+    if (s.keep == Keep::excerpt)
+    {
+        const auto range = excerptRange (*s.view, currentRegion());
+        s.fromFrame = range.from;
+        s.frames = range.count;
+    }
+    sampleManager->savePreset (std::move (s));
+    presetLoaded = "mine:" + name.toStdString();
+    presetSound = np.sound;
+    presetForgotten.store (false);
+    return true;
+}
+
+int StrandLockProcessor::deliverPresetSaves()
+{
+    const auto done = sampleManager->takePresetsSaved();
+    for (const auto& s : done)
+    {
+        const std::string name = "\"" + s.name + "\"";
+        if (! s.ok)
+        {
+            say ("Could not write " + name + " to " + s.file.getParentDirectory().getFullPathName().toStdString(), 5000);
+            continue;
+        }
+        std::string text = (s.replaced ? "Replaced " : "Saved ") + name;
+        if (s.soundBytes > 0)
+            text += (s.part ? " with the part of the sound around the Region (" : " with its sound (") + megabytes (s.soundBytes) + ")";
+        else if (s.tooLong)
+            text += " without its sound: this Region is too long to keep (over 50 MB). Make the Region shorter, or keep the file where it is";
+        else if (s.wanted)
+            text += " without its sound: StrandLock could not make a copy of it. Keep the file where it is";
+        else if (! s.builtIn)
+            text += ". It only names the sound file, so keep the file where it is";
+        say (text, s.soundBytes > 0 || s.builtIn ? 3000 : 5000);
+    }
+    return (int) done.size();
+}
+
+bool StrandLockProcessor::waitForPresetSaves (int timeoutMs)
+{
+    const bool done = sampleManager->waitJobs (timeoutMs);
+    deliverPresetSaves();
+    return done;
+}
+
+bool StrandLockProcessor::saveClipPreset (const juce::String& typed)
+{
+    const auto name = state::legalPresetName (typed);
+    const auto clip = clipDoc.current();
+    if (name.isEmpty() || clip == nullptr)
+        return false;
+    const auto file = state::presetFile (state::PresetKind::clip, name);
+    const bool replaced = file.existsAsFile();
+    const auto bytes = state::encodeClipPreset (*clip);
+    const bool ok = file.getParentDirectory().createDirectory().wasOk() && file.replaceWithData (bytes.data(), bytes.size());
+    if (ok)
+        say ((replaced ? "Replaced \"" : "Saved \"") + name.toStdString() + "\"", 3000);
+    else
+        say ("Could not write \"" + name.toStdString() + "\" to " + file.getParentDirectory().getFullPathName().toStdString(), 5000);
+    return ok;
+}
+
+bool StrandLockProcessor::removePreset (const juce::File& file)
+{
+    const auto name = file.getFileNameWithoutExtension().toStdString();
+    const bool ok = file.existsAsFile() && (file.moveToTrash() || file.deleteFile());
+    say (ok ? "Removed \"" + name + "\"" : "Could not remove \"" + name + "\"", 2600);
+    if (presetLoaded == "mine:" + name && file.hasFileExtension ("slsound"))
+        presetLoaded.clear();
+    return ok;
+}
+
+bool StrandLockProcessor::isSoundPresetLoaded (const std::string& id) const
+{
+    if (! presetLoaded.empty() && ! presetForgotten.load())
+        return id == presetLoaded && state::sameSound (presetSound, clipDoc.soundRef());
+    // sl-ui-sample.js presetIsLoaded: the one loaded last is remembered across visits, while its sound is the one playing.
+    if (id != userSettings->lastSoundPreset())
+        return false;
+    const auto sound = clipDoc.soundRef();
+    for (const auto& p : model::soundPresets())
+        if (id == p.id)
+            return sound.kind == state::kSampleStarter && sound.starterId == p.sound;
+    return false;
+}
+
+void StrandLockProcessor::applyImportedUi (const state::PrototypeSave& save)
+{
+    {
+        const std::lock_guard<std::mutex> hold (stateLock);
+        if (save.gridBeats)
+            uiState.gridBeats = *save.gridBeats;
+        if (save.mode)
+            uiState.mode = (std::uint8_t) *save.mode;
+        if (save.subLane)
+            uiState.subLane = *save.subLane;
+        if (save.tab)
+            uiState.tab = *save.tab;
+        if (save.folded)
+            uiState.folded = *save.folded ? 1 : 0;
+        if (save.lightTheme)
+            uiState.theme = *save.lightTheme ? 1 : 0;   // the project's copy: the person's own theme wins (getTheme)
+    }
+    ++uiStateChanges;
+}
+
+StrandLockProcessor::ImportOutcome StrandLockProcessor::importPrototypeSave (const std::string& text)
+{
+    ImportOutcome out;
+    auto read = state::readPrototypeSave (text);
+    if (! read.save)
+    {
+        out.message = read.error;
+        out.notASave = true;
+        return out;
+    }
+    auto& save = *read.save;
+    const char* const label = "Import prototype save";
+    const auto count = save.clip.notes.size();
+    std::string toast = "Imported the prototype save: " + std::to_string (count) + (count == 1 ? " note, " : " notes, ")
+                      + std::to_string (save.clip.bars) + (save.clip.bars == 1 ? " bar" : " bars") + ". Undo brings back what was here.";
+    auto patch = state::wholeInstPatch (save.inst);
+
+    if (clipDoc.soundRef().kind != state::kSampleFile)
+    {
+        // The save's starter loads, and everything else goes in with it (deliverSoundLoads).
+        LoadExtras e;
+        e.label = label;
+        e.toast = std::move (toast);
+        e.patch = std::move (patch);
+        const auto starter = save.sound;
+        e.save = std::move (save);
+        e.request = sampleManager->loadStarter (starter, 1, doc::LoadOrigin::user);
+        extras.push_back (std::move (e));
+        out.ok = true;
+        return out;
+    }
+
+    // The person's own sound file is loaded: a save never holds one, so it stays, with its root and its Region (they belong
+    // to that file; the save's are fractions of another sound).
+    const auto edit = clipDoc.apply (save.clip);
+    if (edit.refused)
+    {
+        out.message = edit.message;
+        return out;
+    }
+    patch.root.reset();
+    patch.cents.reset();
+    patch.region.start.reset();
+    patch.region.end.reset();
+    const auto changed = params::applyPatch (apvts, patch);
+    auto s = clipDoc.instState();
+    params::applyStateFields (s, patch);
+    clipDoc.setInstState (s);
+    clipDoc.setSelection ({}, std::string());
+    {
+        const std::lock_guard<std::mutex> hold (historyLock);
+        history.push (label, clipDoc.current(), clipDoc.nonParam(), changed);
+    }
+    applyImportedUi (save);
+    say (toast + " Your own sound stays.", 4000);
+    out.ok = true;
+    return out;
 }
 
 //==================================================================================================
@@ -1853,6 +2324,8 @@ void StrandLockProcessor::loadState (const void* data, std::size_t size)
 
     clipDoc.setNonParam (np);
     clipDoc.replace (clip ? std::make_shared<const model::Clip> (std::move (*clip)) : defaultClip());
+    wantsUsedFile.store (false);
+    presetForgotten.store (true);   // another project's sound: only what the person loaded last is remembered (UserSettings)
 
     {
         const std::lock_guard<std::mutex> hold (stateLock);

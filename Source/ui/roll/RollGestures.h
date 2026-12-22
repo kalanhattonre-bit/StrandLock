@@ -99,13 +99,14 @@ namespace sl::ui::roll
 
         Kind kind = Kind::item;
         std::string label;
-        bool on = false;             // a row button that is lit (Each note / Across)
+        bool on = false;             // a row button that is lit (Each note / Across), or an item marked with a dot (M8: a preset)
         bool disabled = false;       // Paste lanes with nothing copied
         bool keepOpen = false;       // clicking it changes a setting and opens the menu again
         std::optional<core::LaneId> colour;   // a header in a lane's colour
         std::vector<MenuItem> row;   // Kind::row: its buttons, side by side
         int action = -1;             // what runMenuItem does (an index into the open menu's actions)
         int hover = -1;              // its ghost while the mouse is on it (an index into the open menu's hovers), or none
+        int lastWidth = 0;           // Kind::row: its last button's own width (M8: a preset's cross); 0: all the same
     };
 
     class RollGestures

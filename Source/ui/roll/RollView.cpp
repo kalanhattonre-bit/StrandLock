@@ -316,16 +316,16 @@ namespace sl::ui::roll
                         break;
                     case MenuItem::Kind::item:
                         h = kItemHeight;
-                        w = widthOf (itemFont(), text (m.label)) + 20;
+                        w = widthOf (itemFont(), text (m.label)) + (m.on ? 40 : 20);
                         break;
                     case MenuItem::Kind::row:
                     {
                         h = kRowHeight;
                         int each = 0;
-                        for (const auto& r : m.row)
-                            each = juce::jmax (each, widthOf (itemFont(), text (r.label)) + 22);
-                        const int n = (int) m.row.size();
-                        w = n * each + 4 * juce::jmax (0, n - 1) + 8;
+                        const int n = (int) m.row.size(), equal = m.lastWidth > 0 ? n - 1 : n;
+                        for (int k = 0; k < equal; ++k)
+                            each = juce::jmax (each, widthOf (itemFont(), text (m.row[(std::size_t) k].label)) + 22);
+                        w = equal * each + m.lastWidth + 4 * juce::jmax (0, n - 1) + 8;
                         break;
                     }
                 }
@@ -364,6 +364,14 @@ namespace sl::ui::roll
             const auto& items = view.getMenu();
             const int n = s.index < items.size() ? juce::jmax (1, (int) items[s.index].row.size()) : 1;
             const auto area = slotArea (s).reduced (4, 2);
+            const int last = s.index < items.size() ? items[s.index].lastWidth : 0;
+            if (last > 0 && n > 1)
+            {
+                // a narrow last button (a preset's cross), the others sharing the rest
+                const int each = (area.getWidth() - last - 4 * (n - 1)) / (n - 1);
+                return { area.getX() + button * (each + 4), area.getY(), button == n - 1 ? area.getRight() - (area.getX() + button * (each + 4)) : each,
+                         area.getHeight() };
+            }
             const int w = (area.getWidth() - 4 * (n - 1)) / n;
             return { area.getX() + button * (w + 4), area.getY(), w, area.getHeight() };
         }
@@ -440,6 +448,14 @@ namespace sl::ui::roll
                     g.setColour (T (Tok::txt).withMultipliedAlpha (m.disabled ? 0.45f : 1.0f));
                     g.setFont (itemFont());
                     g.drawText (text (m.label), r.reduced (10, 0), juce::Justification::centredLeft, true);
+                    if (m.on)
+                    {
+                        // the preset loaded last, while its sound plays (sl-ui-sample.js's lit item)
+                        juce::Path dot;
+                        dot.addEllipse (juce::Rectangle<float> (7.0f, 7.0f).withCentre ({ (float) r.getRight() - 12.0f, (float) r.getCentreY() }));
+                        g.setColour (T (Tok::acc));
+                        g.fillPath (dot);
+                    }
                     break;
                 }
                 case MenuItem::Kind::row:
