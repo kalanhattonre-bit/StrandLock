@@ -106,6 +106,7 @@ namespace sl::core
         std::vector<std::pair<std::uint32_t, std::int32_t>> byHash;   // (idHash, index), sorted, for following a voice by id
         std::vector<std::shared_ptr<const NoteTables>> tables;       // tables[i] is notes[i]'s; NoteSnap::lanes point into them
         std::uint64_t epoch = 0, clipVersion = 0;
+        std::int32_t liveTemplate = -1;   // M8 (A4): the note whose lanes shape the keys played live, an index in notes; -1 = none
     };
 
     /** A note's settings resolved with an instrument: exactly what the JS snapshot baked in. */

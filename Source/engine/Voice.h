@@ -40,6 +40,7 @@ namespace sl::engine
         double wheel[2] = { 0, 0 };           // E.wheel: mod1, mod2 values 0..1
         bool wheelTouched[2] = { false, false };
         double bend = 0;                      // E.bend: -1..1
+        const core::NoteSnap* liveTemplate = nullptr;   // M8 (A4): the note of the engine's snapshot live keys follow; nullptr = none
         std::int64_t filterResets = 0;        // biquad NaN resets, counted by every voice (Stats::filterResets)
         bool levels = true;                   // M7 V4: reads faster than 1.25x read an octave level (the tests' switch)
         std::int64_t levelReads = 0;          // M7 V4: head runs (Tape, Lock) and grains that read a level (Stats::levelReads)
@@ -105,7 +106,8 @@ namespace sl::engine
 
         /** new Voice (E, 'live', note, 0, 0, E.k) for a live key: p a whole number 0..127, vel 0..1. The note is
             the JS live note: id "live:" + p, s 0, l Infinity, no lanes, no glide, no chain, Start at the Region
-            start. */
+            start. M8 (A4): with a live template (VoiceContext::liveTemplate) tick reads that note's lanes instead of
+            the defaults, and its Travel kind; everything else stays the instrument's. */
         void initLive (VoiceContext& context, const VoiceSource& source, int p, double vel, std::int64_t kStart, std::uint64_t voiceSerial) noexcept;
 
         /** setNote (X): the note this voice reads (its lanes, its id hash). */
@@ -120,7 +122,9 @@ namespace sl::engine
         void follow (const core::Snapshot* snapshot, std::uint64_t epoch, const core::NoteSnap* X, double startBeat) noexcept;
 
         /** Live legato and the fallback key (the JS note = Object.assign ({}, note, { p, vel })): a live voice
-            takes another pitch (and velocity) and keeps its id and playhead. */
+            takes another pitch (and velocity) and keeps its id and playhead. With a velocity it is a new key going
+            down, so the live template's curves start again (as the next note of a chain starts its own); falling back
+            to a key still held leaves them running. */
         void setLivePitch (int p, double vel) noexcept;
         void setLivePitch (int p) noexcept;
 
@@ -254,6 +258,7 @@ namespace sl::engine
         double aStep = 0, rStep = 0, sStep = 0;
         bool released = false, done = false, bridging = false, sustained = false;
         int key = -1;                           // a live voice's key, -1 = none (JS null)
+        double keyBeats = 0;                    // M8 (A4): beats since the key went down, at the tempo of each moment
 
         double vibPh = 0, refPh = 0, refIdx = 0, jIdx = 0;
         bool refInit = false, jInit = false;

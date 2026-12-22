@@ -5,7 +5,9 @@
 //   stops on a second click; the sliders play through the CommandQueue and follow the wheels on the keyboard; Let go; the
 //   bend springs back; Sustain;
 // - a note recorded while a note is dragged on the roll waits for the drag, and neither loses the other;
-// - pictures: the tab at rest, listening and played, dark and light, and the narrow window with Rec armed.
+// - M8 W4, the live template: the tab's last line and the note's right-click menu pick and clear it, the text names the note,
+//   and the note wears a LIVE tag on the roll;
+// - pictures: the tab at rest, listening and played, dark and light, and the narrow window with Rec armed; a live template.
 
 #include <juce_audio_processors/juce_audio_processors.h>
 
@@ -13,6 +15,7 @@
 #include "PluginProcessor.h"
 #include "core/Lanes.h"
 #include "model/Clip.h"
+#include "model/ClipEdit.h"
 #include "support/Check.h"
 #include "support/Harness.h"
 #include "support/TestRegistry.h"
@@ -113,6 +116,29 @@ namespace
                 best = (float) x;
             }
         return best;
+    }
+
+    /** How many pixels of the roll have the accent colour (the LIVE tag's fill). */
+    int accentOnRoll (WheelRig& r, ui::ThemeId theme = ui::ThemeId::dark)
+    {
+        const auto image = r.picture();
+        const auto area = r.editor->getLocalArea (&r.view().getRoll().getCanvas(), r.view().getRoll().getCanvas().getLocalBounds());
+        const auto want = ui::palette (theme)[ui::Tok::acc];
+        int count = 0;
+        for (int y = area.getY(); y < area.getBottom(); ++y)
+            for (int x = area.getX(); x < area.getRight(); ++x)
+                count += image.getPixelAt (x, y) == want ? 1 : 0;
+        return count;
+    }
+
+    juce::Image modsTemplate (ui::ThemeId theme, int width = 1100, int height = 680)
+    {
+        WheelRig r (theme, width, height);
+        r.proc.getDocument().setSelection ({ "n1" }, "n1");
+        r.editor->refreshNow();
+        r.tab().getUseTemplateButton().onClick();
+        r.editor->refreshNow();
+        return r.picture();
     }
 
     juce::Image modsPlayed (ui::ThemeId theme, int width = 1100, int height = 680)
@@ -277,6 +303,68 @@ SL_TEST ("ui", recWaitsForADrag)
     check (waited && moved != nullptr && recorded != nullptr && std::abs (moved->s - 10.0) < 1e-9 && moveLabel == "Move notes" && r.label() == "Record (1 note)",
            fmt ("the drag moved its note to beat %.2f and the played note joined after it (\"%s\", then \"%s\")", moved != nullptr ? moved->s : -1.0, moveLabel.c_str(), r.label().c_str()));
 }
+
+SL_TEST ("ui", liveTemplateOnScreen)
+{
+    section ("The live template on screen: the Mod wheels tab's buttons and text, the note's right-click menu, and its LIVE tag on the roll");
+
+    WheelRig r;
+    auto& tab = r.tab();
+    auto& use = tab.getUseTemplateButton();
+    auto& clear = tab.getClearTemplateButton();
+    const auto idle = tab.getTemplateText();
+    check (use.isVisible() && use.getButtonText() == "Use as live template" && clear.getButtonText() == "Clear live template" && ! use.isEnabled() && ! clear.isEnabled()
+               && use.getY() > tab.getSlider (1).getY() && clear.getY() == use.getY() && idle.startsWith ("Select a note"),
+           "with nothing selected both buttons are off, and the text says to select a note: \"" + idle.toStdString() + "\"");
+
+    r.proc.getDocument().setSelection ({ "n1" }, "n1");
+    r.editor->refreshNow();
+    const bool ready = use.isEnabled() && ! clear.isEnabled();
+    const int none = accentOnRoll (r);
+    const auto steps = r.proc.historySize();
+    use.onClick();
+    r.editor->refreshNow();
+    const int tagged = accentOnRoll (r);
+    check (ready && r.proc.getInstState().liveTemplate == "n1" && r.proc.historySize() == steps + 1 && r.label() == "Live template" && ! use.isEnabled() && clear.isEnabled()
+               && tab.getTemplateText() == "Your keys follow the lanes of C3 at 3.1.1" && r.view().getToastText() == "The keys you play now follow this note's lanes",
+           "a selected note: one click, one undo step, and the text names it: \"" + tab.getTemplateText().toStdString() + "\"");
+    check (tagged > none + 100, fmt ("the note wears its LIVE tag: %d accent pixels on the roll, %d before", tagged, none));
+
+    clear.onClick();
+    r.editor->refreshNow();
+    check (r.proc.getInstState().liveTemplate.empty() && r.label() == "Clear live template" && tab.getTemplateText() == idle && ! clear.isEnabled() && accentOnRoll (r) <= none,
+           "Clear live template: one undo step, and the tag goes");
+
+    // the right-click menu on the note
+    auto& roll = r.view().getRoll();
+    const auto& geo = roll.getGestures().geometry();
+    const auto pressNote = [&]
+    {
+        const auto v = juce::Point<double> (8.5 * geo.beatWidth() - geo.scrollX(), geo.cy (60.0) - geo.scrollY());
+        roll.rightPress (v.toFloat(), 1000.0);
+        const auto& items = roll.getMenu();
+        return items.empty() ? std::string() : items.back().label;
+    };
+    const auto first = pressNote();
+    if (! roll.getMenu().empty())
+    {
+        const auto item = roll.getMenu().back();   // a copy: the choice clears the menu
+        roll.chooseMenuItem (item);
+    }
+    r.editor->refreshNow();
+    const bool byMenu = r.proc.getInstState().liveTemplate == "n1";
+    const auto second = pressNote();
+    check (first == "Use as live template" && byMenu && second == "Clear live template", "the note's right-click menu ends with \"" + first + "\", then with \"" + second + "\"");
+
+    // deleting the note
+    r.proc.editClip ("Delete", model::removeNotes (*r.proc.getDocument().current(), "n1"));
+    r.editor->refreshNow();
+    check (tab.getTemplateText() == idle && ! clear.isEnabled() && ! use.isEnabled(), "deleting the note: the tab says there is none");
+}
+
+SL_SNAPSHOT (w4_template_dark_100)     { return modsTemplate (ui::ThemeId::dark); }
+SL_SNAPSHOT (w4_template_light_100)    { return modsTemplate (ui::ThemeId::light); }
+SL_SNAPSHOT (w4_template_narrow_900x560) { return modsTemplate (ui::ThemeId::dark, 900, 560); }
 
 SL_SNAPSHOT (w3_mods_dark_100)        { WheelRig r; return r.picture(); }
 SL_SNAPSHOT (w3_mods_played_dark_100)  { return modsPlayed (ui::ThemeId::dark); }

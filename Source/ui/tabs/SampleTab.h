@@ -24,7 +24,11 @@
 // the pinned ones alone: a small pin beside each setting's name, kept per person in UserSettings (decision 4). Preview
 // (decision 3) is a switch: while Cubase is stopped StrandLock plays its clip at Cubase's tempo; if no block arrives for
 // 250 ms while it is on, a notice at the top of the tab says that Cubase has paused StrandLock and names the Cubase
-// option that does it. Message thread only.
+// option that does it.
+//
+// M8 W4 (E3): the engine that suits the sound file just loaded, in a line at the top with "Use Cloud" (one undo step) and a
+// cross that hides it. It is the strip's suggestion (StrandLockProcessor's), so either place answers both. Message thread
+// only.
 
 #include "SampleControls.h"
 #include "TabPanel.h"
@@ -199,6 +203,8 @@ namespace sl::ui
         std::int32_t getLastDiceSeed() const noexcept { return lastSeed; }
         const NoticeBox& getNotice() const noexcept { return notice; }
         bool isNoticeShown() const noexcept { return notice.isVisible(); }
+        SuggestionBox& getSuggestion() noexcept { return suggestion; }
+        bool isSuggestionShown() const noexcept { return suggestion.isVisible(); }
 
         /** The clock the paused-host check reads, in ms (the tests set their own). */
         std::function<double()> clock;
@@ -247,6 +253,8 @@ namespace sl::ui
         void syncRecipeScope();
         void syncPreview();
         void showNotice (bool show);
+        void syncSuggestion();
+        void layoutTop();
         void changeListenerCallback (juce::ChangeBroadcaster*) override;
 
         StrandLockProcessor& processor;
@@ -283,6 +291,7 @@ namespace sl::ui
         FlatButton* unpin = nullptr;
         FlatButton* preview = nullptr;
         NoticeBox notice;
+        SuggestionBox suggestion;
         std::unique_ptr<roll::HoverHooks> recipeHooks;
         std::unique_ptr<HoverWatch> diceHover, previewHover;
         PreviewWatch previewWatch;
@@ -291,6 +300,7 @@ namespace sl::ui
         std::size_t scopeShown = static_cast<std::size_t> (-1);   // the selection size the recipes' scope text says
         int rolls = 0;
         std::int32_t lastSeed = 0;
-        int noticeWidth = -1, noticeHeight = 0;   // the width the notice was measured at, and its height there
+        // the boxes above the rows: the width they were measured at (-1: measure again), and their heights there
+        int topWidth = -1, noticeHeight = 0, suggestionHeight = 0;
     };
 }

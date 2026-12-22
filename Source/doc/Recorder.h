@@ -11,12 +11,15 @@
 // - The Grid snaps a note's start, never its end. A key outside the roll's rows (C0 to C6) lands octaves inside them.
 // - The bend goes to the Pitch lane as 0.5 + bend x bendRange / 24. Each wheel that was moved goes to its target lane. The
 //   curves keep the played values within 0.012 (recordedCurve).
+// - With a live template (W4) the note takes the template's lanes first, as the key played them: timed from key-down in the
+//   template's beats, the last values held. The wheels and the bend go over them.
 // - Past 4096 notes (or any other cap) the pass stops adding notes and says so; what it has is still one undo step.
 //
 // No JUCE. Message thread only.
 
 #include "ClipDocument.h"
 
+#include "core/Lanes.h"
 #include "engine/RecTap.h"
 #include "model/Clip.h"
 #include "model/ClipEdit.h"
@@ -47,6 +50,12 @@ namespace sl::doc
         later than the one before. At most 128 nodes; a longer curve is simplified until it fits (model::capNodes). */
     model::NodeList recordedCurve (const std::vector<RecPoint>& points);
 
+    /** The live template's lane as a key played it (W4, plan 7.10 decision 4), as the lane of a note length beats long that
+        began into beats after its key-down. The template's own nodes, cut or with its last value held on; where they cannot
+        draw the same curve (a pattern, or a smooth last segment that would bow), the curve the engine plays in straight
+        lines, as Turn into nodes makes it. */
+    model::NodeList templateLane (const model::Note& note, core::LaneId lane, double into, double length);
+
     /** What the Recorder needs from the project (the processor; a test gives its own). */
     struct RecorderHost
     {
@@ -57,6 +66,7 @@ namespace sl::doc
         std::function<int()> bendRange;                               // semitones
         std::function<std::array<int, 2>()> wheelTargets;             // lane indices, -1 for off
         std::function<void (const std::string&, int)> toast;          // the text, and how long it shows (ms)
+        std::function<model::NotePtr()> liveTemplate;                 // the note live keys follow, or null (W4)
     };
 
     class Recorder
@@ -105,6 +115,7 @@ namespace sl::doc
             int key = 60;
             double velocity = 0.8;
             double start = 0.0;
+            double into = 0.0;    // beats it sounded before start (it carried on over the loop end or a jump)
             bool pedal = false;   // the key is up; the sustain pedal holds the note
             std::vector<Sample> samples;
         };
@@ -116,7 +127,7 @@ namespace sl::doc
         void carryOver (double endBeat, double startBeat, const engine::RecEvent& e);
         void write (const Held& note, double endBeat, bool carriesOn);
         std::vector<RecPoint> pointsOf (const Held& note, double shift, double start, double length,
-                                        const std::function<double (const Sample&)>& value) const;
+                                        const std::function<double (const Sample&, double t)>& value, bool moving) const;
 
         RecorderHost host;
         std::vector<engine::RecEvent> waiting;

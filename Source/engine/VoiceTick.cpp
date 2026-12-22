@@ -3,8 +3,9 @@
 // Math.exp is core::jsExp (V8's own), Math.round is core::jsRound (plan 1.6).
 //
 // Plugin changes here: the note's "follow the instrument" markers are resolved every tick (core::resolve, plan
-// 1.4); Vibrato Sync (8.2 #12, M8's parameter) sets the vibrato rate from the tempo when it is not Free; and the
-// M2 -> M3 switch (playedEngine, Voice.h), which since M3 part L plays every engine as itself.
+// 1.4); Vibrato Sync (8.2 #12, M8's parameter) sets the vibrato rate from the tempo when it is not Free; a live key
+// follows the live template's lanes (A4, M8), timed in beats from its key-down; and the M2 -> M3 switch (playedEngine,
+// Voice.h), which since M3 part L plays every engine as itself.
 
 #include "engine/Voice.h"
 
@@ -44,6 +45,8 @@ namespace sl::engine
         const double sr = E.sr, Ssr = src.sr, ratio = Ssr / sr;
         const core::NoteSnap& X = *note;
         const bool clip = kind == VoiceKind::clip;
+        // the note whose lanes this voice plays: its own, or (A4) the live template for a live key; none: the defaults
+        const core::NoteSnap* const shape = clip ? &X : E.liveTemplate;
 
         // settings: a clip note carries its own resolved settings (D6); a live voice follows the inst
         core::ResolvedNote rn;
@@ -56,7 +59,8 @@ namespace sl::engine
         core::Motion mot = clip ? rn.motion : I.motion;
         if (static_cast<int> (mot) > 5)
             mot = I.motion;      // MOTIONS[X.motion] ? X.motion : I.motion
-        TravelPlay travel = clip ? (X.travel == 1 ? TravelPlay::path : TravelPlay::speed) : TravelPlay::speed;
+        // the Travel lane means a speed or a place, so its kind comes with the lane (A4)
+        TravelPlay travel = shape != nullptr && shape->travel == 1 ? TravelPlay::path : TravelPlay::speed;
         const bool tape = clip ? rn.tape : I.tape;
         const double jumpBeats = clip ? core::rateBeatsOr (rn.jumpBeats) : core::rateBeats (I.jump);
         const Kc wanted = engine == core::Engine::tape ? Kc::tape : engine == core::Engine::voice ? Kc::voice : lock ? Kc::lock : Kc::cloud;
@@ -163,15 +167,19 @@ namespace sl::engine
         else
         {
             beat = C.songBeat (kAbs);
+            // A4: the template's curves run from key-down in its own beats and hold their last values after its end
+            if (shape != nullptr)
+                t = shape->l > 0 ? clampJs (keyBeats / shape->l, 0, 1) : 1;
+            keyBeats += (kCtrl / sr) * (C.bpm / 60);
         }
 
         // lanes: table (drawing + generators) or defaults, then wheels (live voices), offsets and macros
         double* lv = lanes;
-        if (clip)
+        if (shape != nullptr)
         {
             for (int li = 0; li < core::kNumLanes; ++li)
             {
-                const core::LaneTab& tb = X.lanes[li];
+                const core::LaneTab& tb = shape->lanes[li];
                 if (tb.data == nullptr || tb.len < 1)
                 {
                     lv[li] = laneDef (li);

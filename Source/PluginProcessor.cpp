@@ -139,12 +139,14 @@ StrandLockProcessor::StrandLockProcessor()
 
     // The threads: the clip compiler and the sound worker (plan 1.3). Nothing makes a starter here.
     publisher = std::make_unique<doc::SnapshotPublisher> (snapshots);
+    publisher->liveTemplate = [this] { return clipDoc.instState().liveTemplate; };   // M8 W4 (A4)
     sampleManager = std::make_unique<doc::SampleManager> (samples);
     sampleManager->setLibraryOn (userSettings->libraryOn());   // M7 V3: the person's library switch
     sampleManager->onPendingReady = [this] { triggerAsyncUpdate(); };
     sampleManager->onJobDone = [this] { triggerAsyncUpdate(); };
     sampleManager->onCommitted = [this] (const doc::SoundView& v) { textContext.soundSeconds.store (v.seconds()); };
     clipDoc.onClipChanged = [this] (const model::ClipPtr& c, std::uint64_t v) { publisher->submit (c, v); };
+    clipDoc.onLiveTemplateChanged = [this] { publisher->refresh(); };
 
     // Rec (M8 W3): the notes it builds join the clip as edits with no undo step; a pass is one step, which keeps everything
     // but the clip as the last step had it (a drag of the Region held meanwhile makes its own).
@@ -164,6 +166,7 @@ StrandLockProcessor::StrandLockProcessor()
         return std::array<int, 2> { (int) nonParam.mod1Target.load (std::memory_order_relaxed), (int) nonParam.mod2Target.load (std::memory_order_relaxed) };
     };
     rec.toast = [this] (const std::string& text, int ms) { say (text, ms); };
+    rec.liveTemplate = [this] { return getLiveTemplate(); };
     recorder = std::make_unique<doc::Recorder> (std::move (rec));
     clipDoc.onBeforeEdit = [this]
     {
@@ -188,6 +191,7 @@ StrandLockProcessor::~StrandLockProcessor()
 {
     stopTimer();
     clipDoc.onClipChanged = nullptr;
+    clipDoc.onLiveTemplateChanged = nullptr;
     clipDoc.onBeforeEdit = nullptr;
     sampleManager.reset();   // stops the worker (it may be making a sound)
     publisher.reset();       // stops the compiler
@@ -217,7 +221,7 @@ void StrandLockProcessor::prepareToPlay (double sampleRate, int samplesPerBlock)
     // there for the first block. The worker never needs this thread, so the wait cannot deadlock. A sound the
     // user picked is not waited for: only this thread can publish it, after this returns (fix pass RT2-5).
     sampleManager->waitForSelfPublished (kLoadWaitMs);
-    publisher->waitForVersion (clipDoc.version(), kLoadWaitMs);
+    waitForSnapshot (kLoadWaitMs);
 
     // From here the audio thread may run: the first acquire () hands the engine the current versions again
     // (Engine::prepare dropped its pointers).
@@ -494,6 +498,33 @@ void StrandLockProcessor::setWheelTarget (int wheel, int lane)
     pushUndoStep (wheel == 1 ? "Mod 2 target" : "Mod 1 target", {});   // sl-ui.js: patchInst ({ mod1: { target } }, 'Mod 1 target')
 }
 
+static model::NotePtr noteOfClip (const model::ClipPtr& clip, const std::string& id)
+{
+    if (clip != nullptr && ! id.empty())
+        for (const auto& n : clip->notes)
+            if (n->id == id)
+                return n;
+    return nullptr;
+}
+
+model::NotePtr StrandLockProcessor::getLiveTemplate() const
+{
+    return noteOfClip (clipDoc.current(), clipDoc.instState().liveTemplate);
+}
+
+bool StrandLockProcessor::setLiveTemplate (const std::string& noteId)
+{
+    finishRecPass();   // Rec's notes so far are built with the template they were played with
+    auto s = clipDoc.instState();
+    if (s.liveTemplate == noteId || (! noteId.empty() && noteOfClip (clipDoc.current(), noteId) == nullptr))
+        return false;
+    s.liveTemplate = noteId;
+    clipDoc.setInstState (s);
+    const bool pushed = pushUndoStep (noteId.empty() ? "Clear live template" : "Live template", {});
+    say (noteId.empty() ? "Live template cleared: the keys you play use the lanes' normal values" : "The keys you play now follow this note's lanes", 3000);
+    return pushed;
+}
+
 void StrandLockProcessor::timerCallback()
 {
     collectVersions();
@@ -703,7 +734,8 @@ std::optional<std::string> StrandLockProcessor::redoLabel() const
 
 bool StrandLockProcessor::waitForSnapshot (int timeoutMs)
 {
-    return publisher->waitForVersion (clipDoc.version(), timeoutMs);
+    // the clip's newest version, and (M8 W4) the live template's newest change, which can come without one
+    return publisher->waitForVersion (clipDoc.version(), timeoutMs) && publisher->waitForNewest (timeoutMs);
 }
 
 void StrandLockProcessor::collectVersions()
@@ -2470,7 +2502,7 @@ void StrandLockProcessor::loadState (const void* data, std::size_t size)
     // diagnostics count the blocks that play without it.
     if (request != 0)
         sampleManager->waitFor (request, kLoadWaitMs);
-    publisher->waitForVersion (clipDoc.version(), kLoadWaitMs);
+    waitForSnapshot (kLoadWaitMs);
 
     // Plan 2.3: the loaded parameters play at once, with no ramp from the values before the load.
     snapRampsPending.store (true, std::memory_order_release);

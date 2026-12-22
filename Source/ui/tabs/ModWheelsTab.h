@@ -6,7 +6,11 @@
 // For each wheel: a slider that shows where the wheel is and moves it, what it moves, Learn CC (the next wheel or knob that
 // moves on the keyboard becomes its CC; a second click stops that) and Let go (the lanes rule again). Then the bend, which
 // springs back, and Sustain. The target and the CC are the project's (INST), one undo step a change. The wheels' positions
-// go to the audio thread through the CommandQueue, and Rec records them. Message thread only.
+// go to the audio thread through the CommandQueue, and Rec records them.
+//
+// The last line is the live template (M8 W4, A4, 7.10 decision 4): the keys played live follow the lanes of a note of the
+// clip. "Use as live template" takes the selected note (the primary one), "Clear live template" lets it go, and the text
+// says which note it is. The wheels and the bend act on top of it. Message thread only.
 
 #include "TabPanel.h"
 
@@ -40,6 +44,9 @@ namespace sl::ui
         FlatButton& getLetGoButton (int wheel) noexcept { return *wheels[(std::size_t) wheel].letGo; }
         roll::ToolSlider& getBendSlider() noexcept { return *bend; }
         FlatButton& getSustainButton() noexcept { return *sustain; }
+        FlatButton& getUseTemplateButton() noexcept { return *useTemplate; }
+        FlatButton& getClearTemplateButton() noexcept { return *clearTemplate; }
+        const juce::String& getTemplateText() const noexcept { return templateText->getText(); }
 
     private:
         struct Wheel
@@ -60,6 +67,9 @@ namespace sl::ui
         std::array<Wheel, 2> wheels;
         roll::ToolSlider* bend = nullptr;
         FlatButton* sustain = nullptr;
+        FlatButton* useTemplate = nullptr;
+        FlatButton* clearTemplate = nullptr;
+        Caption* templateText = nullptr;
         float seenBend = 0.0f;
         bool seenSustain = false;
     };

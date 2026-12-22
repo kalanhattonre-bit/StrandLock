@@ -1,7 +1,7 @@
 #include "Recorder.h"
 
 #include "core/JsCompat.h"
-#include "core/Lanes.h"
+#include "model/Generators.h"
 #include "model/NoteSettings.h"
 
 #include <algorithm>
@@ -22,6 +22,93 @@ namespace sl::doc
         {
             return static_cast<double> (std::max (1, c.bars)) * static_cast<double> (std::max (1, c.beatsPerBar));
         }
+
+        constexpr double kTemplatePerBeat = 64.0;  // how often a moving template lane is read under a wheel or the bend
+
+        /** The template draws this lane: it is not flat at its default, where a new note already is. */
+        bool drawsLane (const model::Note& n, core::LaneId lane)
+        {
+            const auto& nd = model::noteLane (n, lane);
+            return n.genOf (lane).has_value()
+                || std::any_of (nd.begin(), nd.end(), [lane] (const model::Node& q) { return std::abs (q.v - core::laneDef (lane)) > 0.0; });
+        }
+
+        /** One lane of the live template as the engine plays it on a key: its table, read by beats since the key went down. */
+        class TemplateLane
+        {
+        public:
+            TemplateLane (const model::Note& n, core::LaneId lane)
+                : table (model::laneTableOfLength (n, lane, std::min (model::tableLength (n.l, 256.0), 65537.0))), length (n.l)
+            {
+            }
+
+            double at (double beats) const
+            {
+                const double x = (length > 0.0 ? clamp01 (beats / length) : 1.0) * static_cast<double> (table.size() - 1);
+                const auto i = static_cast<std::size_t> (x);
+                const auto j = std::min (i + 1, table.size() - 1);
+                const auto a = static_cast<double> (table[i]), b = static_cast<double> (table[j]);
+                return a + (x - static_cast<double> (i)) * (b - a);
+            }
+
+        private:
+            std::vector<float> table;   // at least 2 values
+            double length;
+        };
+    }
+
+    //==============================================================================================
+    model::NodeList templateLane (const model::Note& note, core::LaneId lane, double into, double length)
+    {
+        const double own = note.l > 0.0 ? note.l : 1.0, u0 = std::max (0.0, into / own), u1 = u0 + length / own;
+        const TemplateLane played (note, lane);
+        if (u0 >= 1.0)
+            return model::flat (played.at (into));   // it carried on after the template's end
+
+        if (! note.genOf (lane).has_value())
+        {
+            const auto& drawn = model::noteLane (note, lane);
+            auto nodes = model::sliceNodes (drawn, u0, std::min (1.0, u1));
+            if (u1 > 1.0)
+            {
+                const double end = (1.0 - u0) / (u1 - u0), last = nodes.back().v;
+                for (auto& q : nodes)
+                    q.t *= end;
+                nodes.back().shape = model::NodeShape::linear;
+                nodes.push_back (model::mkNode (1.0, last, model::NodeShape::linear));
+            }
+            // a smooth segment before the held part may bow differently now: then the nodes do not draw the same curve
+            bool same = nodes.size() <= static_cast<std::size_t> (model::kMaxNodes);
+            for (int i = 0; same && i <= 512; ++i)
+            {
+                const double t = static_cast<double> (i) / 512.0, u = std::min (1.0, u0 + t * (u1 - u0));
+                const double before = model::evalNodes (drawn, std::max (0.0, u - 1e-6)), after = model::evalNodes (drawn, std::min (1.0, u + 1e-6));
+                if (std::abs (after - before) < 1e-3)   // not on a vertical edge, where either side is right
+                    same = std::abs (model::evalNodes (nodes, t) - model::evalNodes (drawn, u)) <= model::kBakeEps;
+            }
+            if (same)
+                return nodes;
+        }
+
+        // model::bakeGen's way: the table simplified into straight lines, at most 128 nodes
+        const int count = static_cast<int> (std::clamp (std::ceil (length * 256.0) + 1.0, 2.0, 4097.0));
+        std::vector<double> ts, vs;
+        for (int i = 0; i < count; ++i)
+        {
+            ts.push_back (static_cast<double> (i) / static_cast<double> (count - 1));
+            vs.push_back (played.at (into + ts.back() * length));
+        }
+        double eps = model::kBakeEps;
+        auto keep = model::rdpIdx (ts, vs, eps);
+        while (keep.size() > static_cast<std::size_t> (model::kMaxNodes))
+        {
+            eps *= 1.25;
+            keep = model::rdpIdx (ts, vs, eps);
+        }
+        model::NodeList lines;
+        for (const std::size_t i : keep)
+            lines.push_back (model::mkNode (ts[i], vs[i], model::NodeShape::linear));
+        return lines;
     }
 
     //==============================================================================================
@@ -282,6 +369,7 @@ namespace sl::doc
         for (auto& h : held)
         {
             write (h, endBeat, true);
+            h.into += std::max (0.0, endBeat - h.start);
             h.start = startBeat;
             h.samples.clear();
             h.samples.push_back (sampleOf (e, startBeat));
@@ -291,31 +379,49 @@ namespace sl::doc
 
     //==============================================================================================
     std::vector<RecPoint> Recorder::pointsOf (const Held& note, double shift, double start, double length,
-                                              const std::function<double (const Sample&)>& value) const
+                                              const std::function<double (const Sample&, double t)>& value, bool moving) const
     {
         // A wheel stands still between two moves. The prototype read it every 30 ms, so its curve leaves the old value 30 ms
-        // before the new one: the same here, with the move at its exact place.
+        // before the new one: the same here, with the move at its exact place. moving: the lane also moves by itself between
+        // two moves (the live template under a wheel at rest or a bend), so it is read there too. value is asked for what a
+        // wheel's state plays at t, 0..1 of the note.
         std::vector<RecPoint> out;
-        const auto put = [&] (double beat, double v)
+        const auto timeOf = [&] (double beat) { return clamp01 ((beat - shift - start) / length); };
+        const auto put = [&out] (double t, double v)
         {
-            const double t = clamp01 ((beat - shift - start) / length);
             if (! out.empty() && t <= out.back().t)
                 out.back().v = v;   // the same moment (or before a start the Grid moved later): the newest value counts
             else
                 out.push_back ({ out.empty() ? 0.0 : t, v });
         };
-        double lastAt = note.start, last = 0.0;
+        const auto between = [&] (const Sample& s, double t0, double t1)
+        {
+            const int n = moving ? static_cast<int> (std::min (4096.0, std::ceil ((t1 - t0) * length * kTemplatePerBeat))) : 0;
+            for (int i = 1; i < n; ++i)
+            {
+                const double t = t0 + (t1 - t0) * static_cast<double> (i) / static_cast<double> (n);
+                put (t, clamp01 (value (s, t)));
+            }
+        };
+        const Sample* last = nullptr;
         for (const auto& s : note.samples)
         {
-            const double v = clamp01 (value (s));
-            if (! out.empty() && s.beat - step > lastAt && std::abs (v - last) > 0.0)
-                put (s.beat - step, last);
-            put (s.beat, v);
-            lastAt = s.beat;
-            last = v;
+            const double t = last == nullptr ? 0.0 : timeOf (s.beat), v = clamp01 (value (s, t));
+            if (last != nullptr && s.beat - step > last->beat)
+            {
+                const double u = timeOf (s.beat - step), was = clamp01 (value (*last, u));
+                between (*last, out.back().t, u);
+                if (moving || std::abs (v - was) > 0.0)
+                    put (u, was);
+            }
+            put (t, v);
+            last = &s;
         }
-        if (! out.empty() && out.back().t < 1.0)
-            out.push_back ({ 1.0, out.back().v });
+        if (last != nullptr && out.back().t < 1.0)
+        {
+            between (*last, out.back().t, 1.0);
+            out.push_back ({ 1.0, clamp01 (value (*last, 1.0)) });
+        }
         return out;
     }
 
@@ -327,7 +433,7 @@ namespace sl::doc
 
         // sl-ui.js commitRec: the start on the Grid, at least one Grid step long, cut at the clip's end.
         const double T = totalBeats (*clip), snap = host.grid ? host.grid() : 0.0;
-        double s = note.start, shift = 0.0;
+        double s = note.start, shift = 0.0, into = note.into;
         if (endBeat < s)
             endBeat = T;
         if (snap > 0.0)
@@ -335,7 +441,10 @@ namespace sl::doc
         if (s < 0.0 && endBeat <= 0.0)
             return;   // played and let go before bar 1 (a start the Grid moves onto bar 1 stays)
         if (s <= 0.0)
+        {
+            into -= s;   // the live template has run since the key went down before bar 1
             s = 0.0;
+        }
         if (T - s < kShortest)
         {
             // The Grid moved a start just before the loop end onto it: that is beat 0 of the next time round. A note still
@@ -356,27 +465,43 @@ namespace sl::doc
         while (p < kRecLowestKey)
             p += 12;
 
+        const auto shape = host.liveTemplate ? host.liveTemplate() : model::NotePtr();
         model::SamplePatch patch;
         patch.vel = note.velocity;
+        if (shape != nullptr && shape->sample.travel == model::TravelKind::path)
+            patch.travel = model::TravelKind::path;   // what its Travel lane means
         auto made = model::addNote (*clip, p, s, l, &patch);
+        if (! made.refused && ! made.ids.empty() && shape != nullptr)
+            for (const auto& info : core::kLanes)
+                if (drawsLane (*shape, info.id))
+                    made.clip = model::setLaneNodes (made.clip, made.ids.front(), info.id, templateLane (*shape, info.id, into, l));
         if (! made.refused && ! made.ids.empty() && ! note.samples.empty())
         {
             const std::string id = made.ids.front();
             const auto targets = host.wheelTargets ? host.wheelTargets() : std::array<int, 2> { -1, -1 };
-            const auto setLane = [&] (core::LaneId lane, const std::function<double (const Sample&)>& value)
+            // What a lane played with no wheel on it, at t of the note: the live template's curve, or its default.
+            using Rest = std::function<double (double t)>;
+            const auto restOf = [&shape, into, l] (core::LaneId lane) -> Rest
             {
-                made.clip = model::setLaneNodes (made.clip, id, lane, recordedCurve (pointsOf (note, shift, s, l, value)));
+                if (shape == nullptr || ! drawsLane (*shape, lane))
+                    return [lane] (double) { return core::laneDef (lane); };
+                return [curve = TemplateLane (*shape, lane), into, l] (double t) { return curve.at (into + t * l); };
+            };
+            const auto setLane = [&] (core::LaneId lane, const std::function<double (const Sample&, double)>& value)
+            {
+                const bool moving = shape != nullptr && drawsLane (*shape, lane);
+                made.clip = model::setLaneNodes (made.clip, id, lane, recordedCurve (pointsOf (note, shift, s, l, value, moving)));
             };
 
-            // Each wheel that was moved (and not let go since) draws its target lane; before it moved, the lane rested at its
-            // default, which is what the key played. Both on one lane: Mod 2 rules, as in the engine.
+            // Each wheel that was moved (and not let go since) draws its target lane; before it moved, the lane played its
+            // rest value. Both on one lane: Mod 2 rules, as in the engine.
             const auto wheelOn = [&note, &targets] (int w, core::LaneId lane)
             {
                 return targets[static_cast<std::size_t> (w)] == core::laneIndex (lane) && ! std::isnan (note.samples.back().wheel[w]);
             };
-            const auto wheelValue = [] (const Sample& q, int w, core::LaneId lane)
+            const auto wheelValue = [] (const Sample& q, int w, const Rest& rest, double t)
             {
-                return std::isnan (q.wheel[w]) ? core::laneDef (lane) : q.wheel[w];
+                return std::isnan (q.wheel[w]) ? rest (t) : q.wheel[w];
             };
             for (const int w : { 0, 1 })
             {
@@ -385,18 +510,18 @@ namespace sl::doc
                     continue;
                 const auto lane = static_cast<core::LaneId> (target);
                 if (wheelOn (w, lane))
-                    setLane (lane, [w, lane, &wheelValue] (const Sample& q) { return wheelValue (q, w, lane); });
+                    setLane (lane, [w, rest = restOf (lane), &wheelValue] (const Sample& q, double t) { return wheelValue (q, w, rest, t); });
             }
 
-            // The bend, on the Pitch lane, over what a wheel put there.
+            // The bend, on the Pitch lane, over what a wheel or the live template put there.
             if (std::any_of (note.samples.begin(), note.samples.end(), [] (const Sample& q) { return std::abs (q.bend) > 0.0; }))
             {
                 const auto pitch = core::LaneId::pitch;
                 const int wheel = wheelOn (1, pitch) ? 1 : wheelOn (0, pitch) ? 0 : -1;
                 const double range = static_cast<double> (host.bendRange ? host.bendRange() : 2) / 24.0;
-                setLane (pitch, [wheel, range, pitch, &wheelValue] (const Sample& q)
+                setLane (pitch, [wheel, range, rest = restOf (pitch), &wheelValue] (const Sample& q, double t)
                 {
-                    return (wheel >= 0 ? wheelValue (q, wheel, pitch) : 0.5) + q.bend * range;
+                    return (wheel >= 0 ? wheelValue (q, wheel, rest, t) : rest (t)) + q.bend * range;
                 });
             }
         }

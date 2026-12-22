@@ -183,6 +183,7 @@ namespace sl::doc
             bytes = r.bytes;
             v = ++ver;
             pruneLocked (*next);
+            dropGoneTemplateLocked (*next);
         }
         out.result = std::move (r);
         out.version = v;
@@ -205,6 +206,7 @@ namespace sl::doc
             bytes = size;
             v = ++ver;
             pruneLocked (*newClip);
+            dropGoneTemplateLocked (*newClip);
             // a state load, Undo and Redo let go of the inspector's node and the picked nodes: they may name other
             // nodes in this clip (sl-ui.js applyState)
             roll.activeNode.reset();
@@ -218,24 +220,43 @@ namespace sl::doc
     {
         if (onBeforeEdit && ! sameNonParam (s, nonParam()))
             onBeforeEdit();
-        const std::lock_guard<std::mutex> edit (editLock);
+        bool otherTemplate = false;
         {
-            const std::lock_guard<std::mutex> hold (readLock);
-            np = s;
+            const std::lock_guard<std::mutex> edit (editLock);
+            {
+                const std::lock_guard<std::mutex> hold (readLock);
+                otherTemplate = np.inst.liveTemplate != s.inst.liveTemplate;
+                np = s;
+            }
+            writeAtomics (s.inst);
         }
-        writeAtomics (s.inst);
+        if (otherTemplate && onLiveTemplateChanged)
+            onLiveTemplateChanged();
     }
 
     void ClipDocument::setInstState (const state::InstState& s)
     {
         if (onBeforeEdit && state::encodeInst (s) != state::encodeInst (instState()))
             onBeforeEdit();
-        const std::lock_guard<std::mutex> edit (editLock);
+        bool otherTemplate = false;
         {
-            const std::lock_guard<std::mutex> hold (readLock);
-            np.inst = s;
+            const std::lock_guard<std::mutex> edit (editLock);
+            {
+                const std::lock_guard<std::mutex> hold (readLock);
+                otherTemplate = np.inst.liveTemplate != s.liveTemplate;
+                np.inst = s;
+            }
+            writeAtomics (s);
         }
-        writeAtomics (s);
+        if (otherTemplate && onLiveTemplateChanged)
+            onLiveTemplateChanged();
+    }
+
+    void ClipDocument::dropGoneTemplateLocked (const model::Clip& c)
+    {
+        auto& id = np.inst.liveTemplate;
+        if (! id.empty() && std::none_of (c.notes.begin(), c.notes.end(), [&id] (const model::NotePtr& n) { return n->id == id; }))
+            id.clear();
     }
 
     void ClipDocument::setSoundRef (const state::SampleRef& r)

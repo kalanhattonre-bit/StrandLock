@@ -270,6 +270,34 @@ namespace sl::ui
         juce::String text;
     };
 
+    /** The engine suggestion at the top of the Sample tab (E3, M8 W4; sl-ui-sample.js sugLine, .sls-sugline): the sentence that
+        says why, "Use Cloud" and a cross that hides it. */
+    class SuggestionBox final : public juce::Component
+    {
+    public:
+        explicit SuggestionBox (const Theme&);
+
+        /** The sentence and the button's words. True when they changed. */
+        bool setWords (const juce::String& why, const juce::String& button);
+        const juce::String& getText() const noexcept { return text; }
+        FlatButton& getUse() noexcept { return use; }
+        FlatButton& getHide() noexcept { return hide; }
+
+        /** The height it needs at this width (it measures the text). */
+        int heightFor (int width) const;
+
+        void paint (juce::Graphics&) override;
+        void resized() override;
+
+    private:
+        static constexpr int buttonHeight = 24;
+        int buttonsWidth() const;
+
+        const Theme& theme;
+        juce::String text;
+        FlatButton use, hide;
+    };
+
     /** A dim line of small text that wraps in its box (sl-ui-sample.css .sls-sub, 11.5 px): the recipes' scope and what
         Dice keeps. Its box is fixed, so a new text only repaints it (nothing is measured on the editor's tick). */
     class SubText final : public juce::Component

@@ -5,6 +5,7 @@
 #include <cmath>
 #include <cstring>
 #include <new>
+#include <string>
 #include <utility>
 
 namespace sl::doc
@@ -123,11 +124,34 @@ namespace sl::doc
             newestSubmitted = version;
             if (hasPending)
                 ++st.skipped;   // the thread never took the one waiting: only the newest is compiled
+            newestClip = clip;
             pendingClip = std::move (clip);
             pendingVersion = version;
             hasPending = true;
+            ++asked;
         }
         notify();
+    }
+
+    void SnapshotPublisher::refresh()
+    {
+        {
+            const std::lock_guard<std::mutex> hold (lock);
+            if (newestClip == nullptr)
+                return;   // no clip yet: the first submit asks for the template itself
+            pendingClip = newestClip;
+            pendingVersion = newestSubmitted;
+            hasPending = true;
+            ++asked;
+        }
+        notify();
+    }
+
+    bool SnapshotPublisher::waitForNewest (int timeoutMs)
+    {
+        std::unique_lock<std::mutex> hold (lock);
+        const auto want = asked;
+        return published.wait_for (hold, std::chrono::milliseconds (std::max (0, timeoutMs)), [this, want] { return served >= want; });
     }
 
     bool SnapshotPublisher::waitForVersion (std::uint64_t version, int timeoutMs)
@@ -157,9 +181,10 @@ namespace sl::doc
         while (! threadShouldExit())
         {
             model::ClipPtr clip;
-            std::uint64_t version = 0;
+            std::uint64_t version = 0, taken = 0;
             {
                 const std::lock_guard<std::mutex> hold (lock);
+                taken = asked;
                 if (hasPending && ! held)
                 {
                     clip = std::move (pendingClip);
@@ -183,6 +208,11 @@ namespace sl::doc
                 // waits for this version must end (fix pass RT2-3).
                 publishFailed (*clip, version);
             }
+            {
+                const std::lock_guard<std::mutex> hold (lock);
+                served = taken;
+            }
+            published.notify_all();
         }
     }
 
@@ -269,6 +299,10 @@ namespace sl::doc
         if (snap != nullptr)
         {
             snap->clipVersion = version;
+            // M8 (A4): the note live keys follow, found by its id (gone from the clip, or none picked: no template)
+            if (const auto id = liveTemplate ? liveTemplate() : std::string(); ! id.empty())
+                if (const auto at = std::find (snap->ids.begin(), snap->ids.end(), id); at != snap->ids.end())
+                    snap->liveTemplate = static_cast<std::int32_t> (at - snap->ids.begin());
             exchange.publish (std::move (snap));
             exchange.collect();
         }

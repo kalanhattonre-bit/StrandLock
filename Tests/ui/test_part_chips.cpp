@@ -12,6 +12,7 @@
 #include "support/TestSignals.h"
 #include "ui/MainView.h"
 #include "ui/SampleTabRules.h"
+#include "ui/tabs/SampleTab.h"
 #include "ui/tabs/SoundTab.h"
 
 #include <cmath>
@@ -236,6 +237,107 @@ SL_TEST ("ui", suggestionLineDoesWhatItSays)
            fmt ("Try Cloud: the engine is Cloud, one undo step \"%s\", and the chip goes", p.undoLabel().value_or ("").c_str()));
     dir.deleteRecursively();
 }
+
+namespace
+{
+    /** The Sample tab with white noise loaded: Cloud suits it, and Voice is on. */
+    juce::Image suggestionOnTab (ui::ThemeId theme, int width = 1100, int height = 680)
+    {
+        const auto dir = songs::tempFolder ("suggestion picture");
+        const auto noise = dir.getChildFile ("noise.wav");
+        songs::writeMono16 (noise, signals::noise (2.0, 44100.0, 3.0, 0.5), 44100.0);
+        juce::Image out;
+        {
+            StrandLockProcessor p;
+            resetUserSettings (p);
+            p.getUserSettings().setTheme (theme == ui::ThemeId::light ? state::Theme::light : state::Theme::dark);
+            p.waitForSounds();
+            StrandLockEditor editor (p);
+            editor.setLogicalSize (width, height);
+            editor.getView().openTab (MainView::sampleTab);
+            editor.getView().getStrip().loadFile (noise);
+            p.waitForSounds (30000);
+            editor.refreshNow();
+            out = editor.createComponentSnapshot (editor.getLocalBounds(), true, 1.0f);
+            resetUserSettings (p);
+        }
+        dir.deleteRecursively();
+        return out;
+    }
+}
+
+SL_TEST ("ui", engineSuggestionOnTheSampleTab)
+{
+    section ("The engine suggestion on the Sample tab (E3): it shows and hides with the strip's, and its button is one undo step");
+
+    const auto dir = songs::tempFolder ("tab suggestion");
+    const auto noise = dir.getChildFile ("noise.wav"), tone = dir.getChildFile ("tone.wav");
+    songs::writeMono16 (noise, signals::noise (2.0, 44100.0, 3.0, 0.5), 44100.0);
+    songs::writeMono16 (tone, signals::tone (signals::midiHz (60.0), 2.0, 44100.0), 44100.0);
+
+    StrandLockProcessor p;
+    resetUserSettings (p);
+    p.waitForSounds();
+    StrandLockEditor editor (p);
+    auto& view = editor.getView();
+    view.openTab (MainView::sampleTab);
+    editor.refreshNow();
+    auto& tab = view.getSampleTab();
+    auto& strip = view.getStrip();
+    const int firstRow = tab.getEngine().getY();
+    const auto load = [&] (const juce::File& f)
+    {
+        strip.loadFile (f);
+        p.waitForSounds (30000);
+        editor.refreshNow();
+    };
+    check (! tab.isSuggestionShown(), "a built-in sound suggests nothing");
+
+    load (noise);
+    auto& box = tab.getSuggestion();
+    const auto& e = p.getSuggestions().engine;
+    check (tab.isSuggestionShown() && e.has_value() && box.getText() == juce::String::fromUTF8 (e->why.c_str()) && box.getText().startsWith ("No single pitch")
+               && box.getUse().getButtonText() == "Use Cloud" && strip.getChips().chip ("Try Cloud") != nullptr,
+           "white noise: \"" + box.getText().toStdString() + "\" with \"" + box.getUse().getButtonText().toStdString() + "\", as the strip's Try Cloud says");
+    check (box.getBottom() <= tab.getEngine().getY() && tab.getEngine().getY() > firstRow && box.getUse().getBounds().getRight() <= box.getWidth()
+               && box.getUse().getX() > box.getWidth() / 2 && box.getHide().getX() > box.getUse().getRight(),
+           "it stands above the rows, its buttons on the right");
+
+    const auto steps = p.historySize();
+    box.getUse().onClick();
+    editor.refreshNow();
+    check (p.readInst().engine == core::Engine::cloud && p.historySize() == steps + 1 && p.undoLabel().value_or ("") == "Engine: Cloud (suggested)" && ! tab.isSuggestionShown()
+               && tab.getEngine().getY() == firstRow && strip.getChips().chip ("Try Cloud") == nullptr,
+           "Use Cloud: the engine is Cloud, one undo step, and both suggestions go");
+    p.undo();
+    editor.refreshNow();
+    check (p.readInst().engine == core::Engine::voice && ! tab.isSuggestionShown(), "one Undo puts Voice back");
+
+    load (tone);
+    const bool strips = strip.getChips().chip ("Voice suits this sound (on)") != nullptr;
+    check (strips && ! tab.isSuggestionShown(), "a clear tone while Voice is on: nothing to use, so no line (the strip says it is on already)");
+
+    load (noise);
+    const bool back = tab.isSuggestionShown();
+    const auto steps2 = p.historySize();
+    box.getHide().onClick();
+    editor.refreshNow();
+    check (back && ! tab.isSuggestionShown() && strip.getChips().chip ("Try Cloud") == nullptr && p.historySize() == steps2 && p.readInst().engine == core::Engine::voice,
+           "its cross hides it here and on the strip, and changes nothing");
+
+    load (tone);
+    load (noise);
+    const bool third = tab.isSuggestionShown();
+    click (strip.getChips(), "Try Cloud");
+    editor.refreshNow();
+    check (third && ! tab.isSuggestionShown() && p.readInst().engine == core::Engine::cloud, "the strip's Try Cloud answers this one too");
+    p.undo();
+    dir.deleteRecursively();
+}
+
+SL_SNAPSHOT (w4_suggestion_dark_100)       { return suggestionOnTab (ui::ThemeId::dark); }
+SL_SNAPSHOT (w4_suggestion_light_100)      { return suggestionOnTab (ui::ThemeId::light); }
+SL_SNAPSHOT (w4_suggestion_narrow_900x560) { return suggestionOnTab (ui::ThemeId::dark, 900, 560); }
 
 SL_TEST ("ui", starterPartsChip)
 {

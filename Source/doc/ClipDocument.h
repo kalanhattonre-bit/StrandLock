@@ -105,6 +105,11 @@ namespace sl::doc
             hands it to the SnapshotPublisher and drops its encoded CLIP payload). */
         std::function<void (const model::ClipPtr&, std::uint64_t version)> onClipChanged;
 
+        /** M8 (A4): called when INST names another live template (or none), with no lock held, on the thread that did it. A
+            new clip version without the template's note clears it, inside that edit, so Undo brings both back; then only
+            onClipChanged is called. */
+        std::function<void()> onLiveTemplateChanged;
+
         /** Called before an edit (apply; setNonParam and setInstState with other values), with no lock held, on the thread
             that makes it: M8 W3's Rec makes the notes it added so far their own undo step first (sl-ui.js setClip, setInst). */
         std::function<void()> onBeforeEdit;
@@ -157,6 +162,7 @@ namespace sl::doc
     private:
         EditOutcome accept (model::EditResult r);
         void writeAtomics (const state::InstState& s) noexcept;
+        void dropGoneTemplateLocked (const model::Clip& c);   // with readLock held (A4)
 
         // With readLock held: the selection rules on clip c.
         void selectLocked (const model::Clip& c, std::vector<std::string> ids, std::optional<std::string> primary);

@@ -80,6 +80,7 @@ namespace sl::engine
         bridging = false;
         sustained = false;
         key = -1;
+        keyBeats = 0;
 
         vibPh = 0;
         refPh = 0;
@@ -213,6 +214,7 @@ namespace sl::engine
         liveNote.p = p;
         liveNote.vel = vel;
         key = p;
+        keyBeats = 0;   // M8 (A4): the live template starts again with the new key
     }
 
     void Voice::setLivePitch (int p) noexcept

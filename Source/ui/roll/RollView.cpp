@@ -60,7 +60,8 @@ namespace sl::ui::roll
             return a.clip == b.clip && a.roll.selected == b.roll.selected && a.roll.primary == b.roll.primary
                 && a.roll.mode == b.roll.mode && a.roll.subLane == b.roll.subLane && sameNode (a.roll.activeNode, b.roll.activeNode)
                 && samePicks (a.roll.picks, b.roll.picks) && a.nodes == b.nodes
-                && a.free == b.free && a.ghost == b.ghost && sameReadout (a.readout, b.readout) && sameBox (a.box, b.box);
+                && a.free == b.free && a.ghost == b.ghost && sameReadout (a.readout, b.readout) && sameBox (a.box, b.box)
+                && a.liveTemplate == b.liveTemplate;
         }
 
         bool isGrid (double beats) noexcept
@@ -515,6 +516,13 @@ namespace sl::ui::roll
                           {
                               if (onToast)
                                   onToast (juce::String::fromUTF8 (text.c_str()));
+                          },
+                          [this] (const std::string& id) -> std::pair<std::string, std::function<void()>>
+                          {
+                              // M8 W4 (A4): the note whose lanes shape the keys played live
+                              if (processor.getInstState().liveTemplate == id)
+                                  return { "Clear live template", [this] { processor.setLiveTemplate ({}); } };
+                              return { "Use as live template", [this, id] { processor.setLiveTemplate (id); } };
                           } };
     }
 
@@ -658,6 +666,7 @@ namespace sl::ui::roll
         next.snap = set.snap;
         next.readout = gestures->readout();
         next.box = gestures->box();
+        next.liveTemplate = processor.getInstState().liveTemplate;
         next.decor = &decor;
         next.decorKey = decor.key (set.inst);
         if (ghost != nullptr && ghostGeo != nullptr)

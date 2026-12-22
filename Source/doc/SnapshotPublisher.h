@@ -26,7 +26,9 @@
 #include <condition_variable>
 #include <cstddef>
 #include <cstdint>
+#include <functional>
 #include <mutex>
+#include <string>
 #include <unordered_map>
 
 namespace sl::doc
@@ -75,6 +77,17 @@ namespace sl::doc
             one handed over before is dropped (stats ().stale). */
         void submit (model::ClipPtr clip, std::uint64_t version);
 
+        /** M8 (A4): the id of the note live keys follow, empty for none; asked for on the compiler thread at every
+            compile, so a snapshot always holds the newest one. Set it before the first submit. */
+        std::function<std::string()> liveTemplate;
+
+        /** Any thread but the audio thread: compiles the newest clip version again (liveTemplate changed). */
+        void refresh();
+
+        /** Waits until everything asked for before this call (submit, refresh) has been published, at most timeoutMs.
+            True when it was. */
+        bool waitForNewest (int timeoutMs);
+
         /** Waits until a version at least this new has been published, at most timeoutMs. True when it was. */
         bool waitForVersion (std::uint64_t version, int timeoutMs);
 
@@ -115,6 +128,8 @@ namespace sl::doc
         bool hasPending = false;
         bool held = false;
         std::uint64_t newestSubmitted = 0;
+        model::ClipPtr newestClip;              // the clip of newestSubmitted, for refresh ()
+        std::uint64_t asked = 0, served = 0;    // submits and refreshes taken in, and how many of them are published
         Stats st;
         std::atomic<bool> failNext { false };
 

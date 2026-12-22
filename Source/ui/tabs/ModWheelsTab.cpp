@@ -3,8 +3,10 @@
 #include "PluginProcessor.h"
 
 #include "core/Lanes.h"
+#include "core/Music.h"
 #include "doc/CommandQueue.h"
 #include "ui/roll/Drawers.h"
+#include "ui/roll/InspectorText.h"
 
 #include <cmath>
 #include <memory>
@@ -18,6 +20,7 @@ namespace sl::ui
         constexpr int kTargetWidth = 132; // "Sample: Refresh"
         constexpr int kBend = 2, kSustain = 3;
         constexpr const char* kListening = "Move a wheel or knob";
+        constexpr const char* kNoTemplate = "Select a note, then let the keys you play follow its lanes";
 
         juce::String learnText (int cc) { return "Learn CC " + juce::String (cc); }
     }
@@ -55,6 +58,32 @@ namespace sl::ui
 
         newRow();
         addWheel (1);
+
+        // the live template
+        newRow();
+        auto use = std::make_unique<FlatButton> (t, "Use as live template");
+        use->setTooltip ("The keys you play follow the lanes of the selected note: its Pitch, Volume, Tone and other lines, from the moment you press a key");
+        use->onClick = [this]
+        {
+            processor.setLiveTemplate (processor.getDocument().rollState().primary);
+            sync();
+        };
+        const int uw = use->preferredWidth();
+        useTemplate = &add (std::move (use), uw, kHeight);
+
+        auto clear = std::make_unique<FlatButton> (t, "Clear live template");
+        clear->setTooltip ("The keys you play use the lanes' normal values again");
+        clear->onClick = [this]
+        {
+            processor.setLiveTemplate ({});
+            sync();
+        };
+        const int cw = clear->preferredWidth();
+        clearTemplate = &add (std::move (clear), cw, kHeight);
+
+        auto says = std::make_unique<Caption> (t, kNoTemplate, Caption::Style::sub);
+        const int tw = says->preferredWidth();   // the longest it reads
+        templateText = &add (std::move (says), tw, kHeight);
 
         sync();
     }
@@ -171,6 +200,15 @@ namespace sl::ui
                 }
             }
         }
+
+        const auto shape = processor.getLiveTemplate();
+        const auto primary = processor.getDocument().rollState().primary;
+        useTemplate->setEnabled (! primary.empty() && (shape == nullptr || shape->id != primary));
+        clearTemplate->setEnabled (shape != nullptr);
+        const auto clip = processor.getDocument().current();
+        templateText->setText (shape == nullptr ? juce::String (kNoTemplate)
+                                                : "Your keys follow the lanes of " + juce::String (core::noteName (shape->p)) + " at "
+                                                      + juce::String (roll::fmtPos (shape->s, clip != nullptr ? clip->beatsPerBar : 4)));
 
         const float bent = processor.getBendValue();
         if (! juce::exactlyEqual (bent, seenBend))

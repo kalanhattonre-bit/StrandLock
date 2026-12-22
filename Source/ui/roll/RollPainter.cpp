@@ -555,10 +555,33 @@ namespace sl::ui::roll
 
     void RollPainter::paintOverlay (juce::Graphics& g) const
     {
+        paintLiveTag (g);
         paintLinks (g);
         paintHandles (g);
         paintGhost (g);
         paintBox (g);
+    }
+
+    std::optional<juce::Rectangle<double>> RollPainter::liveTag() const
+    {
+        const auto n = s.noteById (s.liveTemplate);
+        if (n == nullptr || s.geo == nullptr)
+            return std::nullopt;
+        // clear of the start dot and the own-settings dot (3 px right, 11 px up), and off the line
+        return juce::Rectangle<double> (n->s * s.geo->beatWidth() + 9.0, s.geo->baseYAt (*n, 0.0) - 20.0, 26.0, 12.0);
+    }
+
+    void RollPainter::paintLiveTag (juce::Graphics& g) const
+    {
+        const auto box = liveTag();
+        if (! box)
+            return;
+        const auto& T = *s.colours;
+        g.setColour (T[Tok::acc]);
+        g.fillRoundedRectangle (box->toFloat(), 3.0f);
+        g.setColour (T[Tok::onacc]);
+        g.setFont (Theme::px (9.0f, true));
+        g.drawText ("LIVE", box->toFloat(), juce::Justification::centred, false);
     }
 
     void RollPainter::paintLinks (juce::Graphics& g) const
@@ -828,6 +851,9 @@ namespace sl::ui::roll
                 out.push_back (linkIconBounds (l->x1 + 3.0, l->y1 - 4.0));
             }
         }
+
+        if (const auto tag = liveTag())
+            out.push_back (tag->expanded (2.0));
 
         // the primary note's slide diamonds and segment diamonds, the nodes of the notes whose nodes show
         const auto P = s.noteById (s.roll.primary);

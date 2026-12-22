@@ -54,6 +54,7 @@ namespace sl::ui::roll
         std::uint64_t decorKey = 0;              // NoteDecor::key of the instrument: what every note's decorations read
         std::optional<Readout> readout;          // the live readout beside the pointer (roll pixels)
         std::optional<RollGestures::Box> box;    // a box being dragged (roll pixels): it selects notes or picks nodes
+        std::string liveTemplate;                // the note live keys follow (M8 W4): it wears a LIVE tag; empty = none
 
         /** Indexes the clip's notes by id and the selection (call it after setting clip and roll). */
         void prepare();
@@ -135,6 +136,9 @@ namespace sl::ui::roll
         /** Where the overlay and the readout draw (roll pixels): what the view repaints when they change. */
         std::vector<juce::Rectangle<double>> overlayBounds (juce::Rectangle<double> visible) const;
 
+        /** The LIVE tag of the note live keys follow (M8 W4): above the note's start, in roll pixels. */
+        std::optional<juce::Rectangle<double>> liveTag() const;
+
         /** The readout box in view pixels (showReadout: 14 px right of the pointer and 30 px up, kept inside). */
         std::optional<juce::Rectangle<double>> readoutBox (juce::Rectangle<double> visible) const;
 
@@ -155,6 +159,7 @@ namespace sl::ui::roll
         void paintHandles (juce::Graphics&) const;
         void paintGhost (juce::Graphics&) const;
         void paintBox (juce::Graphics&) const;
+        void paintLiveTag (juce::Graphics&) const;
 
         const PaintState& s;
     };

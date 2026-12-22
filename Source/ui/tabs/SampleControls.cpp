@@ -731,6 +731,81 @@ namespace sl::ui
     }
 
     //==============================================================================================
+    namespace
+    {
+        juce::AttributedString suggestionText (const juce::String& text, juce::Colour colour)
+        {
+            juce::AttributedString as;
+            as.setWordWrap (juce::AttributedString::byWord);
+            as.setJustification (juce::Justification::centredLeft);
+            as.append (text, Theme::px (12.0f), colour);
+            return as;
+        }
+    }
+
+    SuggestionBox::SuggestionBox (const Theme& t)
+        : theme (t), use (t, "Use it"), hide (t, juce::String::fromUTF8 ("\xc3\x97"))
+    {
+        use.setFontPx (12.0f);
+        use.setTooltip ("Switch the engine to this one (one undo step)");
+        hide.setFontPx (12.0f);
+        hide.setTitle ("Hide this suggestion");
+        hide.setTooltip ("Hide this suggestion");
+        addAndMakeVisible (use);
+        addAndMakeVisible (hide);
+    }
+
+    bool SuggestionBox::setWords (const juce::String& why, const juce::String& button)
+    {
+        if (why == text && button == use.getButtonText())
+            return false;
+        text = why;
+        use.setButtonText (button);
+        setTitle (text);
+        resized();
+        repaint();
+        return true;
+    }
+
+    int SuggestionBox::buttonsWidth() const
+    {
+        return use.preferredWidth() + 6 + hide.preferredWidth();
+    }
+
+    int SuggestionBox::heightFor (int w) const
+    {
+        // .sls-sugline: padding 5 px 8 px, a 1 px border, 6 px between the text and the buttons
+        juce::TextLayout layout;
+        layout.createLayout (suggestionText (text, theme (Tok::txt)), (float) juce::jmax (40, w - 18 - 6 - buttonsWidth()));
+        return juce::jmax (buttonHeight, (int) std::ceil (layout.getHeight())) + 12;
+    }
+
+    void SuggestionBox::resized()
+    {
+        auto r = getLocalBounds().reduced (9, 6);
+        const auto place = [&r] (FlatButton& b)
+        {
+            b.setBounds (r.removeFromRight (b.preferredWidth()).withSizeKeepingCentre (b.preferredWidth(), buttonHeight));
+        };
+        place (hide);
+        r.removeFromRight (6);
+        place (use);
+    }
+
+    void SuggestionBox::paint (juce::Graphics& g)
+    {
+        const auto box = getLocalBounds().toFloat().reduced (0.5f);
+        g.setColour (theme (Tok::panel));
+        g.fillRoundedRectangle (box, 8.0f);
+        g.setColour (theme (Tok::acc));
+        g.drawRoundedRectangle (box, 8.0f, 1.0f);
+        const auto area = getLocalBounds().reduced (9, 6).withTrimmedRight (buttonsWidth() + 6).toFloat();
+        juce::TextLayout layout;
+        layout.createLayout (suggestionText (text, theme (Tok::txt)), area.getWidth());
+        layout.draw (g, area);
+    }
+
+    //==============================================================================================
     SubText::SubText (const Theme& t)
         : theme (t)
     {

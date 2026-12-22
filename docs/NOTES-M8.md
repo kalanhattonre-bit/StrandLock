@@ -241,3 +241,10 @@ Each part of M8 writes its own section here (PLUGIN-PLAN 7.10): W1, W2, W3, W4, 
 - A clip that comes in (preset, import, Undo) goes through `ClipDocument`; `onClipChanged` is where to look whether the
   template's note is still there. Changing INST there must not end a pass of Rec: `setInstState` calls `onBeforeEdit`.
 - `UiCommand::setController` and `ToolSlider::isDragging` are new and general.
+
+## W4: the live template, the engine suggestion on the Sample tab, the checklist
+
+### Progress
+
+- Done: the code of the live template and of the suggestion line, and their tests (not yet checked by CI).
+- Next: a green run, a look at the `w4_*` pictures, the checklist, the M8 summary, main.

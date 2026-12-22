@@ -261,7 +261,7 @@ namespace sl::ui
 
     //==============================================================================================
     SampleTab::SampleTab (const Theme& t, juce::AudioProcessorValueTreeState& s, StrandLockProcessor& p, roll::RollView& r)
-        : TabPanel (t, s), processor (p), roll (r), settings (p), notice (t)
+        : TabPanel (t, s), processor (p), roll (r), settings (p), notice (t), suggestion (t)
     {
         actions.commit = [this] (const std::string& label, const std::vector<P>& changed)
         {
@@ -423,6 +423,20 @@ namespace sl::ui
         // the notice that Cubase has paused StrandLock (decision 3) sits above the rows while it shows
         notice.setText (kPausedText);
         addChildComponent (notice);
+
+        // E3 (sl-ui-sample.js sugLine): the engine suggestion, hidden until a file suggests one
+        suggestion.getUse().onClick = [this]
+        {
+            if (processor.acceptEngineSuggestion())
+                steps.push_back (processor.undoLabel().value_or (std::string()));
+            sync();
+        };
+        suggestion.getHide().onClick = [this]
+        {
+            processor.dismissEngineSuggestion (false);
+            sync();
+        };
+        addChildComponent (suggestion);
         seenStops = processor.getPreviewStops();
         processor.getUserSettings().addChangeListener (this);
 
@@ -852,41 +866,66 @@ namespace sl::ui
         if (show == notice.isVisible())
             return;
         notice.setVisible (show);
-        if (! show)
+        topWidth = -1;
+        layoutTop();   // the rows move down under it (and the pane takes the new height)
+    }
+
+    void SampleTab::syncSuggestion()
+    {
+        // sl-ui-sample.js syncSuggestion: on while the file's engine is not the one playing. (When it is on already there is
+        // nothing to use here; the strip's chip says so.)
+        const auto& e = processor.getSuggestions().engine;
+        const bool show = processor.showsEngineSuggestion() && e.has_value() && ! e->match;
+        bool changed = show != suggestion.isVisible();
+        if (show)
         {
-            setTopInset (0);
-            return;
+            const char* name = e->engine == core::Engine::tape ? "Tape" : e->engine == core::Engine::voice ? "Voice" : "Cloud";
+            changed = suggestion.setWords (juce::String::fromUTF8 (e->why.c_str()), "Use " + juce::String (name)) || changed;
         }
-        noticeWidth = juce::jmax (40, getWidth() - 2 * padX);
-        noticeHeight = notice.heightFor (noticeWidth);
-        setTopInset (noticeHeight + rowGap);   // the rows move down under it (and the pane takes the new height)
+        if (! changed)
+            return;
+        suggestion.setVisible (show);
+        topWidth = -1;
+        layoutTop();
+    }
+
+    void SampleTab::layoutTop()
+    {
+        // each box wraps at the tab's width: measured again only when that, or what shows, changed
+        const int w = juce::jmax (40, getWidth() - 2 * padX);
+        if (w != topWidth)
+        {
+            topWidth = w;
+            noticeHeight = notice.isVisible() ? notice.heightFor (w) : 0;
+            suggestionHeight = suggestion.isVisible() ? suggestion.heightFor (w) : 0;
+        }
+        int y = padY;
+        if (notice.isVisible())
+        {
+            notice.setBounds (padX, y, w, noticeHeight);
+            y += noticeHeight + rowGap;
+        }
+        if (suggestion.isVisible())
+        {
+            suggestion.setBounds (padX, y, w, suggestionHeight);
+            y += suggestionHeight + rowGap;
+        }
+        setTopInset (y - padY);   // when it changed, this lays the rows out again (resized, which calls this again)
     }
 
     void SampleTab::resized()
     {
-        if (notice.isVisible())
-        {
-            // the notice wraps at the tab's width: measured again only when that changed
-            const int w = juce::jmax (40, getWidth() - 2 * padX);
-            if (w != noticeWidth)
-            {
-                noticeWidth = w;
-                noticeHeight = notice.heightFor (w);
-            }
-            notice.setBounds (padX, padY, w, noticeHeight);
-            if (getTopInset() != noticeHeight + rowGap)
-            {
-                setTopInset (noticeHeight + rowGap);   // lays the rows out again (and calls this again)
-                return;
-            }
-        }
-        TabPanel::resized();
+        const int before = getTopInset();
+        layoutTop();
+        if (getTopInset() == before)
+            TabPanel::resized();   // else the change of the room above laid the rows out already
     }
 
     //==============================================================================================
     void SampleTab::sync (bool force)
     {
         syncPreview();
+        syncSuggestion();
         syncRecipeScope();
         if (! settings.update (force))
             return;

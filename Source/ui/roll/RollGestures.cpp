@@ -1587,6 +1587,12 @@ namespace sl::ui::roll
             items.push_back (item ("Duplicate", [this] { duplicateSelection(); }));
             items.push_back (item ("Delete", [this] { deleteSelection(); }));
         }
+        if (! noteId.empty() && host.noteItem)
+        {
+            auto [label, fn] = host.noteItem (noteId);
+            items.push_back (separator());
+            items.push_back (item (std::move (label), std::move (fn)));
+        }
         if (noteId.empty() && st.mode == 1)
         {
             items.push_back (separator());

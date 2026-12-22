@@ -108,6 +108,7 @@ namespace sl::engine
         anyChasing = false;
         snap = nullptr;
         snapEpoch = 0;
+        ctx.liveTemplate = nullptr;
         noteCount = 0;
         notesSearchable = false;
         clock.Lb = 16;
@@ -274,6 +275,14 @@ namespace sl::engine
                     notesSearchable = false;
                 lastS = X.s;
             }
+        // M8 (A4): the note live keys follow. It is always the current snapshot's, which stays alive while the engine
+        // holds it, so a held key follows an edit of the template at once.
+        ctx.liveTemplate = nullptr;
+        if (snapshot != nullptr && snapshot->liveTemplate >= 0 && static_cast<std::size_t> (snapshot->liveTemplate) < snapshot->notes.size())
+        {
+            const core::NoteSnap& T = snapshot->notes[static_cast<std::size_t> (snapshot->liveTemplate)];
+            ctx.liveTemplate = noteOk (T) ? &T : nullptr;
+        }
         // this.Lb = max (1, fin (bars, 4)) x max (1, fin (beatsPerBar, 4))
         const double bars = snapshot != nullptr ? static_cast<double> (snapshot->bars) : 4;
         const double bpb = snapshot != nullptr ? static_cast<double> (snapshot->beatsPerBar) : 4;

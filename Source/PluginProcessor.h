@@ -333,7 +333,7 @@ public:
     /** How long a save waits for a Region excerpt the worker is making. */
     static constexpr int kSaveEmbedWaitMs = 5000;
 
-    /** Waits until the newest clip version is compiled and handed to the audio thread (at most timeoutMs). */
+    /** Waits until the newest clip version (and live template) is compiled and handed to the audio thread (at most timeoutMs). */
     bool waitForSnapshot (int timeoutMs = kLoadWaitMs);
 
     //----------------------------------------------------------------------------------------------
@@ -457,6 +457,18 @@ public:
 
     /** What a wheel moves: a lane's index, or -1 for nothing. One undo step "Mod 1 target". */
     void setWheelTarget (int wheel, int lane);
+
+    //----------------------------------------------------------------------------------------------
+    // The live template (M8 W4, A4, 7.10 decision 4). Message thread.
+
+    /** The keys played live follow this note's lanes (an empty id: none), each curve timed from key-down in the note's own
+        beats, its last value held on; the wheels and the bend act on top. One undo step "Live template" or "Clear live
+        template", with a toast. False when nothing changed or the clip has no such note. Deleting the note clears it too, in
+        that edit's own step. */
+    bool setLiveTemplate (const std::string& noteId);
+
+    /** The note live keys follow, or null. */
+    sl::model::NotePtr getLiveTemplate() const;
 
     /** What the audio thread plays now (any thread): a wheel's value, NaN while the lanes rule; the bend; the pedal. */
     float getWheelValue (int wheel) const noexcept { return shownWheel[wheel == 1 ? 1 : 0].load (std::memory_order_relaxed); }

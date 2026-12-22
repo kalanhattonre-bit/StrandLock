@@ -70,6 +70,9 @@ namespace sl::ui::roll
 
         /** A short message for the toast. May be empty. */
         std::function<void (const std::string& text)> toast;
+
+        /** M8 W4: one more item for a note's right-click menu, under Delete: its words and what it does. May be empty. */
+        std::function<std::pair<std::string, std::function<void()>> (const std::string& noteId)> noteItem = {};
     };
 
     /** What the gestures read besides the document. */
