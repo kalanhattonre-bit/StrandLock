@@ -286,6 +286,8 @@ namespace
             return false;
         }
 
+        // the prototype's clips never tie across the loop (F3 off: the parity setting), so the slides drawn and hit are its own
+        clip.tieAcrossLoop = false;
         RollRig rig (clip);
         auto& g = rig.gestures();
         auto& s = g.settings();

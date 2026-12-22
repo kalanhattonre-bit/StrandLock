@@ -9,6 +9,7 @@
 // - a note crossing the clip end (Tape, the ramp source that encodes the read position): the minimum envelope across
 //   the loop point > 0.999, one voice, the playhead continues within 0.002 of the same note played where no loop end
 //   cuts it (and the samples are that render's); with the tie off it is cut there (the control);
+// - the same with a host that cycles over the clip (its position goes back to the cycle start, through HostSync);
 // - a whole-loop note (the "why" of F3): one voice for three passes, no new attack, the playhead runs on;
 // - a slide into the next pass: the voice of the last note takes the first note over at the loop point and lands on
 //   its pitch;
@@ -26,13 +27,17 @@
 #include "model/ModelFixture.h"
 #include "support/Check.h"
 #include "support/FixtureJson.h"
+#include "support/Harness.h"
 #include "support/TestRegistry.h"
 #include "support/TestSignals.h"
 
 #include "core/Inst.h"
 #include "core/Snapshot.h"
+#include "diag/DiagModel.h"
 #include "engine/DisplayFrame.h"
 #include "engine/Engine.h"
+#include "host/HostSync.h"
+#include "host/MidiRouter.h"
 #include "model/Clip.h"
 #include "model/Glides.h"
 #include "model/SnapshotCompiler.h"
@@ -261,6 +266,67 @@ SL_TEST ("engine", tieLoopNoteCrossingTheEnd)
     const double cutAfter = rig::rms (cut.L, kLoop + 4000, kLoop + kBeat);
     note (fmt ("tie off: min envelope %.6f, rms after the loop point %.6f", cut.minEnv, cutAfter));
     check (cut.minEnv < 0.5 && cutAfter < 1e-4, "negative control: with tieAcrossLoop off the note stops at the loop point (released there)");
+}
+
+SL_TEST ("engine", tieLoopHostCycle)
+{
+    section ("F3 with the host's cycle over the clip, as Cubase plays a loop: the position goes back to the cycle start and the note holds on");
+
+    // The clip of the row above (1 bar, a note from beat 3 to beat 5), played by a host that cycles over cycleBeats beats:
+    // every block brings the host's own position, through HostSync and MidiRouter as processBlock drives them. 511-sample
+    // blocks, so the wrap falls inside a block.
+    const std::int64_t n = 116 * kBeat / 20;   // 5.8 beats
+    constexpr int kBlock = 511;
+    const auto cycled = [n] (double cycleBeats) {
+        grains::Play p (kSr, tapeInst(), ramp (8));
+        p.snapshot (render::compileTied (clipOf (1, { noteOf (60, 3, 2, "X") }, true), true, 256));
+        harness::FakePlayHead head;
+        host::HostSync sync;
+        sync.prepare (kSr);
+        juce::MidiBuffer midi;
+        const auto cycle = static_cast<std::int64_t> (cycleBeats * static_cast<double> (kBeat));
+        const std::int64_t kLoop = 4 * kBeat;
+        Played out;
+        out.L.assign (static_cast<std::size_t> (n), 0.0f);
+        out.R.assign (static_cast<std::size_t> (n), 0.0f);
+        for (std::int64_t k = 0; k < n; k += kBlock)
+        {
+            const int len = static_cast<int> (std::min<std::int64_t> (kBlock, n - k));
+            head.info.setIsPlaying (true);
+            head.info.setBpm (120.0);
+            head.info.setPpqPosition (static_cast<double> (k % cycle) / static_cast<double> (kBeat));
+            head.info.setIsLooping (true);
+            head.info.setLoopPoints (juce::AudioPlayHead::LoopPoints { 0.0, cycleBeats });
+            const auto t = sync.plan (diag::readHostBlock (&head, len, false), len, 0.0, true, 4.0);
+            host::MidiRouter::renderBlock (*p.e, t, midi, host::MidiSettings {}, out.L.data() + k, out.R.data() + k, len);
+            const engine::DisplayFrame& f = p.display();
+            if (k >= 3 * kBeat)
+                out.maxVoices = std::max (out.maxVoices, static_cast<int> (f.numVoices));
+            if (k > kLoop - 4800 && k < kLoop + 4800)
+            {
+                ++out.envSeen;
+                out.minEnv = std::min (out.minEnv, f.numVoices > 0 ? static_cast<double> (f.voices[0].env) : 0.0);
+            }
+        }
+        return out;
+    };
+
+    const std::int64_t kLoop = 4 * kBeat;
+    const Played held = cycled (4.0);
+    const double after = rig::decodeAt (held.L, held.R, kLoop + 4000);
+    const double expected = static_cast<double> (kLoop + 4000 - 3 * kBeat) / (8 * kSr);
+    note (fmt ("the host cycles over the clip's 4 beats: min envelope %.6f (%d blocks), most voices %d, read position %.6f after the wrap (1x %.6f)",
+               held.minEnv, held.envSeen, held.maxVoices, after, expected));
+    check (held.envSeen >= 15 && held.minEnv > 0.999 && held.maxVoices == 1,
+           fmt ("the host's wrap is no new attack and no release: min envelope %.6f (> 0.999), one voice", held.minEnv));
+    check (std::abs (after - expected) < 0.002, fmt ("the playhead continues over the host's wrap: %.6f, 1x %.6f (+- 0.002)", after, expected));
+
+    // A no-op is not a pass: a cycle of 3.5 beats does not meet the clip's end, so its wrap is a jump, and the note stops.
+    const Played jumped = cycled (3.5);
+    const std::int64_t wrap = 7 * kBeat / 2;
+    note (fmt ("the host cycles over 3.5 beats: min envelope %.6f, rms after its wrap %.6f", jumped.minEnv, rig::rms (jumped.L, wrap + 4000, n)));
+    check (jumped.minEnv < 0.5 && rig::rms (jumped.L, wrap + 4000, n) < 1e-4 && rig::rms (jumped.L, 3 * kBeat, wrap) > 0.05,
+           "negative control: a cycle that does not fit the clip jumps, so the note stops at the wrap");
 }
 
 SL_TEST ("engine", tieLoopWholeLoopNote)
