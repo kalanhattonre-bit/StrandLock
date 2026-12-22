@@ -524,7 +524,7 @@ private:
     std::optional<LoadExtras> takeExtras (std::uint64_t request);
     std::vector<std::pair<int, float>> writeSoundPreset (const sl::state::SoundPreset& preset);
     void applyImportedUi (const sl::state::PrototypeSave& save);
-    std::vector<LoadExtras> extras;
+    std::vector<LoadExtras> loadExtras;
     std::string presetLoaded;                         // the sound preset loaded last here, and the sound it loaded
     sl::state::SampleRef presetSound;
     std::atomic<bool> presetForgotten { false };      // a state load came since (it may run on another thread)

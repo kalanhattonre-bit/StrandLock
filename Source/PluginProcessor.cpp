@@ -1674,11 +1674,11 @@ std::string StrandLockProcessor::getEmbedStatus() const
 std::optional<StrandLockProcessor::LoadExtras> StrandLockProcessor::takeExtras (std::uint64_t request)
 {
     std::optional<LoadExtras> out;
-    for (auto& e : extras)
+    for (auto& e : loadExtras)
         if (e.request == request)
             out = std::move (e);
     // What an older request brought goes with it: only the newest load is ever published.
-    extras.erase (std::remove_if (extras.begin(), extras.end(), [request] (const LoadExtras& e) { return e.request <= request; }), extras.end());
+    loadExtras.erase (std::remove_if (loadExtras.begin(), loadExtras.end(), [request] (const LoadExtras& e) { return e.request <= request; }), loadExtras.end());
     return out;
 }
 
@@ -1701,8 +1701,8 @@ std::uint64_t StrandLockProcessor::loadSoundPreset (const std::string& idOrName)
         }
     e.patch = state::soundFieldsPatch (made->inst);
     e.request = sampleManager->loadStarter (*id, 1, doc::LoadOrigin::user);
-    extras.push_back (std::move (e));
-    return extras.back().request;
+    loadExtras.push_back (std::move (e));
+    return loadExtras.back().request;
 }
 
 doc::EditOutcome StrandLockProcessor::loadClipPreset (const std::string& idOrName)
@@ -2004,7 +2004,7 @@ StrandLockProcessor::ImportOutcome StrandLockProcessor::importPrototypeSave (con
         const auto starter = save.sound;
         e.save = std::move (save);
         e.request = sampleManager->loadStarter (starter, 1, doc::LoadOrigin::user);
-        extras.push_back (std::move (e));
+        loadExtras.push_back (std::move (e));
         out.ok = true;
         return out;
     }

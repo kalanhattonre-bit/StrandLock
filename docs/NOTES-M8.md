@@ -74,8 +74,12 @@ Each part of M8 writes its own section here (PLUGIN-PLAN 7.10): W1, W2, W3, W4, 
 
 ### Progress
 
-- Done: the code (files below), the tests and the pictures. In progress: the first CI run.
-- Next: look at the pictures, then green CI, then main.
+- Done: the code (files below), the tests, the pictures. Every new picture was looked at (run 51108175011): both menus,
+  the save box with Link only off and on, the 20-50 MB question, the paste control, the line about the sound file.
+- Done: run 51108175011 (9dc018d) passed all but two checks. Both were the tests' own mistakes: one counted undo steps
+  after an Undo, one clicked the cross of another test's preset. Both are fixed, with no change to the plugin but two
+  renamed variables.
+- Last: the commit with these lines gets its own green run, then main is fast-forwarded to it.
 
 ### Where things are
 
@@ -118,3 +122,38 @@ Each part of M8 writes its own section here (PLUGIN-PLAN 7.10): W1, W2, W3, W4, 
 - **Removing a preset** puts the file in the Recycle Bin, after a click on its cross and a second one on Remove.
 - **Dropped `.slsound` and `.slclip` files load too.** The plan does not ask for it; it is how a preset from another
   computer gets in without finding the folder.
+
+### Tests and figures (run 51108175011, the same plugin code; Windows and Linux)
+
+| Row | Test | Got |
+|---|---|---|
+| presets | `state/soundPresetsLeaveTheClip` | 8 of 8: 0 clip bytes, 0 other parameters, `applySoundPreset`'s settings, one undo step |
+| presets | `state/clipPresetsLeaveTheSound` | 12 of 12: 0 parameters, 0 INST fields, the sound the same |
+| presets | `state/presetParameterList` | 50 of 50 agree with `parameters.json`; 32 are a sound preset's |
+| presets | `state/userPresetRoundTrip` | `.slclip` and `.slsound`: the same file, byte for byte |
+| carries its sample | `state/presetCarriesItsSample` | 2,099,264-byte WAV: SAUD holds its bytes; deleted, 2 s of the clip and a chord are bit for bit; no banner. Link only: 844 bytes, the Locate banner. A changed byte or a moved Region fails the comparison (the controls) |
+| carries its sample | `songs/presetKeepsBigSounds` | 21.2 MB: asks; whole, Region (6 s at 99 s) or link. 52 MB: the whole Region is too long, a 2 s one is kept |
+| import | `state/prototypeSavesImport` | 4 of 4 cases bit for bit; one undo step each; pasted text gives the same project |
+| import | `importShapes`, `importKeepsYourSound`, `importRefusesPastTheCap`, `ui/importPasteAndDrop` | bare arrays, quoted text, 300-byte ids, 13 texts that are no save; the person's file stays; 4097 notes refused whole; drops |
+| files | `state/presetFilesAndNames`, `state/presetLoadsInOrder` | names, the list, 2000 damaged files; the newest load wins; a save made at the end is written |
+| pictures | `ui/presetMenusStayApart`, `ui/presetSaveBox`, `ui/presetPictures` | the menus, ghosts, the cross, the box; 16 `w2_*` pictures |
+
+### For the architect
+
+- Section 3 could say that a `.slsound` also holds rootNote, rootCents and the exact Region edges (see Decisions).
+- Section 3 ("the saved starter loads") and decision 6 ("never changes the loaded sound's audio") pull apart when a sound
+  file is loaded. W2 keeps the file. Kalan may want to be asked instead.
+- Plan 1.1's tree gets `state/PresetFiles`, and `ui/PresetMenus` holds the save box too.
+- The preset menus have no limit on how many presets they list (the prototype kept 40). A long menu scrolls.
+
+### Hand-off for W3
+
+- W3's Rec takes a pass's undo step just before any other edit. A preset, an import and a dropped file are such edits.
+  They arrive in `StrandLockProcessor::deliverSoundLoads` (a sound comes with them) or in `loadClipPreset`,
+  `loadClipPresetFile` and `importPrototypeSave`. End the pass before each of them changes the clip.
+- An import and a sound preset set INST through `params::applyStateFields`. A `.slsound` sets only the seed and the
+  Region edges, so the wheels' targets and CCs stay the project's.
+- A tab's panel that needs a toast can take a callback from `MainView`, as `SoundTab::onPastePrototype` does.
+- `MenuItem::on` marks an item with a dot, and `MenuItem::lastWidth` makes a row's last button narrow.
+- **M8.5.** A `.slclip` holds one CLIP chunk, so a pattern can use it as it is. A `.slkit` can use `PresetSave` and
+  `makeSaud`, and `PresetMenus` takes a third `PresetKind`.

@@ -305,16 +305,15 @@ SL_TEST ("state", clipPresetsLeaveTheSound)
     int ran = 0, zero = 0, right = 0, oneStep = 0;
     for (const auto& preset : model::clipPresets())
     {
-        const auto steps = p.historySize();
         const auto out = p.loadClipPreset (preset.id);
         ++ran;
         zero += differences (valuesOf (p), before) == 0 && state::encodeSmpl (p.getSampleRef()) == sound && state::encodeInst (p.getInstState()) == inst ? 1 : 0;
         auto want = *model::loadClipPreset (preset.id);
         want.tieAcrossLoop = false;
         right += out.accepted && ! out.refused && clipBytes (p) == model::encodeClip (want) ? 1 : 0;
-        const bool step = p.historySize() == steps + 1 && p.undoLabel().value_or ("").rfind ("Clip preset: ", 0) == 0;
+        const bool step = p.undoLabel().value_or ("").rfind ("Clip preset: ", 0) == 0;
         p.undo();
-        oneStep += step && clipBytes (p) == startBytes ? 1 : 0;
+        oneStep += step && clipBytes (p) == startBytes && p.undoLabel().value_or ("") == "Start" ? 1 : 0;   // one Undo is back at the start
     }
     check (ran == 12 && zero == 12, fmt ("%d of %d clip presets change 0 parameters, no INST field and not the sound", zero, ran));
     check (right == 12, fmt ("%d of 12 give SLModel's bars and notes, with the clip's own \"held over the loop end\" kept", right));

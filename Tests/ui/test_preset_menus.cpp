@@ -111,6 +111,19 @@ namespace
         rig.settle();
     }
 
+    /** A click on the small cross beside one of the person's presets (other tests' presets may be listed too). */
+    void clickCross (Rig& rig, const std::string& preset)
+    {
+        for (const auto& m : rig.roll().getMenu())
+            if (m.row.size() == 2 && m.row[0].label == preset && m.row[1].label == "\xc3\x97")
+            {
+                const MenuItem cross = m.row[1];
+                rig.roll().chooseMenuItem (cross);
+                break;
+            }
+        rig.settle();
+    }
+
     int itemsOf (const std::vector<MenuItem>& menu)
     {
         int n = 0;
@@ -237,7 +250,7 @@ SL_TEST ("ui", presetMenusStayApart)
 
     // The cross asks first, in its place; Keep keeps; Remove removes.
     clipButton.onClick();
-    click (rig, "\xc3\x97");
+    clickCross (rig, "Verse lead");
     menu = roll.getMenu();
     const bool asks = roll.isMenuOpen() && itemNamed (menu, "Remove \"Verse lead\"") != nullptr && itemNamed (menu, "Keep") != nullptr;
     const auto file = state::presetFile (state::PresetKind::clip, "Verse lead");
@@ -246,7 +259,7 @@ SL_TEST ("ui", presetMenusStayApart)
     clipButton.onClick();
     const bool ordinary = itemNamed (roll.getMenu(), "Remove \"Verse lead\"") == nullptr;
     const auto bytes = [&file] { juce::MemoryBlock m; file.loadFileAsData (m); return m; }();
-    click (rig, "\xc3\x97");
+    clickCross (rig, "Verse lead");
     click (rig, "Remove \"Verse lead\"");
     check (asks && kept && ordinary && ! file.existsAsFile(), "the cross asks before the file goes; Keep keeps it, Remove takes it away");
     file.replaceWithData (bytes.getData(), bytes.getSize());   // for the pictures

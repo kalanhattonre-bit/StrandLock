@@ -920,9 +920,9 @@ namespace sl::doc
                 else if (res.wanted)
                 {
                     const bool original = save.keep == PresetSave::Keep::original;
-                    auto made = makeSaud (*save.view, original, save.fromFrame, save.frames, [] { return false; });
-                    save.preset.saud = std::move (made.saud);
-                    res.tooLong = made.tooLong;
+                    auto kept = makeSaud (*save.view, original, save.fromFrame, save.frames, [] { return false; });
+                    save.preset.saud = std::move (kept.saud);
+                    res.tooLong = kept.tooLong;
                     res.part = ! original;
                 }
             }
