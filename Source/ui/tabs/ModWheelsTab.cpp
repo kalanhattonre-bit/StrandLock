@@ -25,10 +25,9 @@ namespace sl::ui
     ModWheelsTab::ModWheelsTab (const Theme& t, juce::AudioProcessorValueTreeState& s, StrandLockProcessor& p)
         : TabPanel (t, s), processor (p)
     {
-        // shell.html's mods pane: Mod 1 | Mod 2 | Bend, Sustain
+        // shell.html's mods pane: Mod 1 | Mod 2 | Bend, Sustain. Each wheel's controls stay on one line (its .grp), so Mod 2 has
+        // the second line and Bend and Sustain fill the first.
         addWheel (0);
-        shortSeparator();
-        addWheel (1);
         shortSeparator();
 
         auto b = std::make_unique<roll::ToolSlider> (t, "Bend", -1.0, 1.0, 0.01, 0.0, [] (double v) { return juce::String (v, 2); });
@@ -53,6 +52,9 @@ namespace sl::ui
         };
         const int hw = hold->preferredWidth();
         sustain = &add (std::move (hold), hw, kHeight);
+
+        newRow();
+        addWheel (1);
 
         sync();
     }

@@ -67,8 +67,9 @@ namespace sl::doc
         /** Rec went on: this session's events count from now. droppedSoFar: the tap's count now. */
         void arm (std::uint32_t session, std::uint32_t droppedSoFar);
 
-        /** Rec went off: the events taken so far are played, the keys still down end at beat, and the pass ends. */
-        void finish (double beat);
+        /** Rec went off: the events taken so far are played, the keys still down end at beat, and the pass ends. droppedSoFar:
+            the tap's count now (no later event may tell it). */
+        void finish (double beat, std::uint32_t droppedSoFar);
 
         /** Another project was loaded: nothing recorded so far is this clip's. */
         void forget();
@@ -109,6 +110,7 @@ namespace sl::doc
         };
 
         void handle (const engine::RecEvent& e);
+        void sayDropped();
         static Sample sampleOf (const engine::RecEvent& e, double beat);
         void endAll (double beat);
         void carryOver (double endBeat, double startBeat, const engine::RecEvent& e);

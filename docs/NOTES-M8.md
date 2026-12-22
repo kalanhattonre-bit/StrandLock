@@ -166,8 +166,11 @@ Each part of M8 writes its own section here (PLUGIN-PLAN 7.10): W1, W2, W3, W4, 
 
 ### Progress
 
-- Done: the code (files below) and the tests, read through; not yet built.
-- Next: the first CI run, the pictures, main.
+- Done: the code (files below) and the tests. Run 51139263595: every test passed on Windows and Linux, and every
+  Windows step. The four `w3_*` pictures were looked at.
+- Done after that run: each wheel's controls on one line (Mod 2's Let go had wrapped alone onto the next one), a CC learned
+  waits for a held drag as the notes do, and the missed-events toast also comes when Rec goes off right after a gap.
+- Last: the commit with these lines gets its own green run, then main is fast-forwarded to it.
 
 ### Where things are
 
@@ -208,6 +211,19 @@ Each part of M8 writes its own section here (PLUGIN-PLAN 7.10): W1, W2, W3, W4, 
 - **A full queue**: every note held ends at the gap, because its key up may be lost. The toast gives the count, once.
 - **Loading a project turns Rec off.** Rec is not saved.
 - **The tab has Bend and Sustain too**, as the prototype's does. Bend range stays on the Sound tab.
+
+### Tests and figures (run 51139263595; Windows, and the same checks pass on Linux)
+
+| Row | Test | Got |
+|---|---|---|
+| Rec timing | `rec/recTimesAreExact` | 6 of 6 starts bit for bit at 5 block sizes (64, 480, 2048, 1-7-333, random 1 to 1500); Grid 1/16: error 0 |
+| Rec lanes | `rec/recLanesFollowTheWheels` | bend +1 and -1 at Bend Range 7: 0 off 0.5 +- 7/24; 10 of 10 lanes within 0.01050 of 126 values played, in 87 nodes; 300 random curves within 0.01196 (RDP alone strays further on 205 of them) |
+| Rec undo | `rec/recPassIsOneUndoStep`, `recStopsAtTheNoteCap` | 3 passes, 3 steps; an edit and a knob each end the pass; 4093 + 7 keys = 4096 notes, one toast, one step |
+| Rec, other | `rec/recHeldNotes`, `recQueueFull` | pedal, Rec off, jump, Preview, piano strip, held drag, loop end, project load; 9003 events: 8192 kept, 811 counted |
+| RecTap | `alloc/recAllocatesNothing` | 15000 blocks: 0 allocations, 0 frees (Release and Debug CRT); 371 notes recorded, 22724 events dropped |
+| Learn, Let go | `rec/midiLearnAndLetGo` | CC 64 and 123 passed over, 74 learned; level 0.24741, wheel down 0, let go 0.24741; clip notes bit for bit |
+| INST | `state/instKeepsTheWheels` | 11 of 11 pairs of targets and CCs, the saves the same bytes |
+| on screen | `ui/recButton`, `modWheelsTab`, `recWaitsForADrag` | the button, 22 of 22 target picks, Learn, sliders, Bend, Sustain, a note played during a drag |
 
 ### For the architect
 

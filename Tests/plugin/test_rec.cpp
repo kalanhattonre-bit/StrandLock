@@ -552,6 +552,12 @@ SL_TEST ("rec", recQueueFull)
            fmt ("one toast with the count: \"%s\"", said.empty() ? "" : said[0].c_str()));
     check (n.size() == 2 && n[0]->s + n[0]->l < 2.0 && n[1]->p > 63.5 && std::abs (n[1]->l - 4000.0 * kBeatsPerSample) < 1e-9,
            fmt ("the note whose key up was lost ends at the gap, and the next one is recorded as played (%d notes)", (int) n.size()));
+
+    RecRig q;
+    q.hearEvery = 0;
+    q.play (ev, 2 * kBeat, harness::fixedBlocks (512));
+    q.p.setRecArmed (false);
+    check (countWith (q.toasts(), "811 events were not recorded") == 1 && q.notes().size() == 1, "Rec switched off right after a gap says it too, and keeps the note");
 }
 
 SL_TEST ("alloc", recAllocatesNothing)

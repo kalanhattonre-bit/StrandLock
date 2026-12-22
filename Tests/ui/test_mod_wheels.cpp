@@ -173,6 +173,18 @@ SL_TEST ("ui", modWheelsTab)
                && tab.getLearnButton (1).getButtonText() == "Learn CC 2" && tab.getSlider (0).getValueText() == "at rest",
            "11 targets each (off and the 10 lanes), Mod 1 on Vibrato and CC 1, Mod 2 on Tone and CC 2, both at rest");
 
+    bool together = true;
+    for (const int width : { 1100, 900 })
+    {
+        r.editor->setLogicalSize (width, 680);
+        for (int w = 0; w < 2; ++w)
+            for (const juce::Component* c : { (const juce::Component*) &tab.getTargetBox (w), (const juce::Component*) &tab.getLearnButton (w), (const juce::Component*) &tab.getLetGoButton (w) })
+                together = together && c->getY() == tab.getSlider (w).getY() && c->getRight() <= tab.getWidth();
+        together = together && tab.getSlider (1).getY() > tab.getSlider (0).getY() && tab.getSustainButton().getY() == tab.getSlider (0).getY();
+    }
+    r.editor->setLogicalSize (1100, 680);
+    check (together, "each wheel's controls are on one line, at 1100 and at 900 pixels");
+
     // every target of both wheels, one step each, and Undo
     int steps = 0, stored = 0;
     for (int w = 0; w < 2; ++w)

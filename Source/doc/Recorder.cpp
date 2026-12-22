@@ -93,11 +93,16 @@ namespace sl::doc
         full = fullSaid = false;
     }
 
-    void Recorder::finish (double beat)
+    void Recorder::finish (double beat, std::uint32_t droppedSoFar)
     {
         play();
         endAll (beat);
         endPass();
+        if (session != 0)
+        {
+            dropped = droppedSoFar;
+            sayDropped();
+        }
         session = 0;
         waiting.clear();
     }
@@ -124,13 +129,17 @@ namespace sl::doc
         const auto events = std::exchange (waiting, {});
         for (const auto& e : events)
             handle (e);
-        if (! droppedSaid && dropped != droppedAtArm)
-        {
-            droppedSaid = true;
-            const auto n = dropped - droppedAtArm;
-            if (host.toast)
-                host.toast ("Rec could not keep up: " + std::to_string (n) + (n == 1u ? " event was" : " events were") + " not recorded", 5000);
-        }
+        sayDropped();
+    }
+
+    void Recorder::sayDropped()
+    {
+        if (droppedSaid || dropped == droppedAtArm)
+            return;
+        droppedSaid = true;
+        const auto n = dropped - droppedAtArm;
+        if (host.toast)
+            host.toast ("Rec could not keep up: " + std::to_string (n) + (n == 1u ? " event was" : " events were") + " not recorded", 5000);
     }
 
     std::string Recorder::passLabel() const

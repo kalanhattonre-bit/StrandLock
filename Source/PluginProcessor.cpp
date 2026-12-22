@@ -446,7 +446,7 @@ void StrandLockProcessor::setRecArmed (bool on)
     }
     recTap->disarm();
     recorder->take (recTap->getQueue());
-    recorder->finish (recTap->lastBeat());
+    recorder->finish (recTap->lastBeat(), recTap->droppedEvents());
 }
 
 void StrandLockProcessor::hearAudioThread()
@@ -454,8 +454,9 @@ void StrandLockProcessor::hearAudioThread()
     if (recForget.exchange (false))
         recorder->forget();   // another project: nothing recorded so far belongs to this clip
     recorder->take (recTap->getQueue());
-    if (! editHeld || ! editHeld())
-        recorder->play();
+    if (editHeld && editHeld())
+        return;   // a drag is held: the notes, and a CC learned (an undo step), wait until it ends
+    recorder->play();
 
     if (const auto heard = midiLearn.takeHeard())
     {
