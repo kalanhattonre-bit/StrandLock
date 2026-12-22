@@ -1,8 +1,10 @@
 // M8 W2 "import" (PLUGIN-PLAN 4 M8's import row; 3 "Prototype saves"; 7.10 decision 6): prototype saves through the
 // processor, against state/import.json, which tools/fixtures/state.js makes along the prototype's own reopening path.
 //   - prototypeSavesImport (state): each of the 4 saves gives the fixture's clip exactly (node values within 1e-12), its
-//     clip settings, INST and UIST fields exactly, its parameters as floats, its starter; one undo step; the same text
-//     through "Paste prototype save" gives the same result. The case count is gated.
+//     clip settings, INST and UIST fields exactly, its parameters as floats, its starter; one undo step. The case count is
+//     gated.
+//   - pastedSavesImportTheSame (ui): the text of each of the 4 through "Paste prototype save" gives the same project. (In
+//     the ui group: an editor finds fonts through fontconfig, which the sanitizer's leak check reports on.)
 //   - importShapes (state): the other shapes a save can have, and text that is none.
 //   - importKeepsYourSound (state): a sound file of the person's that plays stays, with its root and Region.
 //   - importRefusesPastTheCap (state): more than 4096 notes: refused whole.
@@ -206,7 +208,7 @@ SL_TEST ("state", prototypeSavesImport)
     const auto& cases = doc["cases"];
     modelfx::FileTally tally ("state/import.json", cases.size());
     check (cases.size() == 4, fmt ("the file holds the 4 saves (%d)", (int) cases.size()));
-    int steps = 0, undone = 0, pasted = 0;
+    int steps = 0, undone = 0;
     for (std::size_t c = 0; c < cases.size(); ++c)
     {
         const auto name = cases[c]["inputFile"].asString();
@@ -235,7 +237,6 @@ SL_TEST ("state", prototypeSavesImport)
         else
             tally.fail (name + ": " + why);
         steps += p.historySize() == size + 1 && p.undoLabel().value_or ("") == "Import prototype save" ? 1 : 0;
-        const auto imported = projectOf (p);
 
         p.undo();
         p.waitForSounds();
@@ -243,21 +244,42 @@ SL_TEST ("state", prototypeSavesImport)
                        && core::toJson (core::instToJson (p.readInst())) == core::toJson (core::instToJson (before)) && p.getSoundNotice().kind == Notice::none
                      ? 1
                      : 0;
-
-        // "Paste prototype save" with the same text, in another StrandLock left the same way.
-        StrandLockProcessor q;
-        q.waitForSounds();
-        moveAway (q);
-        {
-            StrandLockEditor editor (q);
-            const bool ok = editor.getView().importPrototype (juce::String::fromUTF8 (text.c_str()));
-            q.waitForSounds();
-            pasted += ok && projectOf (q) == imported ? 1 : 0;
-        }
     }
     tally.finish();
     check (steps == 4 && undone == 4, fmt ("%d of 4 imports are one undo step \"Import prototype save\", and Undo brings everything back in %d of 4", steps, undone));
-    check (pasted == 4, fmt ("\"Paste prototype save\" with the same text saves the same project, byte for byte, in %d of 4", pasted));
+}
+
+SL_TEST ("ui", pastedSavesImportTheSame)
+{
+    section ("\"Paste prototype save\" with a save's text gives the project that importing it gives, byte for byte, for each of the 4 saves");
+
+    JsonValue doc;
+    if (! fixture::load ("state/import.json", doc))
+        return;
+    int ran = 0, same = 0, moved = 0;
+    for (std::size_t c = 0; c < doc["cases"].size(); ++c)
+    {
+        std::string text;
+        if (! fixture::readText (fixture::dir() + "/" + doc["cases"][c]["inputFile"].asString(), text))
+            continue;
+        ++ran;
+        StrandLockProcessor p, q;
+        for (auto* one : { &p, &q })
+        {
+            one->waitForSounds();
+            moveAway (*one);
+        }
+        const auto before = projectOf (p);
+        p.importPrototypeSave (text);
+        p.waitForSounds();
+        const auto imported = projectOf (p);
+        moved += imported != before ? 1 : 0;
+        StrandLockEditor editor (q);
+        const bool ok = editor.getView().importPrototype (juce::String::fromUTF8 (text.c_str()));
+        q.waitForSounds();
+        same += ok && projectOf (q) == imported ? 1 : 0;
+    }
+    check (ran == 4 && moved == 4 && same == 4, fmt ("%d saves pasted, %d the same project (and %d of them changed it)", ran, same, moved));
 }
 
 SL_TEST ("state", importShapes)

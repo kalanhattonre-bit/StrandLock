@@ -79,6 +79,9 @@ Each part of M8 writes its own section here (PLUGIN-PLAN 7.10): W1, W2, W3, W4, 
 - Done: run 51108175011 (9dc018d) passed all but two checks. Both were the tests' own mistakes: one counted undo steps
   after an Undo, one clicked the cross of another test's preset. Both are fixed, with no change to the plugin but two
   renamed variables.
+- Done: run 51122698322 (d828bbb): every check and every Windows step passed. The sanitizer's leak check stopped the
+  `state` group: the import test opened an editor there, and an editor finds its fonts through fontconfig, which keeps
+  320 bytes. That comparison is now `ui/pastedSavesImportTheSame`. **Do not open an editor in a `state` test.**
 - Last: the commit with these lines gets its own green run, then main is fast-forwarded to it.
 
 ### Where things are
@@ -133,7 +136,8 @@ Each part of M8 writes its own section here (PLUGIN-PLAN 7.10): W1, W2, W3, W4, 
 | presets | `state/userPresetRoundTrip` | `.slclip` and `.slsound`: the same file, byte for byte |
 | carries its sample | `state/presetCarriesItsSample` | 2,099,264-byte WAV: SAUD holds its bytes; deleted, 2 s of the clip and a chord are bit for bit; no banner. Link only: 844 bytes, the Locate banner. A changed byte or a moved Region fails the comparison (the controls) |
 | carries its sample | `songs/presetKeepsBigSounds` | 21.2 MB: asks; whole, Region (6 s at 99 s) or link. 52 MB: the whole Region is too long, a 2 s one is kept |
-| import | `state/prototypeSavesImport` | 4 of 4 cases bit for bit; one undo step each; pasted text gives the same project |
+| import | `state/prototypeSavesImport` | 4 of 4 cases bit for bit; one undo step each |
+| import | `ui/pastedSavesImportTheSame` | 4 of 4: pasted text gives the same project, byte for byte |
 | import | `importShapes`, `importKeepsYourSound`, `importRefusesPastTheCap`, `ui/importPasteAndDrop` | bare arrays, quoted text, 300-byte ids, 13 texts that are no save; the person's file stays; 4097 notes refused whole; drops |
 | files | `state/presetFilesAndNames`, `state/presetLoadsInOrder` | names, the list, 2000 damaged files; the newest load wins; a save made at the end is written |
 | pictures | `ui/presetMenusStayApart`, `ui/presetSaveBox`, `ui/presetPictures` | the menus, ghosts, the cross, the box; 16 `w2_*` pictures |
