@@ -24,6 +24,7 @@
 #include <cmath>
 #include <memory>
 #include <string>
+#include <utility>
 
 namespace
 {
@@ -337,6 +338,26 @@ SL_TEST ("ui", presetSaveBox)
     rig.settle();
     check (! box.isOpen() && state::presetFile (state::PresetKind::sound, "box big link").getSize() < 4096, "with Link only on, Save asks nothing");
 
+    // A message still on screen when the box opens (or that comes while it is open) stays readable beside it.
+    for (const auto& size : { std::pair<int, int> { 900, 560 }, std::pair<int, int> { 1100, 680 } })
+    {
+        rig.editor->setLogicalSize (size.first, size.second);
+        rig.editor->refreshNow();
+        const juce::String words ("big song.wav is a song, so the Region starts on a suggested part (Steady note 0:50). Drag the box to choose your own");
+        box.close();
+        rig.view().showToast (words, 60000);
+        const auto free = rig.view().getToastArea();
+        open();
+        const auto panel = box.getBox() + box.getPosition();
+        const auto moved = rig.view().getToastArea();
+        rig.view().showToast (words, 60000);
+        check (rig.view().isToastShown() && ! moved.intersects (panel) && rig.view().getToastArea() == moved && rig.view().getLocalBounds().contains (moved)
+                   && (size.first != 900 || free.intersects (panel)),
+               fmt ("%d x %d: the box is at %s, the message at %s (with no box %s)", size.first, size.second, panel.toString().toRawUTF8(), moved.toString().toRawUTF8(),
+                    free.toString().toRawUTF8()));
+        box.close();
+    }
+
     // A clip's box.
     rig.view().getClipPresetsButton().onClick();
     click (rig, kSaveClip);
@@ -352,7 +373,7 @@ SL_TEST ("ui", presetSaveBox)
 
 namespace
 {
-    enum class Subject { soundMenu, clipMenu, saveBox, linkOnly, question, paste, loadUsed };
+    enum class Subject { soundMenu, clipMenu, saveBox, linkOnly, question, paste, pasteScrolled, loadUsed };
 
     struct Picture
     {
@@ -423,6 +444,20 @@ namespace
                 out.what = fmt ("\"%s\" in the Sound tab (to %d of %d px)", b.getButtonText().toRawUTF8(), b.getBottom(), view.getPaneArea().getHeight());
                 break;
             }
+            case Subject::pasteScrolled:
+            {
+                // The usual window: the button is under the fold, and scrolling the tab down shows it (the checklist's step 9).
+                view.openTab (MainView::soundTab);
+                rig.editor->refreshNow();
+                auto& pane = view.getPaneViewport();
+                auto& b = view.getSoundTab().getPastePrototypeButton();
+                const auto inPane = [&pane, &b] { return pane.getLocalArea (&b, b.getLocalBounds()); };
+                const bool under = ! pane.getLocalBounds().contains (inPane());
+                pane.setViewPosition (0, 10000);
+                out.shows = b.isVisible() && under && pane.getLocalBounds().contains (inPane());
+                out.what = fmt ("the Sound tab scrolled down to \"%s\"", b.getButtonText().toRawUTF8());
+                break;
+            }
             case Subject::loadUsed:
             {
                 std::string text;
@@ -445,7 +480,7 @@ SL_TEST ("ui", presetPictures)
 {
     section ("M8 W2's pictures, dark and light: both menus, the save box, Link only, the question, the paste control, the sound file line");
 
-    for (const auto subject : { Subject::soundMenu, Subject::clipMenu, Subject::saveBox, Subject::linkOnly, Subject::question, Subject::paste, Subject::loadUsed })
+    for (const auto subject : { Subject::soundMenu, Subject::clipMenu, Subject::saveBox, Subject::linkOnly, Subject::question, Subject::paste, Subject::pasteScrolled, Subject::loadUsed })
         for (const auto theme : { ThemeId::dark, ThemeId::light })
         {
             const int height = subject == Subject::paste ? 1100 : 680;
@@ -471,5 +506,6 @@ SL_SNAPSHOT (w2_question_light)         { return shoot (Subject::question, Theme
 SL_SNAPSHOT (w2_question_narrow_light)  { return shoot (Subject::question, ThemeId::light, 900, 560).image; }
 SL_SNAPSHOT (w2_paste_dark)             { return shoot (Subject::paste, ThemeId::dark, 1100, 1100).image; }
 SL_SNAPSHOT (w2_paste_light)            { return shoot (Subject::paste, ThemeId::light, 1100, 1100).image; }
+SL_SNAPSHOT (w2_paste_scrolled_dark)    { return shoot (Subject::pasteScrolled, ThemeId::dark).image; }
 SL_SNAPSHOT (w2_load_used_dark)         { return shoot (Subject::loadUsed, ThemeId::dark).image; }
 SL_SNAPSHOT (w2_load_used_light)        { return shoot (Subject::loadUsed, ThemeId::light).image; }

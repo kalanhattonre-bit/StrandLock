@@ -177,7 +177,7 @@ namespace sl::doc
         session = newSession;
         dropped = droppedAtArm = droppedSoFar;
         droppedSaid = false;
-        full = fullSaid = false;
+        full = fullSaid = bendSaid = false;
     }
 
     void Recorder::finish (double beat, std::uint32_t droppedSoFar)
@@ -236,7 +236,7 @@ namespace sl::doc
 
     void Recorder::endPass()
     {
-        full = false;
+        full = bendSaid = false;
         if (added == 0)
             return;
         const auto label = passLabel();
@@ -470,6 +470,7 @@ namespace sl::doc
         patch.vel = note.velocity;
         if (shape != nullptr && shape->sample.travel == model::TravelKind::path)
             patch.travel = model::TravelKind::path;   // what its Travel lane means
+        bool bentTooFar = false;
         auto made = model::addNote (*clip, p, s, l, &patch);
         if (! made.refused && ! made.ids.empty() && shape != nullptr)
             for (const auto& info : core::kLanes)
@@ -519,9 +520,11 @@ namespace sl::doc
                 const auto pitch = core::LaneId::pitch;
                 const int wheel = wheelOn (1, pitch) ? 1 : wheelOn (0, pitch) ? 0 : -1;
                 const double range = static_cast<double> (host.bendRange ? host.bendRange() : 2) / 24.0;
-                setLane (pitch, [wheel, range, rest = restOf (pitch), &wheelValue] (const Sample& q, double t)
+                setLane (pitch, [wheel, range, rest = restOf (pitch), &wheelValue, &bentTooFar] (const Sample& q, double t)
                 {
-                    return (wheel >= 0 ? wheelValue (q, wheel, rest, t) : rest (t)) + q.bend * range;
+                    const double v = (wheel >= 0 ? wheelValue (q, wheel, rest, t) : rest (t)) + q.bend * range;
+                    bentTooFar = bentTooFar || v > 1.0 + 1e-6 || v < -1e-6;
+                    return v;
                 });
             }
         }
@@ -541,6 +544,9 @@ namespace sl::doc
         {
             ++added;
             fullSaid = false;
+            if (bentTooFar && ! bendSaid && host.toast)
+                host.toast ("Bends over 12 semitones are recorded as 12 semitones", 4000);
+            bendSaid = bendSaid || bentTooFar;
             return;
         }
         full = true;

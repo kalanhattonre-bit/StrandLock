@@ -7,6 +7,8 @@
 #include "engine/EngineMath.h"
 #include "engine/Tables.h"
 
+#include <cmath>
+
 namespace sl::engine
 {
     void Voice::render (float* outL, float* outR, int o, int n, std::int64_t k0) noexcept
@@ -155,8 +157,10 @@ namespace sl::engine
                 double ol = 0, orr = 0;
                 readReg (S, G, xo, ol, orr);
                 const double gi = fadeIn (1 - w), go = fadeIn (w);
-                a = a * gi + ol * go;
-                b = b * gi + orr * go;
+                // M8: xRho and xOld are 0 and 1 but at a loop point (Voice::retakePlace)
+                const double even = h.xRho > 0 ? 1 / std::sqrt (1 + 2 * h.xRho * gi * go) : 1;
+                a = (a * gi + ol * go * h.xOld) * even;
+                b = (b * gi + orr * go * h.xOld) * even;
                 h.xRaw += spd;
                 h.xLeft--;
                 h.peak = 2;
@@ -233,8 +237,10 @@ namespace sl::engine
                 double ol = 0, orr = 0;
                 readAt (xo, wNew, ol, orr);
                 const double gi = fadeIn (1 - w), go = fadeIn (w);
-                a = a * gi + ol * go;
-                b = b * gi + orr * go;
+                // M8: xRho and xOld are 0 and 1 but at a loop point (Voice::retakePlace)
+                const double even = h.xRho > 0 ? 1 / std::sqrt (1 + 2 * h.xRho * gi * go) : 1;
+                a = (a * gi + ol * go * h.xOld) * even;
+                b = (b * gi + orr * go * h.xOld) * even;
                 h.xRaw += spd;
                 h.xLeft--;
                 h.peak = 2;

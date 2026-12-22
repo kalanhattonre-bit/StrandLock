@@ -8,12 +8,13 @@
 //     same files, byte for byte.
 //   - presetCarriesItsSample (state): a .slsound of a 2 MB TestSignals WAV holds SAUD; with the original deleted and the
 //     library off it renders bit for bit as before, with no banner; with Link only it holds none and the Locate banner
-//     shows; a damaged copy is not played (the control); a starter-sound preset holds no SAUD.
+//     shows; with the library on that preset plays from the library; a damaged copy is not played (the control); a
+//     starter-sound preset holds no SAUD.
 //   - presetFilesAndNames (state): names Windows refuses, the list, replacing, removing, a file that is no preset.
 //   - presetLoadsInOrder (state): a newer sound overtakes a preset still loading; a preset saved just before StrandLock
 //     closes is written.
 //   - presetKeepsBigSounds (songs): the 20-50 MB question (the whole file, just the Region, a link) and the Region rule
-//     above 50 MB, as the project's embedding has them.
+//     above 50 MB, as the project's embedding has them; the Region preset sounds as before with its file gone.
 
 #include "SongRig.h"
 
@@ -489,7 +490,30 @@ SL_TEST ("state", presetCarriesItsSample)
     r.locateSound (file);
     r.waitForSounds (30000);
     check (r.getSoundNotice().kind == Notice::none && ! r.getCurrentSound()->missing, "Locate finds it");
-    file.deleteFile();
+    // The library comes before Locate for a preset too (plan 3: the path, the library, the preset's own copy, Locate). The library
+    // holds the sound's copy, the original goes, and the link-only preset plays from it with nothing asked.
+    {
+        StrandLockProcessor k;
+        k.waitForSounds();
+        const auto shelf = dir.getChildFile ("library");
+        k.getSampleManager().setLibraryFolder (shelf);
+        k.setLibraryOn (true);
+        k.loadSoundFile (file);
+        k.waitForSounds (30000);
+        k.waitForAnalysis (60000);   // the library copy is a job on the worker
+        const bool copied = k.getSampleManager().libraryFileFor (k.getSampleRef().file).existsAsFile();
+        file.deleteFile();
+        StrandLockProcessor l;
+        l.waitForSounds();
+        l.getSampleManager().setLibraryFolder (shelf);
+        l.setLibraryOn (true);
+        loadSound (l, soundFile ("carries link"));
+        const auto got = l.getCurrentSound();
+        const bool library = got != nullptr && ! got->missing && got->source == doc::SoundSource::library && l.getSoundNotice().kind == Notice::none;
+        check (copied && library && sameAudio (before, playIt (l)), "Link only, the original gone, the library on: it loads from the library, sounds the same bit for bit, and no banner asks");
+        l.setLibraryOn (false);
+        k.setLibraryOn (false);
+    }
 
     // The control: a copy with one byte changed is not the sound, so it is refused.
     auto damaged = saved;
@@ -649,6 +673,9 @@ SL_TEST ("songs", presetKeepsBigSounds)
     check (! saudOf (fileBytes (soundFile ("big link"))).has_value(), "Link only: none");
     check (p.getSoundNotice().kind == Notice::question, "the project's own question is still its own: a preset's answer does not answer it");
 
+    songs::setPlain (p, params::P::engine, 0.0f);   // Tape: what plays is the file's own samples
+    const auto regionPlays = playIt (p);
+    check (saveSound (p, "big region", Keep::region), "the Region preset saved again, as it plays now");
     const auto regionSaved = fileBytes (soundFile ("big region"));
     const auto wholeSaved = fileBytes (soundFile ("big whole"));
     big.deleteFile();
@@ -670,6 +697,12 @@ SL_TEST ("songs", presetKeepsBigSounds)
         check (s != nullptr && ! s->missing && s->source == doc::SoundSource::excerpt && q.getSoundNotice().kind == Notice::partKept
                    && std::abs (q.currentRegion().first - 100.0 / 240.0) <= 0.0,
                "the Region preset plays its part, the line says only part was kept, and the Region is where it was");
+        const auto part = playIt (q);
+        check (loudest (regionPlays) > 0.01 && sameAudio (regionPlays, part),
+               fmt ("two seconds of it are bit for bit what played before the file was deleted (peak %.3f)", loudest (regionPlays)));
+        q.setRegionStep (101.0 / 240.0, 104.0 / 240.0, "Region");
+        check (! sameAudio (regionPlays, playIt (q)), "negative control: with its Region moved it does not compare equal");
+        q.undo();
         check (q.getPresetPlan().sound == Plan::kept && saveSound (q, "big region", Keep::automatic), "saving it again keeps that part as it is, with no question");
         const auto again = saudOf (fileBytes (soundFile ("big region")));
         check (again.has_value() && again == saudOf (regionSaved), "the same part, byte for byte");

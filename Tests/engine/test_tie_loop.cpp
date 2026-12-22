@@ -10,11 +10,14 @@
 //   the loop point > 0.999, one voice, the playhead continues within 0.002 of the same note played where no loop end
 //   cuts it (and the samples are that render's); with the tie off it is cut there (the control);
 // - the same with a host that cycles over the clip (its position goes back to the cycle start, through HostSync);
-// - a whole-loop note (the "why" of F3): one voice for three passes, no new attack, the playhead runs on;
+// - a whole-loop note (the "why" of F3): one voice for three passes, no new attack; its playhead takes its place again at
+//   each loop point, so every pass is the same (M8 fix pass), with no click and no bump on any engine;
 // - a slide into the next pass: the voice of the last note takes the first note over at the loop point and lands on
-//   its pitch;
+//   its pitch; the slide itself is the one inside a longer clip;
+// - a note longer than the loop slides at the end of the one loop it plays;
 // - Play started inside a note's held tail (and inside a chain that crossed the loop end) chases it, the playhead
-//   within 0.002 of the straight render;
+//   within 0.002 of the straight render; Play in pass 2 or later of a chain that goes round for ever gives what playing
+//   through gives; a chase still running makes no second voice;
 // - every engine/renders.json case still passes with tieAcrossLoop off; with it on, every case the tie cannot reach
 //   renders bit for bit the same, and a case it can reach (a slide over the loop end) changes.
 // Group "engine" (and "model" for the first row).
@@ -32,6 +35,7 @@
 #include "support/TestSignals.h"
 
 #include "core/Inst.h"
+#include "core/Seeds.h"
 #include "core/Snapshot.h"
 #include "diag/DiagModel.h"
 #include "engine/DisplayFrame.h"
@@ -45,9 +49,11 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdint>
+#include <iterator>
 #include <map>
 #include <memory>
 #include <string>
+#include <string_view>
 #include <utility>
 #include <vector>
 
@@ -128,6 +134,13 @@ namespace
             d = std::max ({ d, std::abs (static_cast<double> (a.L[k]) - b.L[k]), std::abs (static_cast<double> (a.R[k]) - b.R[k]) });
         }
         return d;
+    }
+
+    /** The read speed at `beat` on a ramp source `secs` long, in sample frames per frame (C3 at C3 is 1), over 480 samples. */
+    double speedAt (const Played& p, double secs, double beat)
+    {
+        const auto k = static_cast<std::int64_t> (std::llround (beat * static_cast<double> (kBeat)));
+        return (rig::decodeAt (p.L, p.R, k + 240) - rig::decodeAt (p.L, p.R, k - 240)) * secs * kSr / 480.0;
     }
 
     /** F3 can reach a clip: a note inside it crosses its end, or a glide or chain step wraps (any Auto Slide mode). */
@@ -333,29 +346,77 @@ SL_TEST ("engine", tieLoopHostCycle)
 
 SL_TEST ("engine", tieLoopWholeLoopNote)
 {
-    section ("F3: a whole-loop note carries on into every pass: one voice, no new attack, the playhead runs on (Auto Slide legato)");
+    section ("F3: a whole-loop note goes round for ever: one voice, no new attack, and its playhead takes its place again at each loop point, so "
+             "every pass sounds the same");
 
     // A 1-bar clip with one note as long as the clip: three passes (12 beats, 6 s) on the 16 s ramp source.
-    const std::int64_t n = 12 * kBeat;
+    const std::int64_t loop = 4 * kBeat, n = 3 * loop;
     const auto pad = [] (bool tie) { return clipOf (1, { noteOf (60, 0, 4, "P") }, tie); };
-    const Played tied = play (pad (true), tapeInst(), ramp (16), 0, n, { 4 * kBeat, 8 * kBeat }, 0);
-    const Played again = play (pad (false), tapeInst(), ramp (16), 0, n, { 4 * kBeat, 8 * kBeat }, 0);
+    const Played tied = play (pad (true), tapeInst(), ramp (16), 0, n, { loop, 2 * loop }, 0);
+    const Played again = play (pad (false), tapeInst(), ramp (16), 0, n, { loop, 2 * loop }, 0);
     double worst = 0;
-    for (const std::int64_t k : { 4 * kBeat + 4000, 8 * kBeat + 4000, 11 * kBeat })
-        worst = std::max (worst, std::abs (rig::decodeAt (tied.L, tied.R, k) - static_cast<double> (k) / (16 * kSr)));
-    const double restarted = rig::decodeAt (again.L, again.R, 4 * kBeat + 4000);
-    note (fmt ("tie on: min envelope %.6f across both loop points, most voices %d, the playhead at most %.6f from 1x since beat 0; "
-               "tie off: min envelope %.6f, read position %.6f after the first loop point (restarted)", tied.minEnv, tied.maxVoices, worst,
-               again.minEnv, restarted));
+    for (const std::int64_t k : { loop - 400, loop + 4000, 2 * loop - 400, 2 * loop + 4000, 11 * kBeat })
+        worst = std::max (worst, std::abs (rig::decodeAt (tied.L, tied.R, k) - static_cast<double> (k % loop) / (16 * kSr)));
+    note (fmt ("tie on: min envelope %.6f across both loop points, most voices %d, the playhead at most %.6f from 1x since each loop point; "
+               "tie off: min envelope %.6f", tied.minEnv, tied.maxVoices, worst, again.minEnv));
     check (tied.envSeen > 200 && tied.minEnv > 0.999 && tied.maxVoices == 1,
            fmt ("one voice through three passes, min envelope %.6f across the loop points (> 0.999)", tied.minEnv));
-    check (worst < 0.002, fmt ("the sample is not restarted: the playhead runs on at 1x from beat 0 (within %.6f, +- 0.002)", worst));
-    check (again.minEnv < 0.999 && std::abs (restarted - 4000.0 / (16 * kSr)) < 0.002,
-           "negative control: with the tie off the note starts again each pass (an attack, the playhead back at the Region start)");
+    check (worst < 0.002, fmt ("each pass reads the sound from the note's own place at 1x (within %.6f, +- 0.002)", worst));
+
+    // Every pass sounds the same: pass 2 is pass 1's samples from the loop point on, pass 1 is pass 0's once its attack is over.
+    double passes = 0, firstPass = 0, apart = 0;
+    for (std::int64_t i = 0; i < loop; ++i)
+    {
+        const auto a = static_cast<std::size_t> (i), b = static_cast<std::size_t> (loop + i), c = static_cast<std::size_t> (2 * loop + i);
+        passes = std::max ({ passes, std::abs (static_cast<double> (tied.L[b]) - tied.L[c]), std::abs (static_cast<double> (tied.R[b]) - tied.R[c]) });
+        if (i >= 4800)
+            firstPass = std::max (firstPass, std::abs (static_cast<double> (tied.L[a]) - tied.L[b]));
+        if (i >= 9600)
+            apart = std::max (apart, std::abs (static_cast<double> (tied.L[b]) - tied.L[b - 4800]));
+    }
+    check (passes <= 1e-6 && firstPass <= 1e-6 && apart > 1e-3,
+           fmt ("pass 2 is pass 1 again (largest difference %g), and pass 1 is pass 0 after its attack (%g); a place 0.1 s off would be %.4f away",
+                passes, firstPass, apart));
+    check (again.minEnv < 0.999, "negative control: with the tie off the note starts again each pass with a new attack");
 
     // With Auto Slide Off the whole-loop note starts again each pass, as touching notes do inside the clip.
-    const Played off = play (pad (true), tapeInst (core::GlideMode::off), ramp (16), 0, n, { 4 * kBeat }, 0);
+    const Played off = play (pad (true), tapeInst (core::GlideMode::off), ramp (16), 0, n, { loop }, 0);
     check (off.minEnv < 0.999, fmt ("Auto Slide Off: the whole-loop note starts again at the loop point (min envelope %.4f)", off.minEnv));
+}
+
+SL_TEST ("engine", tieLoopPointIsClean)
+{
+    section ("F3: at the loop point of a whole-loop note there is no click and no bump, on Tape, Voice, Cloud and Lock");
+
+    // A steady tone, so every step at the loop point would show. At 261.6 Hz the loop (2 s) is 523.25 periods: the two places are
+    // a quarter period apart. At 262 Hz it is 524 whole periods: the two places sound alike and their crossfade must not add up
+    // (the correlation rule; without it Tape would rise 41 %).
+    struct Kind { core::Engine engine; bool lock; const char* name; };
+    const std::int64_t loop = 4 * kBeat;
+    const model::Clip pad = clipOf (1, { noteOf (60, 0, 4, "P") }, true);
+    for (const Kind& kind : { Kind { core::Engine::tape, false, "Tape" }, Kind { core::Engine::voice, false, "Voice" },
+                              Kind { core::Engine::cloud, false, "Cloud" }, Kind { core::Engine::cloud, true, "Lock" } })
+        for (const double f0 : { signals::midiHz (60), 262.0 })
+        {
+            core::Inst inst = tapeInst();
+            inst.engine = kind.engine;
+            inst.lock = kind.lock;
+            const Played p = play (pad, inst, rig::sampleOf (signals::tone (f0, 8.0, kSr), kSr), 0, 2 * loop + 9600, { loop }, 0);
+            double step = 0, steady = 0, peak = 0, level = 0;
+            for (const std::int64_t at : { loop, 2 * loop })
+            {
+                step = std::max (step, rig::maxStep (p.L, at - 16, at + 2400));
+                steady = std::max (steady, rig::maxStep (p.L, at - 24000, at - 2400));
+                for (std::int64_t i = at - 24000; i < at + 2400; ++i)
+                {
+                    double& m = i < at ? level : peak;
+                    m = std::max (m, std::abs (static_cast<double> (p.L[static_cast<std::size_t> (i)])));
+                }
+            }
+            check (p.minEnv > 0.999 && p.maxVoices == 1 && level > 0.05 && step / steady < 1.5 && peak / level < 1.12,
+                   fmt ("%s, %.1f Hz: the largest step at the loop point is %.3f of the steady largest one (< 1.5), the peak %.3f of the steady "
+                        "one (< 1.12), envelope %.4f", kind.name, f0, step / steady, peak / level, p.minEnv));
+        }
 }
 
 SL_TEST ("engine", tieLoopSlideIntoNextPass)
@@ -378,6 +439,41 @@ SL_TEST ("engine", tieLoopSlideIntoNextPass)
            fmt ("one voice from A into the next pass's B, no new attack (min envelope %.6f)", tied.minEnv));
     check (std::abs (cents) <= 5.0, fmt ("the slide lands on G3 (%+.3f cents, +-5)", cents));
     check (apart.maxVoices >= 2 || apart.minEnv < 0.999, "negative control: with the tie off B starts its own voice in the next pass");
+
+    // The slide itself, over A's last 0.5 beat, on the ramp source (whose read speed is the pitch): the same slide as between the
+    // same two notes in the middle of a 2-bar clip, sample for sample, and half-way in pitch half-way through.
+    const Played over = play (slide (true), tapeInst(), ramp (8), 0, 6 * kBeat);
+    const Played inside = play (clipOf (2, { noteOf (60, 3, 1, "A"), noteOf (67, 4, 2, "B") }, true), tapeInst(), ramp (8), 0, 6 * kBeat);
+    const Played cut = play (slide (false), tapeInst(), ramp (8), 0, 6 * kBeat);
+    const double diff = largestDifference (over, inside, 3 * kBeat, 6 * kBeat);
+    const double early = speedAt (over, 8, 3.25), half = speedAt (over, 8, 3.75), late = speedAt (over, 8, 3.97), without = speedAt (cut, 8, 3.97);
+    note (fmt ("read speed %.4f at beat 3.25, %.4f at 3.75, %.4f at 3.97 (C3 is 1, G3 1.4983); tie off %.4f", early, half, late, without));
+    check (diff <= 1e-6, fmt ("the slide over the loop end is the slide inside a 2-bar clip (largest difference %g)", diff));
+    check (std::abs (early - 1.0) < 0.01 && std::abs (half - std::pow (2.0, 3.5 / 12.0)) < 0.02 && late > 1.47 && late < 1.51,
+           fmt ("A slides up to G3 before the loop point: %.4f half-way (1.2241), %.4f at its end", half, late));
+    check (std::abs (without - 1.0) < 0.01, fmt ("negative control: with the tie off A keeps its pitch (%.4f)", without));
+}
+
+SL_TEST ("engine", tieLoopNoteLongerThanTheLoop)
+{
+    section ("F3: a note longer than the loop plays one loop of its drawing, then slides from the pitch it has there");
+
+    // L: C3, 6 beats in a 4-beat clip, its Pitch line rising 1 st a beat. It plays 4 beats, so it has come to +4 st when its own
+    // next start is due, and slides back over the last 0.5 beat.
+    model::Note l = model::mkNote (60, 0, 6, "L");
+    l.lane (core::LaneId::pitch) = { model::mkNode (0, 0.5, model::NodeShape::linear), model::mkNode (1, 0.75, model::NodeShape::linear) };
+    const model::Clip clip = clipOf (1, { std::make_shared<const model::Note> (l) }, true);
+    const model::GlideMap g = model::computeGlides (clip, tapeInst());
+    const model::Glide* own = g.find ("L");
+    check (own != nullptr && own->wraps && std::abs (own->d + 4.0) < 1e-9,
+           fmt ("the slide goes from +4 st, where the note stops, to 0 (%.3f st; its drawing's end would give -6)", own != nullptr ? own->d : 0.0));
+
+    const Played p = play (clip, tapeInst(), ramp (8), 0, 5 * kBeat, { 4 * kBeat }, 0);
+    const double before = speedAt (p, 8, 3.25), late = speedAt (p, 8, 3.97), after = speedAt (p, 8, 4.1);
+    note (fmt ("read speed %.4f at beat 3.25 (1.2065 at +3.25 st), %.4f at 3.97 (1.2577 with no slide), %.4f at 4.1", before, late, after));
+    check (std::abs (before - std::pow (2.0, 3.25 / 12.0)) < 0.01, fmt ("before the slide it follows its line (%.4f)", before));
+    check (std::abs (late - 1.0) < 0.03 && std::abs (after - std::pow (2.0, 0.1 / 12.0)) < 0.01 && p.minEnv > 0.999,
+           fmt ("at the loop point the slide has come back to C3 (%.4f), and the next pass starts there (%.4f)", late, after));
 }
 
 SL_TEST ("engine", tieLoopChase)
@@ -414,6 +510,130 @@ SL_TEST ("engine", tieLoopChase)
                fmt ("the chain over the loop end is chased from A: the playhead %.6f, the straight render's %.6f (+- 0.002), not B's own %.6f", got,
                     want, alone));
     }
+}
+
+SL_TEST ("engine", tieLoopChaseLaterPasses)
+{
+    section ("F3: Play in pass 2 or later of a chain that goes round the clip for ever sounds as playing through does");
+
+    struct Case { const char* name; model::Clip clip; core::Inst inst; bool samples; };
+    core::Inst voice = tapeInst();
+    voice.engine = core::Engine::voice;
+    core::Inst busy = tapeInst();
+    busy.heads = 3;
+    busy.spread = 0.5;
+    busy.vibRate = 5.3;
+    model::Note wobble = model::mkNote (60, 0, 4, "P");
+    wobble.lane (core::LaneId::vib) = model::flat (0.5);
+    const model::Clip pad = clipOf (1, { noteOf (60, 0, 4, "P") }, true);
+    const model::Clip line = clipOf (1, { noteOf (60, 0, 2, "A"), noteOf (67, 2, 2, "B") }, true);
+    const Case cases[] = { { "a whole-loop note on Tape", pad, tapeInst(), true },
+                           { "a whole-loop note on Tape, 3 heads, Spread, Vibrato", clipOf (1, { std::make_shared<const model::Note> (wobble) }, true), busy, true },
+                           { "a whole-loop note on Voice", pad, voice, false },
+                           { "a line that slides into its own first note, on Tape", line, tapeInst(), true },
+                           { "a line that slides into its own first note, on Voice", line, voice, false } };
+    for (const Case& c : cases)
+    {
+        const auto snap = render::compileTied (c.clip, true, 256);
+        bool loops = true;
+        for (const core::NoteSnap& x : snap->notes)
+            loops = loops && x.chains[static_cast<int> (core::GlideMode::legato)].loops;
+        // Play at the loop point itself, and inside passes 1, 2 and 3 (the closed line: in A and in B). The playhead and the samples
+        // 0.1 s after Play and on, past the 10 ms chase fade-in.
+        double worstPos = 0, worstSample = 0, oldPlace = 1;
+        int alone = 0, sounded = 0;
+        const double beats[] = { 4.5, 8.0, 8.5, 9.37, 11.2, 14.7 };
+        for (const double beat : beats)
+        {
+            const auto at = static_cast<std::int64_t> (std::llround (beat * static_cast<double> (kBeat)));
+            const std::int64_t probe = 4800, n = probe + 4800;
+            const auto run = [&c] (double from, std::int64_t to, double& pos, int& voices) {
+                grains::Play p (kSr, c.inst, ramp (8));
+                p.snapshot (render::compileTied (c.clip, true, 256));
+                p.play (120, from, true);
+                p.render (to - 4800, 64);
+                const engine::DisplayFrame& f = p.display();
+                voices = static_cast<int> (f.numVoices);
+                pos = f.numVoices > 0 && f.voices[0].numHeads > 0 ? static_cast<double> (f.voices[0].heads[0].pos) : std::nan ("");
+                p.render (4800, 64);
+                return std::pair<std::vector<float>, std::vector<float>> { std::move (p.L), std::move (p.R) };
+            };
+            double want = 0, got = 0;
+            int v0 = 0, v1 = 0;
+            const auto straight = run (0, at + n, want, v0);
+            const auto chased = run (beat, n, got, v1);
+            alone += v0 == 1 && v1 == 1 ? 1 : 0;
+            worstPos = std::max (worstPos, std::isfinite (want) && std::isfinite (got) ? std::abs (want - got) : 1.0);
+            // what a playhead that ran on from beat 0 would read (the note at 1x): it must be far from this one
+            oldPlace = std::min (oldPlace, std::abs (static_cast<double> (at + probe) / (8 * kSr) - want));
+            for (std::int64_t i = probe; i < n; ++i)
+                worstSample = std::max (worstSample, std::abs (static_cast<double> (chased.first[static_cast<std::size_t> (i)])
+                                                               - straight.first[static_cast<std::size_t> (at + i)]));
+            sounded += rig::rms (chased.second, probe, n) > 0.05 ? 1 : 0;
+        }
+        const int count = static_cast<int> (std::size (beats));
+        check (loops && alone == count && sounded == count && worstPos <= 0.002,
+               fmt ("%s: Play at %d places from beat 4.5 to 14.7: the playhead within %.2e of playing through (0.002), one voice", c.name, count, worstPos));
+        check (oldPlace > 0.05, fmt ("control: a playhead that ran on from beat 0 would be at least %.3f away", oldPlace));
+        if (c.samples)
+            check (worstSample <= 1e-4, fmt ("%s: from 0.1 s after Play the same samples (largest difference %.2e, 1e-4)", c.name, worstSample));
+        else
+            note (fmt ("%s: grains start on their own phase after Play, so the samples differ (%.3f), as inside any grain note", c.name, worstSample));
+    }
+
+    // A chain that crosses the loop end without closing on itself is not such a chain.
+    const auto open = render::compileTied (clipOf (1, { noteOf (60, 3, 1, "A"), noteOf (67, 0, 2, "B") }, true), true, 32);
+    const int legato = static_cast<int> (core::GlideMode::legato);
+    check (open->notes[1].chains[legato].nextWraps && ! open->notes[0].chains[legato].loops && ! open->notes[1].chains[legato].loops,
+           "control: A sliding into the next pass's B, which ends before A starts, does not go round for ever");
+}
+
+SL_TEST ("engine", tieLoopChaseHandsOverOnce)
+{
+    section ("F3: while a chain that crossed the loop end is still being chased, its next note's start makes no second voice");
+
+    // A 4-bar clip: 20 short pads at beat 0, and the line A (beat 15..16), B (the next pass's 0..1), C (1..2). Play at beat 16.975,
+    // inside B and the pads. The pads use up the ticks the chase may run at once, so the line's voice waits and is still on A, in
+    // the pass before, when C starts 600 samples later.
+    model::Note a = model::mkNote (70, 15, 1, "A"), b = model::mkNote (72, 0, 1, "B");
+    a.glideTo = "B";
+    b.glideTo = "C";
+    std::vector<model::NotePtr> notes { std::make_shared<const model::Note> (a), std::make_shared<const model::Note> (b), noteOf (74, 1, 1, "C") };
+    for (int i = 0; i < 20; ++i)
+        notes.push_back (noteOf (30 + i, 0, 1.5, ("p" + std::to_string (i)).c_str()));
+    const model::Clip clip = clipOf (4, std::move (notes), true);
+    core::Inst inst = tapeInst (core::GlideMode::off);
+    inst.polyphony = 32;
+    const std::uint32_t idC = core::idHash (std::string_view ("C"));
+
+    const auto run = [&] (double from, std::int64_t n, int& onC, int& most) {
+        grains::Play p (kSr, inst, ramp (8));
+        p.snapshot (render::compileTied (clip, true, 64));
+        p.play (120, from, true);
+        double pos = std::nan ("");
+        p.render (n, 32, [&] (std::int64_t) {
+            const engine::DisplayFrame& f = p.display();
+            int here = 0;
+            for (int i = 0; i < f.numVoices; ++i)
+                if (f.voices[i].noteIdHash == idC)
+                {
+                    ++here;
+                    pos = f.voices[i].numHeads > 0 ? static_cast<double> (f.voices[i].heads[0].pos) : pos;
+                }
+            onC = here;
+            most = std::max (most, here);
+        });
+        return std::pair<double, std::int64_t> { pos, p.e->stats().chaseTicks };
+    };
+    const double beat = 16.975;
+    const std::int64_t n = 4800;
+    int onC = 0, mostC = 0, straightC = 0, mostStraight = 0;
+    const auto [got, ticks] = run (beat, n, onC, mostC);
+    const auto [want, none] = run (0, static_cast<std::int64_t> (std::llround (beat * static_cast<double> (kBeat))) + n, straightC, mostStraight);
+    check (ticks > 4096 + 600 / 32 * 256 && none == 0,
+           fmt ("the chase needs %lld ticks, more than it may run before C starts, so the line is still waiting then", static_cast<long long> (ticks)));
+    check (onC == 1 && mostC == 1 && straightC == 1 && mostStraight == 1, fmt ("one voice plays C (at the end %d, at most %d)", onC, mostC));
+    check (std::abs (got - want) <= 0.002, fmt ("and it carries the line's playhead: %.6f, playing through %.6f (+- 0.002)", got, want));
 }
 
 SL_TEST ("engine", tieLoopRendersStillPass)
@@ -496,10 +716,12 @@ SL_TEST ("engine", tieLoopRendersStillPass)
 
     // A no-op is not a pass: loop-3-passes-133bpm with Auto Slide Always slides its last note into the next pass's
     // first one, so the same comparison sees the tie change it.
+    int controls = 0;
     for (std::size_t ci = 0; ci < cases.size(); ++ci)
     {
         if (cases[ci]["name"].asString() != "loop-3-passes-133bpm")
             continue;
+        ++controls;
         core::JsonValue c = cases[ci];
         core::JsonValue inst = c["inst"];
         inst.set ("glideMode", core::JsonValue ("always"));
@@ -512,4 +734,5 @@ SL_TEST ("engine", tieLoopRendersStillPass)
         check (rendered && rig::hashOf (off.L, off.R) != rig::hashOf (on.L, on.R),
                "negative control: loop-3-passes-133bpm with Auto Slide Always (its last note slides into the next pass) changes with the tie on");
     }
+    check (controls == 1, fmt ("the fixture has the case the control needs (%d)", controls));
 }

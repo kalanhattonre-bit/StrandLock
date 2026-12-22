@@ -423,6 +423,7 @@ namespace sl::ui
         strip.onPresets = [this] (juce::Component& button) { presets->openSounds (button); };
         uiStateSeen = p.getUiStateChanges();
         addChildComponent (presets->getSaveBox());
+        presets->getSaveBox().onOpened = [this] { placeToast(); };
         toast = std::make_unique<Toast> (t);
         addChildComponent (*toast);
         addChildComponent (hintBar.getHover());
@@ -950,14 +951,29 @@ namespace sl::ui
     void MainView::showToast (const juce::String& text, int ms)
     {
         toast->show (text, ms);
+        placeToast();
+        toast->toFront (false);
+    }
+
+    void MainView::placeToast()
+    {
+        if (! toast->isVisible())
+            return;
         // One line when it fits the card, else up to three lines (a missing file's toast names its whole path).
         const int most = juce::jmax (100, juce::jmin (640, card.getWidth() - 40));
         const int want = toast->preferredWidth();
         const int lines = want <= most ? 1 : juce::jmin (3, (want + most - 1) / most);
         const int w = juce::jmin (want, most);
-        const int top = toastTop();
-        toast->setBounds (card.getCentreX() - w / 2, top, w, 14 + 16 * lines);
-        toast->toFront (false);
+        juce::Rectangle<int> area (card.getCentreX() - w / 2, toastTop(), w, 14 + 16 * lines);
+        if (presets != nullptr && presets->getSaveBox().isOpen())
+        {
+            // The preset's box and the toast are read together: the toast goes under the box, or over it when there is no room.
+            const auto& saving = presets->getSaveBox();
+            const auto over = saving.getBox() + saving.getPosition();
+            if (over.expanded (0, 8).intersects (area))
+                area.setY (over.getBottom() + 8 + area.getHeight() <= hintBar.getY() ? over.getBottom() + 8 : juce::jmax (4, over.getY() - 8 - area.getHeight()));
+        }
+        toast->setBounds (area);
     }
 
     int MainView::toastTop() const noexcept
@@ -975,6 +991,11 @@ namespace sl::ui
     bool MainView::isToastShown() const noexcept
     {
         return toast->isVisible();
+    }
+
+    juce::Rectangle<int> MainView::getToastArea() const noexcept
+    {
+        return toast->getBounds();
     }
 
     int MainView::syncControls()
@@ -1265,8 +1286,7 @@ namespace sl::ui
             roll.setBounds (area);
         }
 
-        if (toast->isVisible())
-            toast->setBounds (toast->getBounds().withY (toastTop()));
+        placeToast();
     }
 
     void MainView::paint (juce::Graphics& g)

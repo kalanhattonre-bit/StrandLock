@@ -1,4 +1,4 @@
-// tools/fixtures/state.js: Tests/fixtures/state/prototype-*.json (four prototype saves) and state/import.json, what the
+// tools/fixtures/state.js: Tests/fixtures/state/prototype-*.json (five prototype saves) and state/import.json, what the
 // plugin's M8 import makes of them (PLUGIN-PLAN section 3, "Prototype saves"). Owned by M8.
 // The v4 path is the prototype's own (sl-ui.js init(): normalizeClip, normalizeInst, then loadSound(saved starter,
 // {keepRegion: !soundFile}), whose switchSound puts the starter's root 60 and cents 0 into the inst and, when the session
@@ -7,7 +7,7 @@
 'use strict';
 const C = require('./common.js');
 
-// No real browser saves were available, so these four are written in each prototype's own save format (v3: the
+// No real browser saves were available, so these five are written in each prototype's own save format (v3: the
 // object its save() put under localStorage 'strandlock_v3'; v4: what sl-ui.js stores under 'strandlock_v4') with
 // fixed ids, as a session would leave them. They are the import inputs; state/import.json holds what M8 makes of them.
 function stateSaves(M) {
@@ -44,8 +44,11 @@ function stateSaves(M) {
   const v4b = { v: 4, clip: lc, inst: M.mergeInst(lead.inst, { region: { start: 0.25, end: 0.6, atEnd: 'hold' }, root: 57, cents: -12, seed: 7, key: 2, scale: 'Dorian', scaleLock: true,
     mod1: { target: 'heads', cc: 21 }, macros: [0.7, 0.5, 0.5, 0.5, 0.5, 0.5, 0.3, 0.5] }),
     bpm: 300, snap: 0.3, loop: false, mode: 8, subLane: 'grain', tab: 'mods', folded: true, sound: 'notasound', soundFile: true };
+  // a session that ended on a starter sound with its Region moved (M8 fix pass): the Region stays, only the root is the starter's
+  const v4c = { v: 4, clip: M.loadClipPreset('bloom'), inst: M.mergeInst(INIT, { region: { start: 0.25, end: 0.6 }, root: 57, cents: -12, seed: 5 }), bpm: 110, snap: 0.5, loop: true, mode: 4, subLane: 'grain', tab: 'macros',
+    folded: false, sound: 'pad', soundFile: false };
   const raw = x => JSON.parse(JSON.stringify(x));   // what JSON.stringify left in localStorage
-  const saves = { 'state/prototype-v3-demo.json': v3a, 'state/prototype-v3-edited.json': v3b, 'state/prototype-v4-demo.json': raw(v4a), 'state/prototype-v4-session.json': raw(v4b) };
+  const saves = { 'state/prototype-v3-demo.json': v3a, 'state/prototype-v3-edited.json': v3b, 'state/prototype-v4-demo.json': raw(v4a), 'state/prototype-v4-session.json': raw(v4b), 'state/prototype-v4-region.json': raw(v4c) };
   const files = {};
   for (const k of Object.keys(saves)) files[k] = { raw: JSON.stringify(saves[k]) + '\n' };   // compact, as localStorage holds it
   return { files, saves };
@@ -100,7 +103,7 @@ module.exports = function state() {
       clip: C.clip(M.normalizeClip(s)), clipSettings: clipSettings(true), inst, where: split(inst), sound: starterDefault,
       ui: { theme: s.dark === false ? 'light' : 'dark' }, ignored: ['bpm'], soundFileBanner: false } });
   }
-  for (const file of ['state/prototype-v4-demo.json', 'state/prototype-v4-session.json']) {
+  for (const file of ['state/prototype-v4-demo.json', 'state/prototype-v4-session.json', 'state/prototype-v4-region.json']) {
     const saved = JSON.parse(st.files[file].raw);
     const sound = saved.sound && SND.list.some(s => s.id === saved.sound) ? saved.sound : starterDefault;
     const inst = afterSound(M, M.normalizeInst(saved.inst), !saved.soundFile);

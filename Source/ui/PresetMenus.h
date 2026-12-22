@@ -50,6 +50,9 @@ namespace sl::ui
         void save();
 
         bool isOpen() const { return isVisible(); }
+
+        /** It has just opened (MainView moves a toast that is still up out from under it). */
+        std::function<void()> onOpened;
         bool isAsking() const noexcept { return asking; }
         state::PresetKind getKind() const noexcept { return kind; }
 

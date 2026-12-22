@@ -115,8 +115,8 @@ namespace sl::engine
             // F3 (M8): a next note that wraps starts in the next loop pass (a step followed only while the clip ties);
             // the voice then plays that pass
             const core::ChainSnap ch = resolved().chain;
-            if (ch.nextWraps && ! C.ties())
-                return;
+            if (ch.nextWraps && (! C.ties() || ch.loops))
+                return;   // (a chain that closes on itself takes its place again at that sample: Engine::startClip)
             const core::NoteSnap* nx = snapshotNote (snap, ch.nextIndex);
             if (nx == nullptr || ! (ch.nextWraps || nx->s > note->s))
                 return;

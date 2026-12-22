@@ -64,6 +64,7 @@ namespace sl::engine
     {
         double startPos = std::numeric_limits<double>::quiet_NaN();   // 0..1 of the Region: where the heads start
                                                                       // (hold-on-waveform audition); NaN = none
+        bool audition = false;   // M8: the mouse on the waveform or on a note, not a key: it never takes the live template
     };
 
     /** stats (): everything the JS stats () returns, plus the plugin's counters (plan 1.2, 1.8). */
@@ -365,6 +366,8 @@ namespace sl::engine
         void offerStart (std::int32_t index, std::int64_t m, double U, std::int64_t k0, std::int64_t k1, std::int64_t lowK) noexcept;
         bool suppressed (double U) const noexcept;
         void startClip (const StartEvent& e) noexcept;
+        /** A bounded chase's voice replays the chain up to this start and hands over to it by itself. */
+        bool chaseReaches (const Voice& v, const StartEvent& e) const noexcept;
         void doChase (std::int64_t kNow) noexcept;
         void continueChases (std::int64_t kNow) noexcept;
         void finishChase (int slot, std::int64_t kNow) noexcept;

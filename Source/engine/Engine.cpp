@@ -483,6 +483,7 @@ namespace sl::engine
                 liveStackRemove (p);
                 liveStack[static_cast<std::size_t> (liveCount++)] = static_cast<std::uint8_t> (p);
                 held->setLivePitch (p, vel);
+                held->audition = opts.audition;
                 return;
             }
         }
@@ -498,6 +499,7 @@ namespace sl::engine
         v->initLive (ctx, source, p, vel, k, ++serial);
         if (! std::isnan (opts.startPos))
             v->startPos = clampJs (fin (opts.startPos, 0), 0, 1);
+        v->audition = opts.audition;
         addVoice (static_cast<int> (v - voicePool.get()), k);
         liveStackRemove (p);
         liveStack[static_cast<std::size_t> (liveCount++)] = static_cast<std::uint8_t> (p);

@@ -9,7 +9,8 @@
 //   position jumps, and just before any other edit (endPass; the processor calls it).
 // - A note still sounding when the clip goes round is written up to the loop end and carries on from beat 0.
 // - The Grid snaps a note's start, never its end. A key outside the roll's rows (C0 to C6) lands octaves inside them.
-// - The bend goes to the Pitch lane as 0.5 + bend x bendRange / 24. Each wheel that was moved goes to its target lane. The
+// - The bend goes to the Pitch lane as 0.5 + bend x bendRange / 24. The lane holds 12 semitones either way, so a bend past
+//   that is recorded as 12, and a toast says so once a pass. Each wheel that was moved goes to its target lane. The
 //   curves keep the played values within 0.012 (recordedCurve).
 // - With a live template (W4) the note takes the template's lanes first, as the key played them: timed from key-down in the
 //   template's beats, the last values held. The wheels and the bend go over them.
@@ -141,6 +142,7 @@ namespace sl::doc
         int added = 0;
         bool full = false;               // a cap refused a note: this pass adds no more
         bool fullSaid = false;
+        bool bendSaid = false;           // this pass has said that a bend went past what the Pitch lane holds
         bool adding = false;
     };
 }

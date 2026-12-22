@@ -760,7 +760,8 @@ What is new, and where it is:
    on, press Play in Cubase, hold a note and push the pitch wheel all the way up: does it go up 7 semitones? Let the wheel
    go, hold another note and move the mod wheel (it moves Vibrato at first). Hold the sustain pedal and tap a few keys.
    Stop, and look at the notes: in **2 Pitch** and **4 Vibrato** do the lines show what you did with the wheels, and are
-   the notes under the pedal as long as you heard them? Does it play back the same?
+   the notes under the pedal as long as you heard them? Does it play back the same? (A pitch line reaches 12 semitones up
+   and down. With **BEND RANGE** over 12 a bigger bend is recorded as 12, and a message says so.)
 
 4. **Rec round the loop.** Turn on Cubase's cycle over the bars of the clip (4 bars to begin with) and record for three
    times round, adding a few notes each time. Do the notes of the times before stay? Each time round is one step: **Undo**
@@ -776,9 +777,10 @@ What is new, and where it is:
    let go of it, and **Sustain** holds the keys like a pedal.
 
 6. **The live template.** Make a note about one bar long and draw on it: a Pitch line, a Volume swell, something on
-   **8 Sample**. Select it and click **Use as live template** on the **Mod wheels** tab (it is also the last line of the
-   note's right-click menu). The note gets a small **LIVE** tag. Now play keys on your keyboard: every key should follow
-   that note's lines, from the moment you press it, and stay at the last values when you hold it longer than the note.
+   **8 Sample**. Select it and click **Use as live template** on the **Mod wheels** tab (scroll down in it when the window
+   is small; it is also the last line of the note's right-click menu). The note gets a small **LIVE** tag. Now play keys on
+   your keyboard: every key should follow that note's lines, from the moment you press it, and stay at the last values when
+   you hold it longer than the note. (Holding the mouse on the waveform or on a note still plays the plain sound.)
    Change Cubase's tempo: do the lines go faster and slower with it? Move the mod wheel while you hold a key: does it still
    work on top? Record a few notes with **Rec**: do they have the same lines? Then delete the note: your keys play plain
    again, and one **Undo** brings the note and its tag back. **Clear live template** does it by hand.
@@ -795,13 +797,15 @@ What is new, and where it is:
    **Save these notes as my clip preset...**. The cross beside one of your own presets removes it (it asks first). They are
    in Documents\StrandLock\Presets.
 
-9. **A save from the prototype.** In the prototype in your browser, copy a save (or use a save file you have). On the
-   **Sound** tab click **Paste prototype save**. The notes, the settings and the built-in sound should come in, as one
+9. **A save from the prototype.** In the prototype in your browser, copy a save (or use a save file you have). Open the
+   **Sound** tab, scroll down in it to the end (or make the window taller), and click **Paste prototype save**. The notes, the settings and the built-in sound should come in, as one
    **Undo** step. A save file (.json or .txt) can also be dropped on the StrandLock window. Does the clip sound as it does
    in the prototype? When a sound file of your own is loaded here, it stays.
 
 10. **Notes that hold on over the loop end.** Make one note as long as the whole clip. Turn Cubase's cycle on over the clip
-    and press Play: does the note go on through the loop point, with no gap and no new attack? Now try a note that ends
+    and press Play: does the note go on through the loop point, with no gap, no click and no new attack? Each time round it
+    plays the same stretch of the sound again from the note's start, so every pass, and Play from any bar, sounds the same.
+    Is that what you want from a held note? Now try a note that ends
     exactly at the end of the clip and another one at the very start: the last should slide into the first each time round.
     On the **Slides** tab turn **Hold over the loop end** off: now every note stops at the loop point and starts again.
     Turn it on again. Which one do you like as the normal setting (it is on now)?

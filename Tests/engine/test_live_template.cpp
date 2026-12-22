@@ -1,7 +1,7 @@
 // The live template in the engine (PLUGIN-PLAN 4 M8, 7.10 decision 4, A4): a live key plays the lanes of the note the
 // snapshot names, each curve timed from key-down in that note's own beats at the tempo of each moment, its last value held
 // after the note's end; the wheels and the bend on top; a new legato key starts the curves again; the note's Travel kind
-// comes with its Travel lane; and a live key sounds as the clip's own note does. Group "engine".
+// comes with its Travel lane; a live key sounds as the clip's own note does; and an audition never takes it. Group "engine".
 
 #include "engine/EngineRender.h"
 #include "engine/VoiceRig.h"
@@ -12,6 +12,7 @@
 #include "core/Inst.h"
 #include "core/Lanes.h"
 #include "core/Rates.h"
+#include "engine/DisplayFrame.h"
 #include "engine/Engine.h"
 #include "model/Clip.h"
 #include "model/Generators.h"
@@ -20,6 +21,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdint>
+#include <limits>
 #include <memory>
 #include <string>
 #include <utility>
@@ -240,6 +242,71 @@ SL_TEST ("engine", liveTemplateSoundsLikeTheNote)
         }
     check (same == cases && cases == 8, fmt ("%d of 8 cases: the key's sound is within %.2e of the note's", same, worst));
     check (differs == cases, fmt ("control: without the template %d of 8 sound different", differs));
+}
+
+SL_TEST ("engine", liveTemplateLeavesAuditionsAlone)
+{
+    section ("the live template: holding the mouse on the waveform or on a note plays the sound from there, with none of the template's lanes");
+
+    // A Path template (Travel 0.1 to 0.9) with Pitch and Volume curves; an audition from 0.8 of the Region, on every engine.
+    const auto shape = shapeNote (model::TravelKind::path);
+    const auto snap = snapshotOf (shape);
+    snap->liveTemplate = static_cast<std::int32_t> (noteOf (*snap, "shape") - snap->notes.data());
+    const auto plain = snapshotOf (shape);
+    const auto sample = rig::sampleOf (signals::rampSource (8, 48000));
+    struct Heard
+    {
+        std::vector<float> L, R;
+        double pos = std::nan ("");
+    };
+    const auto hold = [&sample] (const core::Snapshot& s, core::Engine which, bool lock, bool audition, bool legato)
+    {
+        auto inst = core::defaultInst();
+        inst.engine = which;
+        inst.lock = lock;
+        inst.liveLegato = legato;
+        auto e = std::make_unique<engine::Engine>();
+        e->prepare (48000);
+        e->setInst (inst);
+        e->snapRamps();
+        e->setSample (sample.get(), 1);
+        e->setSnapshot (&s, 1);
+        engine::NoteOnOpts opts;
+        opts.startPos = 0.8;
+        opts.audition = audition;
+        Heard h;
+        h.L.resize (9600);
+        h.R.resize (9600);
+        auto frame = std::make_unique<engine::DisplayFrame>();
+        e->noteOn (60, 0.8, opts);
+        e->process (h.L.data(), h.R.data(), 64);
+        e->fillDisplay (*frame);
+        if (frame->numVoices == 1 && frame->voices[0].numHeads > 0)
+            h.pos = static_cast<double> (frame->voices[0].heads[0].pos);
+        if (legato)
+        {   // the next note of a drag, while the first is still held
+            opts.startPos = std::numeric_limits<double>::quiet_NaN();
+            e->noteOn (64, 0.8, opts);
+        }
+        e->process (h.L.data() + 64, h.R.data() + 64, 9536);
+        return h;
+    };
+    struct Mode { const char* name; core::Engine engine; bool lock; };
+    int same = 0, placed = 0, keysDiffer = 0, runs = 0;
+    for (const Mode& m : { Mode { "Tape", core::Engine::tape, false }, Mode { "Voice", core::Engine::voice, false }, Mode { "Cloud", core::Engine::cloud, false },
+                           Mode { "Lock", core::Engine::cloud, true } })
+        for (const bool legato : { false, true })
+        {
+            ++runs;
+            const auto with = hold (*snap, m.engine, m.lock, true, legato), without = hold (*plain, m.engine, m.lock, true, legato);
+            const auto key = hold (*snap, m.engine, m.lock, false, legato);
+            same += with.L == without.L && with.R == without.R && rig::rms (with.R, 4800, 9600) > 0.01 ? 1 : 0;
+            placed += std::abs (with.pos - 0.8) < 0.002 ? 1 : 0;
+            keysDiffer += key.L != with.L ? 1 : 0;
+        }
+    check (same == runs && runs == 8, fmt ("%d of 8 auditions are bit for bit the audition with no template", same));
+    check (placed == runs, fmt ("%d of 8 start at 0.8 of the Region, where the mouse is", placed));
+    check (keysDiffer == runs, fmt ("control: %d of 8 keys played there do take the template", keysDiffer));
 }
 
 SL_TEST ("engine", liveTemplateFollowsTheSnapshot)

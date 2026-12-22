@@ -178,6 +178,7 @@ namespace sl::model
                     cs.prevWraps = pv != L.prev.end() && pv->second.wraps;
                     cs.nextIndex = nx != L.next.end() ? at (nx->second.id) : -1;
                     cs.nextWraps = nx != L.next.end() && nx->second.wraps;
+                    cs.loops = L.prev.count (ch[0]) != 0;   // a path's first note has no note before it, a loop's has
                 }
         }
 

@@ -582,6 +582,7 @@ private:
         std::optional<sl::state::PrototypeSave> save; // an import: its clip and editor settings too
     };
     std::optional<LoadExtras> takeExtras (std::uint64_t request);
+    void dropOvertakenExtras();
     std::vector<std::pair<int, float>> writeSoundPreset (const sl::state::SoundPreset& preset);
     void applyImportedUi (const sl::state::PrototypeSave& save);
     std::vector<LoadExtras> loadExtras;

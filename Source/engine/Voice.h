@@ -107,7 +107,8 @@ namespace sl::engine
         /** new Voice (E, 'live', note, 0, 0, E.k) for a live key: p a whole number 0..127, vel 0..1. The note is
             the JS live note: id "live:" + p, s 0, l Infinity, no lanes, no glide, no chain, Start at the Region
             start. M8 (A4): with a live template (VoiceContext::liveTemplate) tick reads that note's lanes instead of
-            the defaults, and its Travel kind; everything else stays the instrument's. */
+            the defaults, and its Travel kind; everything else stays the instrument's. An audition (Voice::audition) never
+            does. */
         void initLive (VoiceContext& context, const VoiceSource& source, int p, double vel, std::int64_t kStart, std::uint64_t voiceSerial) noexcept;
 
         /** setNote (X): the note this voice reads (its lanes, its id hash). */
@@ -116,6 +117,14 @@ namespace sl::engine
         /** switchTo (X, U): the chain hand-over (D2): same voice, no new attack; the playhead, grain phase and
             vibrato phase carry on. X is a note of this voice's snapshot. */
         void switchTo (const core::NoteSnap* X, double startBeat) noexcept;
+
+        /** M8: a chain that goes round the clip for ever has reached the loop point (ChainSnap::loops; after switchTo, at
+            sample kAbs). The voice keeps its envelope: no new attack, no gap. Its heads take their place again as at the
+            chain's start, and the vibrato, Refresh and Scatter clocks start again, so every pass sounds the same and a
+            chase needs to replay this pass only. The control tick starts again here too, and runs at once. No click: a
+            Tape head crossfades 5 ms from the place it leaves (with the Region seam's correlation rule), Lock re-grabs,
+            and a Voice or Cloud head's last grains fade out under the new ones, as at a Scatter jump. */
+        void retakePlace (std::int64_t kAbs) noexcept;
 
         /** The JS setSnapshot's "edited notes follow at once": the voice moves to X in the new snapshot (and its
             epoch) at unwrapped beat U = X.s + m Lb. */
@@ -218,7 +227,8 @@ namespace sl::engine
             their steering speed a 512-sample step would overshoot by 15 times the distance and run away. */
         void ffAdvanceCoarse (double n) noexcept;
 
-        /** ffChain (kk): while chasing, hand over to every chained note that has started by sample kk. */
+        /** ffChain (kk): while chasing, hand over to every chained note that has started by sample kk. The step that closes
+            a chain on itself is not followed: the engine starts the voice again there (Engine::startClip). */
         void ffChain (std::int64_t kk) noexcept;
 
         //==========================================================================================
@@ -259,6 +269,7 @@ namespace sl::engine
         bool released = false, done = false, bridging = false, sustained = false;
         int key = -1;                           // a live voice's key, -1 = none (JS null)
         double keyBeats = 0;                    // M8 (A4): beats since the key went down, at the tempo of each moment
+        bool audition = false;                  // M8: a live voice that is no key (NoteOnOpts::audition): no live template
 
         double vibPh = 0, refPh = 0, refIdx = 0, jIdx = 0;
         bool refInit = false, jInit = false;
@@ -298,5 +309,7 @@ namespace sl::engine
                          std::int64_t kStart, std::uint64_t voiceSerial) noexcept;
         void seedHeads() noexcept;
         void chaseFinishState() noexcept;
+        /** How alike the sound at two places is over the 5 ms crossfade from one to the other (0..1, as seamRho). */
+        double placeRho (const Head& h, double from) const noexcept;
     };
 }

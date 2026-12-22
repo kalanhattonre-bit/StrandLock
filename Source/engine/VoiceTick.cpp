@@ -45,8 +45,12 @@ namespace sl::engine
         const double sr = E.sr, Ssr = src.sr, ratio = Ssr / sr;
         const core::NoteSnap& X = *note;
         const bool clip = kind == VoiceKind::clip;
-        // the note whose lanes this voice plays: its own, or (A4) the live template for a live key; none: the defaults
-        const core::NoteSnap* const shape = clip ? &X : E.liveTemplate;
+        // the note whose lanes this voice plays: its own, or (A4) the live template for a live key; none (an audition, or no
+        // template): the defaults
+        const core::NoteSnap* const shape = clip ? &X : audition ? nullptr : E.liveTemplate;
+        // F3 (M8): how long a clip note really plays with the tie on. It differs from X.l only for a note longer than the
+        // loop, whose slide then happens at the end of that one loop, not at the end of its drawing.
+        const double playedLen = clip && C.ties() ? C.effLen (X) : X.l;
 
         // settings: a clip note carries its own resolved settings (D6); a live voice follows the inst
         core::ResolvedNote rn;
@@ -162,6 +166,8 @@ namespace sl::engine
                     reanchorSlack = 0;
             }
             t = X.l > 0 ? clampJs ((u - U) / X.l, 0, 1) : 1;
+            if (bridging && playedLen < X.l)
+                t = jsMin (t, playedLen / X.l);
             beat = C.loopBeat (u);
         }
         else
@@ -229,9 +235,10 @@ namespace sl::engine
             }
             else
             {
-                const double tb = t * X.l, st0 = X.l - rn.glideLen;
+                const double len = playedLen < X.l ? jsMin (rn.glideLen, playedLen * 0.95) : rn.glideLen;
+                const double tb = t * X.l, st0 = playedLen - len;
                 if (tb > st0)
-                    glide = rn.glideD * core::gShape ((tb - st0) / rn.glideLen, std::isnan (rn.glideCurve) ? 0 : rn.glideCurve);
+                    glide = rn.glideD * core::gShape ((tb - st0) / len, std::isnan (rn.glideCurve) ? 0 : rn.glideCurve);
             }
         }
         // Vibrato Sync (8.2 #12): Free is the prototype's vibRate; a rate plays (bpm / 60) / rateBeats Hz at the clock's
@@ -470,6 +477,8 @@ namespace sl::engine
                         h.xRaw = h.raw;
                         h.xLen = static_cast<int> (jsMax (1, core::jsRound (kTapeXfadeSeconds * sr)));
                         h.xLeft = h.xLen;
+                        h.xRho = 0;
+                        h.xOld = 1;
                     }
                     h.raw = target - h.off;
                 }
@@ -493,6 +502,8 @@ namespace sl::engine
                             h.xRaw = h.raw;
                             h.xLen = static_cast<int> (jsMax (1, core::jsRound (kTapeXfadeSeconds * sr)));
                             h.xLeft = h.xLen;
+                            h.xRho = 0;
+                            h.xOld = 1;
                         }
                         h.raw = h.grabRaw;
                     }

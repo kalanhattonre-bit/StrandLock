@@ -4,7 +4,8 @@
 // - Rec lanes: a bend of +1 at Bend Range 7 is 0.5 + 7/24 on the Pitch lane; each of the 10 lanes takes a wheel's curve
 //   within 0.012 of every value played; a wheel nobody moved writes nothing;
 // - Rec undo: one pass is one step, a loop pass keeps the notes before it, an edit in the middle makes two steps, the
-//   4096-note stop with its toast; the sustain pedal, Stop, a jump, Preview, a held drag, a full queue;
+//   4096-note stop with its toast; the sustain pedal, Stop, a jump, Preview, a held drag, a full queue; a tempo change and
+//   Cubase's cycle at the loop end; the toast for a bend past 12 semitones;
 // - the audio thread allocates nothing while Rec listens, with the queue full too (group alloc: also on the Debug CRT);
 // - MIDI Learn, Let go, wheels that move only live keys, and INST keeping the targets and CCs (group state).
 
@@ -394,6 +395,113 @@ SL_TEST ("rec", recPassIsOneUndoStep)
                && counts == std::vector<int> { 3, 3, 2, 2, 0 },
            fmt ("an edit and a knob in the middle: each keeps the notes before it as their own step (%d steps; the newest \"%s\")", (int) labels.size(),
                 labels.empty() ? "none" : labels[0].c_str()));
+}
+
+SL_TEST ("rec", recTempoAndCycle)
+{
+    section ("Rec over the loop end while Cubase's tempo changes, and with Cubase's cycle on: each time round is one step, no note twice, starts on their samples");
+
+    const auto byKey = [] (const std::vector<model::NotePtr>& notes, int key)
+    {
+        std::vector<model::NotePtr> out;
+        for (const auto& n : notes)
+            if (n->p > key - 0.5 && n->p < key + 0.5)
+                out.push_back (n);
+        return out;
+    };
+    const auto nearly = [] (double a, double b, double tol = 1e-9) { return std::abs (a - b) < tol; };
+
+    // One bar. At the block that starts near the loop end (sample 96000) the tempo goes from 120 to 121 and Cubase's position is
+    // 0.006 beat ahead of the engine's clock, or behind it. The engine follows: over the loop end, or back before it.
+    struct Turn { const char* name; juce::int64 at; int block; double off; };
+    for (const Turn& t : { Turn { "ahead", 95900, 2740, 0.006 }, Turn { "behind", 96100, 961, -0.006 } })
+    {
+        constexpr double faster = 121.0 / 60.0 / kSr;
+        const auto beatAt = [&t] (juce::int64 s) { return s < t.at ? (double) s * kBeatsPerSample : (double) t.at * kBeatsPerSample + t.off + (double) (s - t.at) * faster; };
+        RecRig r (1.0);
+        r.ppqAt = beatAt;
+        r.onBlock = [&r, &t] (juce::int64 start) { r.head.info.setBpm (start < t.at ? 120.0 : 121.0); };
+        const juce::int64 k = t.at + 10;   // a key right after the turn: behind, the clock is back before a loop end already passed
+        r.play (eventsOf ({ { 10000, 20000, 60, 100 }, { 90000, 110000, 62, 100 }, { k, 100000, 64, 100 }, { 120000, 130000, 65, 100 } }), 139000, harness::fixedBlocks (t.block));
+        const double inClip = r.p.getEngine().clipBeat();
+        r.p.setRecArmed (false);
+        const auto n = r.notes();
+        const auto a = byKey (n, 60), h = byKey (n, 62), c = byKey (n, 64), b = byKey (n, 65);
+        const bool whole = n.size() == 5 && a.size() == 1 && h.size() == 2 && c.size() == 1 && b.size() == 1;
+        check (inClip > 1.0 && inClip < 2.5 && whole && r.newSteps() == 2 && r.label() == "Record (3 notes)",
+               fmt ("Cubase %s at the loop end: %d notes (5) in %d steps (2), the last \"%s\"", t.name, (int) n.size(), r.newSteps(), r.label().c_str()));
+        if (! whole)
+            continue;
+        check (juce::exactlyEqual (a[0]->s, 10000.0 * kBeatsPerSample) && juce::exactlyEqual (h[0]->s, 90000.0 * kBeatsPerSample) && nearly (h[0]->s + h[0]->l, 4.0)
+                   && juce::exactlyEqual (h[1]->s, 0.0) && nearly (h[1]->l, beatAt (110000) - 4.0),
+               fmt ("the held note is written once up to beat 4 and once from beat 0 (to %.6f, played %.6f)", h[1]->s + h[1]->l, beatAt (110000) - 4.0));
+        check (nearly (c[0]->s, std::max (0.0, beatAt (k) - 4.0)) && nearly (b[0]->s, beatAt (120000) - 4.0) && nearly (b[0]->l, 10000.0 * faster),
+               fmt ("the key right after the change is at beat %.6f, the next one at %.6f, where they were played (%.6f)", c[0]->s, b[0]->s, beatAt (120000) - 4.0));
+    }
+
+    // Cubase's cycle over the bar, its wrap inside a block (511 samples): the same notes and steps as without the cycle.
+    const auto cycled = [] (double beats, juce::int64 samples, bool cycle, std::vector<model::NotePtr>& notes)
+    {
+        RecRig r (1.0);
+        if (cycle)
+        {
+            r.head.info.setIsLooping (true);
+            r.head.info.setLoopPoints (juce::AudioPlayHead::LoopPoints { 0.0, beats });
+            r.ppqAt = [samples] (juce::int64 s) { return (double) (s % samples) * kBeatsPerSample; };
+        }
+        r.play (eventsOf ({ { 10000, 20000, 60, 100 }, { 80000, 110000, 62, 100 }, { 120000, 130000, 64, 100 }, { 191000, 200000, 65, 100 } }), 9 * kBeat, harness::fixedBlocks (511));
+        r.p.setRecArmed (false);
+        notes = r.notes();
+        return r.newSteps();
+    };
+    std::vector<model::NotePtr> with, without, jumped;
+    const int stepsWith = cycled (4.0, 4 * kBeat, true, with), stepsWithout = cycled (4.0, 4 * kBeat, false, without);
+    int same = 0;
+    for (std::size_t i = 0; i < with.size() && i < without.size(); ++i)
+        same += nearly (with[i]->p, without[i]->p) && nearly (with[i]->s, without[i]->s) && nearly (with[i]->l, without[i]->l) ? 1 : 0;
+    check (stepsWith == 3 && stepsWithout == 3 && with.size() == 6 && without.size() == 6 && same == 6,
+           fmt ("the cycle over the clip, three times round: %d steps and %d notes, %d the same as without the cycle", stepsWith, (int) with.size(), same));
+
+    // A cycle of 3.5 beats does not fit the bar: its wrap, inside a block too, is a jump. A key held there ends at 3.5 and goes on at 0.
+    const int stepsJumped = cycled (3.5, 84000, true, jumped);
+    const auto held = byKey (jumped, 62);
+    check (stepsJumped >= 2 && held.size() == 2 && nearly (held[0]->s + held[0]->l, 3.5, 1e-4) && nearly (held[1]->s, 0.0, 1e-4) && nearly (held[1]->l, 26000.0 * kBeatsPerSample, 1e-4),
+           fmt ("a cycle of 3.5 beats: the held key ends at beat %.4f and goes on from %.4f", held.empty() ? -1.0 : held[0]->s + held[0]->l, held.size() < 2 ? -1.0 : held[1]->s));
+}
+
+SL_TEST ("rec", recSaysABendWasCut)
+{
+    section ("Rec: a bend past 12 semitones is recorded as 12, and a toast says so once a pass");
+
+    // One bar at Bend Range 24: two notes bent all the way in the first pass, one in the second, none in the third.
+    const auto run = [] (float range, std::vector<model::NotePtr>& notes)
+    {
+        RecRig r (1.0);
+        r.setParam (params::P::bendRange, range);
+        r.toasts();
+        std::vector<MidiEvent> ev = eventsOf ({ { 6000, 20000, 60, 100 }, { 30000, 50000, 62, 100 }, { 100000, 120000, 64, 100 }, { 200000, 220000, 65, 100 } });
+        for (const juce::int64 at : { 8000, 32000, 102000 })
+        {
+            ev.push_back (harness::pitchBend (at, 16383));
+            ev.push_back (harness::pitchBend (at + 4000, 8192));
+        }
+        r.play (ev, 10 * kBeat);
+        r.p.setRecArmed (false);
+        notes = r.notes();
+        return countWith (r.toasts(), "Bends over 12 semitones are recorded as 12 semitones");
+    };
+    std::vector<model::NotePtr> wide, edge;
+    const int saidFar = run (24.0f, wide), saidEdge = run (12.0f, edge);
+    const auto top = [] (const std::vector<model::NotePtr>& notes)
+    {
+        double most = 0.0;
+        for (const auto& q : notes.empty() ? model::NodeList() : model::noteLane (*notes[0], core::LaneId::pitch))
+            most = std::max (most, q.v);
+        return most;
+    };
+    check (wide.size() == 4 && saidFar == 2 && top (wide) > 1.0 - 1e-9 && top (wide) < 1.0 + 1e-9,
+           fmt ("Bend Range 24: the line stops at the lane's top (%.3f, 12 semitones), and the toast comes in the 2 passes that had such a bend (%d)", top (wide), saidFar));
+    check (edge.size() == 4 && saidEdge == 0 && top (edge) > 0.999, fmt ("control: a full bend at Bend Range 12 fits (%.3f), and nothing is said (%d)", top (edge), saidEdge));
 }
 
 SL_TEST ("rec", recStopsAtTheNoteCap)

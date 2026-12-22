@@ -130,6 +130,8 @@ namespace sl::ui
         toFront (false);
         if (name->isShowing())
             name->grabKeyboardFocus();
+        if (onOpened)
+            onOpened();
     }
 
     void PresetSaveBox::close()

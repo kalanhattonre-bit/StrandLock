@@ -3,6 +3,7 @@
 
 #include "engine/Voice.h"
 
+#include "core/JsCompat.h"
 #include "core/Seeds.h"
 #include "engine/EngineMath.h"
 
@@ -81,6 +82,7 @@ namespace sl::engine
         sustained = false;
         key = -1;
         keyBeats = 0;
+        audition = false;
 
         vibPh = 0;
         refPh = 0;
@@ -199,6 +201,85 @@ namespace sl::engine
         setNote (X);
         U = startBeat;
         bridging = false;
+    }
+
+    double Voice::placeRho (const Head& h, double from) const noexcept
+    {
+        constexpr int points = 32;
+        const double step = h.spd * kTapeXfadeSeconds * ctx->sr / points, to = h.raw + h.off;
+        double ab = 0, aa = 0, bb = 0;
+        for (int q = 0; q < points; ++q)
+        {
+            double xa = from + q * step, xb = to + q * step;
+            if (reg.fold)
+            {
+                xa = mapPos (reg, xa);
+                xb = mapPos (reg, xb);
+            }
+            double al = 0, ar = 0, bl = 0, br = 0;
+            readReg (*src.data, reg, xa, al, ar);
+            readReg (*src.data, reg, xb, bl, br);
+            const double a = al + ar, b = bl + br;
+            ab += a * b;
+            aa += a * a;
+            bb += b * b;
+        }
+        const double r = aa > 1e-20 && bb > 1e-20 ? ab / std::sqrt (aa * bb) : 0;
+        return r > 0 ? (r < 1 ? r : 1) : 0;
+    }
+
+    void Voice::retakePlace (std::int64_t kAbs) noexcept
+    {
+        const double sr = ctx->sr;
+        double from[kMaxHeads] {}, gate[kMaxHeads] {};
+        bool fading[kMaxHeads] {};
+        const Kc before = kc;
+        for (Head& h : heads)
+        {
+            const auto i = static_cast<std::size_t> (h.i);
+            from[i] = h.raw + h.off;
+            gate[i] = h.stopG;
+            fading[i] = h.on;
+            if (ph > 0)
+            {   // the tick is cut short here: the next one's gains go on from where these have got to
+                h.g1L = h.g0L + h.dL * ph;
+                h.g1R = h.g0R + h.dR * ph;
+            }
+            h.gIdx = 0;   // Spray scatters each pass the same
+            if (h.stopG <= 0)
+                h.clearGrains();   // silent past the Region's end (Stop): nothing of the old place is left to fade out
+        }
+        if (ph > 0)
+            g1 = g0 + dg * ph;
+        ph = 0;
+        posInit = false;
+        vibPh = 0;
+        refPh = 0;
+        refIdx = 0;
+        refInit = false;
+        jIdx = 0;
+        jInit = false;
+        tick (kAbs, false);
+        pre = true;   // render skips its first tick, as after startAt
+        for (Head& h : heads)
+        {
+            const auto i = static_cast<std::size_t> (h.i);
+            if (! h.on || ! fading[i] || kc != before)
+                continue;
+            if (kc == Kc::tape)
+            {
+                h.xRaw = from[i] - h.off;
+                h.xLen = static_cast<int> (jsMax (1, core::jsRound (kTapeXfadeSeconds * sr)));
+                h.xLeft = h.xLen;
+                h.xOld = gate[i];
+                h.xRho = gate[i] > 0 ? placeRho (h, from[i]) : 0;
+                h.stopG = 1;
+            }
+            else if (kc == Kc::lock)
+            {
+                h.regrab = true;
+            }
+        }
     }
 
     void Voice::follow (const core::Snapshot* snapshot, std::uint64_t epoch, const core::NoteSnap* X, double startBeat) noexcept

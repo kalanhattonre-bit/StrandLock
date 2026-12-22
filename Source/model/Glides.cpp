@@ -56,9 +56,22 @@ namespace sl::model
         return (noteLane (n, core::LaneId::pitch).back().v - 0.5) * 24.0;
     }
 
+    double endSemis (const Note& n, const Clip& clip)
+    {
+        const double played = glideEnd (n, clip) - n.s;
+        if (tiesAcrossLoop (clip) && n.l > loopBeats (clip) && played > 0.0)
+            return (evalNodes (noteLane (n, core::LaneId::pitch), played / n.l) - 0.5) * 24.0;
+        return endSemis (n);
+    }
+
     double glideD (const Note& n, const Note& m)
     {
         return clamp ((m.p + startSemis (m)) - (n.p + endSemis (n)), -48.0, 48.0);
+    }
+
+    double glideD (const Note& n, const Note& m, const Clip& clip)
+    {
+        return clamp ((m.p + startSemis (m)) - (n.p + endSemis (n, clip)), -48.0, 48.0);
     }
 
     namespace
@@ -136,7 +149,7 @@ namespace sl::model
             if (it == byId.end() || it->second == n.get())
                 continue;
             const Note& m = *it->second;
-            Glide g { glideD (*n, m), jsMin (glen (*n), n->l * 0.95), curveOf (n->gc), m.id, true };
+            Glide g { glideD (*n, m, clip), jsMin (glen (*n), n->l * 0.95), curveOf (n->gc), m.id, true };
             // F3: with the tie on, a link to a note that does not start after its source slides into that note's next start
             g.wraps = tie && ! (m.s > n->s);
             out.set (n->id, std::move (g));
@@ -275,7 +288,7 @@ namespace sl::model
                 {
                     tgt = nearest (n.p);
                 }
-                Glide g { glideD (n, *tgt.m), jsMin (glen (n), n.l * 0.95), curveOf (n.gc), tgt.m->id, false };
+                Glide g { glideD (n, *tgt.m, clip), jsMin (glen (n), n.l * 0.95), curveOf (n.gc), tgt.m->id, false };
                 g.wraps = tgt.wraps;
                 out.set (n.id, std::move (g));
             }

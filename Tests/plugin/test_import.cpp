@@ -1,12 +1,13 @@
 // M8 W2 "import" (PLUGIN-PLAN 4 M8's import row; 3 "Prototype saves"; 7.10 decision 6): prototype saves through the
 // processor, against state/import.json, which tools/fixtures/state.js makes along the prototype's own reopening path.
-//   - prototypeSavesImport (state): each of the 4 saves gives the fixture's clip exactly (node values within 1e-12), its
+//   - prototypeSavesImport (state): each of the 5 saves gives the fixture's clip exactly (node values within 1e-12), its
 //     clip settings, INST and UIST fields exactly, its parameters as floats, its starter; one undo step. The case count is
 //     gated.
-//   - pastedSavesImportTheSame (ui): the text of each of the 4 through "Paste prototype save" gives the same project. (In
+//   - pastedSavesImportTheSame (ui): the text of each of the 5 through "Paste prototype save" gives the same project. (In
 //     the ui group: an editor finds fonts through fontconfig, which the sanitizer's leak check reports on.)
 //   - importShapes (state): the other shapes a save can have, and text that is none.
 //   - importKeepsYourSound (state): a sound file of the person's that plays stays, with its root and Region.
+//   - importIsNeverLostInSilence (state): an import that waits for its sound and is overtaken says so.
 //   - importRefusesPastTheCap (state): more than 4096 notes: refused whole.
 //   - importPasteAndDrop (ui): the clipboard's button and dropped .json, .txt, .slsound and .slclip files; a dropped sound
 //     still loads as a sound.
@@ -207,7 +208,7 @@ SL_TEST ("state", prototypeSavesImport)
         return;
     const auto& cases = doc["cases"];
     modelfx::FileTally tally ("state/import.json", cases.size());
-    check (cases.size() == 4, fmt ("the file holds the 4 saves (%d)", (int) cases.size()));
+    check (cases.size() == 5, fmt ("the file holds the 5 saves (%d)", (int) cases.size()));
     int steps = 0, undone = 0;
     for (std::size_t c = 0; c < cases.size(); ++c)
     {
@@ -246,12 +247,12 @@ SL_TEST ("state", prototypeSavesImport)
                      : 0;
     }
     tally.finish();
-    check (steps == 4 && undone == 4, fmt ("%d of 4 imports are one undo step \"Import prototype save\", and Undo brings everything back in %d of 4", steps, undone));
+    check (steps == 5 && undone == 5, fmt ("%d of 5 imports are one undo step \"Import prototype save\", and Undo brings everything back in %d of 5", steps, undone));
 }
 
 SL_TEST ("ui", pastedSavesImportTheSame)
 {
-    section ("\"Paste prototype save\" with a save's text gives the project that importing it gives, byte for byte, for each of the 4 saves");
+    section ("\"Paste prototype save\" with a save's text gives the project that importing it gives, byte for byte, for each of the 5 saves");
 
     JsonValue doc;
     if (! fixture::load ("state/import.json", doc))
@@ -279,7 +280,7 @@ SL_TEST ("ui", pastedSavesImportTheSame)
         q.waitForSounds();
         same += ok && projectOf (q) == imported ? 1 : 0;
     }
-    check (ran == 4 && moved == 4 && same == 4, fmt ("%d saves pasted, %d the same project (and %d of them changed it)", ran, same, moved));
+    check (ran == 5 && moved == 5 && same == 5, fmt ("%d saves pasted, %d the same project (and %d of them changed it)", ran, same, moved));
 }
 
 SL_TEST ("state", importShapes)
@@ -377,6 +378,55 @@ SL_TEST ("state", importKeepsYourSound)
     q.waitForSounds();
     check (q.getCurrentSound()->starter == sounds::kDefaultStarter, "Undo brings the old one back");
     dir.deleteRecursively();
+}
+
+SL_TEST ("state", importIsNeverLostInSilence)
+{
+    section ("An import waiting for its built-in sound that another sound overtakes is not done, and a toast says so once; one that arrives says nothing of the kind");
+
+    std::string text;
+    readSave ("prototype-v4-region.json", text);
+    const auto told = [] (StrandLockProcessor& p)
+    {
+        int n = 0;
+        for (const auto& r : p.takeSoundReports())
+            n += r.message.find ("The prototype save was not imported") != std::string::npos ? 1 : 0;
+        return n;
+    };
+    enum class Next { sound, undo, preset, nothing };
+    int said = 0, saidAgain = 0, untouched = 0, runs = 0;
+    for (const auto next : { Next::sound, Next::undo, Next::preset, Next::nothing })
+    {
+        StrandLockProcessor p;
+        p.waitForSounds();
+        p.loadStarterSound (sounds::StarterId::pluck);
+        p.waitForSounds();
+        told (p);
+        const auto clip = clipBytes (p);
+        p.getSampleManager().setHeld (true);   // the worker has not made the import's sound yet
+        const bool ok = p.importPrototypeSave (text).ok;
+        if (next == Next::sound)
+            p.loadStarterSound (sounds::StarterId::beat);
+        if (next == Next::undo)
+            p.undo();
+        if (next == Next::preset)
+            p.loadSoundPreset ("pad-drift");
+        p.getSampleManager().setHeld (false);
+        p.waitForSounds();
+        const int now = told (p), later = told (p);
+        if (next == Next::nothing)
+        {
+            const auto want = state::readPrototypeSave (text);
+            check (ok && now == 0 && later == 0 && clipBytes (p) == model::encodeClip (want.save->clip), "control: with nothing after it the save is imported, and no toast says otherwise");
+            continue;
+        }
+        ++runs;
+        said += ok && now == 1 ? 1 : 0;
+        saidAgain += later;
+        untouched += clipBytes (p) == clip ? 1 : 0;
+    }
+    check (runs == 3 && untouched == 3, fmt ("overtaken by another sound, an Undo or a sound preset: the notes stay as they were (%d of 3)", untouched));
+    check (said == 3 && saidAgain == 0, fmt ("and each says once that the save was not imported (%d of 3, %d repeats)", said, saidAgain));
 }
 
 SL_TEST ("state", importRefusesPastTheCap)

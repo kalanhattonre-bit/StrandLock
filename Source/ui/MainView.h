@@ -115,6 +115,7 @@ namespace sl::ui
         void showToast (const juce::String& text, int ms = 2600);
         const juce::String& getToastText() const noexcept;
         bool isToastShown() const noexcept;
+        juce::Rectangle<int> getToastArea() const noexcept;
 
         /** The editor's 30 Hz timer (PLUGIN-PLAN 7.4 decision 1): moves every control to its parameter's value
             where that changed (never one the user is changing). Returns how many moved. */
@@ -232,6 +233,7 @@ namespace sl::ui
 
         void disarmClear();
         int toastTop() const noexcept;   // where the toast sits
+        void placeToast();               // there, or beside the open save box when that would cover it
 
         const Theme& theme;
         StrandLockProcessor& processor;

@@ -53,7 +53,8 @@ namespace sl::core
         F3 (M8): with Snapshot::tieAcrossLoop on a chain can go over the loop end. A next note that "wraps" plays in
         the next loop pass, a previous note that wraps in the previous one; the engine follows such a step only while
         the clip loops. A chain that goes round the clip for ever (a whole-loop note joined to its own next start) has
-        no first note: firstIndex is its earliest note, and its links close the loop. */
+        no first note: firstIndex is its earliest note, its links close the loop, and loops is true. At each step of it
+        that wraps the voice keeps its envelope and its heads take their place again (Voice::retakePlace). */
     struct ChainSnap
     {
         std::int32_t firstIndex = -1;   // the chain's first note (the JS chain.id), an index in Snapshot::notes
@@ -62,6 +63,7 @@ namespace sl::core
         std::int32_t nextIndex = -1;
         bool prevWraps = false;
         bool nextWraps = false;
+        bool loops = false;             // the chain closes on itself: it goes round the clip for ever
     };
 
     /** Follow markers: -1 = follow the instrument. */

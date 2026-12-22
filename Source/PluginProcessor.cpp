@@ -393,6 +393,7 @@ void StrandLockProcessor::applyCommand (const doc::UiCommand& command) noexcept
             }
             engine::NoteOnOpts opts;
             opts.startPos = command.startPos;
+            opts.audition = true;   // it plays the sound or the note as it is, never the live template
             eng.noteOn (static_cast<double> (command.note), command.velocity, opts);
             break;
         }
@@ -932,6 +933,7 @@ bool StrandLockProcessor::waitForSounds (int timeoutMs)
 
 std::vector<doc::LoadReport> StrandLockProcessor::takeSoundReports()
 {
+    dropOvertakenExtras();   // the newer sound may be one the worker publishes itself (a project's or an Undo's)
     auto out = sampleManager->takeReports();
     for (auto& r : ownReports)
         out.push_back (std::move (r));
@@ -1832,9 +1834,20 @@ std::optional<StrandLockProcessor::LoadExtras> StrandLockProcessor::takeExtras (
     for (auto& e : loadExtras)
         if (e.request == request)
             out = std::move (e);
-    // What an older request brought goes with it: only the newest load is ever published.
-    loadExtras.erase (std::remove_if (loadExtras.begin(), loadExtras.end(), [request] (const LoadExtras& e) { return e.request <= request; }), loadExtras.end());
+    loadExtras.erase (std::remove_if (loadExtras.begin(), loadExtras.end(), [request] (const LoadExtras& e) { return e.request == request; }), loadExtras.end());
+    dropOvertakenExtras();
     return out;
+}
+
+void StrandLockProcessor::dropOvertakenExtras()
+{
+    // What an older request brought goes with it: only the newest load is ever published. A sound preset gives way to the
+    // sound picked after it, but notes must never be lost without a word.
+    const auto overtaken = [this] (const LoadExtras& e) { return ! sampleManager->isNewest (e.request); };
+    const bool save = std::any_of (loadExtras.begin(), loadExtras.end(), [&overtaken] (const LoadExtras& e) { return e.save.has_value() && overtaken (e); });
+    loadExtras.erase (std::remove_if (loadExtras.begin(), loadExtras.end(), overtaken), loadExtras.end());
+    if (save)
+        say ("The prototype save was not imported, because another sound was loaded first. Paste it again.", 6000);
 }
 
 std::uint64_t StrandLockProcessor::loadSoundPreset (const std::string& idOrName)

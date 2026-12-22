@@ -27,6 +27,8 @@ namespace sl::engine
             gc = 0;
             needPrime = true;
             xLeft = 0;
+            xRho = 0;
+            xOld = 1;
             xf = -1;
         }
 
@@ -61,6 +63,10 @@ namespace sl::engine
         // Tape's 5 ms crossfade at a Scatter jump or a Refresh stutter: the old position keeps reading.
         double xRaw = 0;
         int xLeft = 0, xLen = 1;
+        // M8: a head that takes its place again at the loop point (Voice::retakePlace) uses the same crossfade, with how
+        // alike the two places sound (0..1: like the Region's seam, alike sounds keep their level) and the old place's own
+        // level (0 when its Stop gate had closed). A Scatter jump or a Refresh stutter has 0 and 1, as the prototype.
+        double xRho = 0, xOld = 1;
         double grabRaw = 0;
 
         // Lock captures (M3) and the grab position.

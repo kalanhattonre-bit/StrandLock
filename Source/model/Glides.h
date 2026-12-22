@@ -70,9 +70,14 @@ namespace sl::model
     double startSemis (const Note& n);
     double endSemis (const Note& n);
 
+    /** endSemis where the note stops in this clip: with the tie on, a note longer than the loop plays one loop of its
+        drawing (glideEnd), so its slide starts from the pitch it has there. */
+    double endSemis (const Note& n, const Clip& clip);
+
     /** glideD (n, m): from where n really ends (p + its last pitch node) to where m really starts (p + its first
         pitch node), clamped -48..48. */
     double glideD (const Note& n, const Note& m);
+    double glideD (const Note& n, const Note& m, const Clip& clip);
 
     /** SLModel.computeGlides (clip, inst): explicit links first (in note order), then, unless Auto Slide is
         off, the automatic glides (legato: the next notes that start within 0.13 beat of the end; always:

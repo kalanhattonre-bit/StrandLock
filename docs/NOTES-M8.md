@@ -29,7 +29,8 @@ Each part of M8 writes its own section here (PLUGIN-PLAN 7.10): W1, W2, W3, W4, 
   So a note has always ended when its own next start comes round, and never plays over itself.
 - **Slides into the next pass follow the Auto Slide rules as they are.** With Legato, a note that ends at the loop end
   slides into the next pass's first note, as touching notes do inside the clip. A whole-loop note joins its own next
-  start: one voice for ever, no new attack. With Auto Slide Off it starts again each pass.
+  start: one voice for ever, no new attack (its playhead takes its place again each pass since the fix pass, see Fix). With
+  Auto Slide Off it starts again each pass.
 - **A linked slide to an earlier note goes into that note's next start.** In the prototype such a link bends the pitch
   but joins nothing. That is still what it does with the tie off.
 - **With the tie on, the engine's clock keeps the song's own beat** and does not fold it into the clip at Play. The pass
@@ -53,7 +54,7 @@ Each part of M8 writes its own section here (PLUGIN-PLAN 7.10): W1, W2, W3, W4, 
 |---|---|---|
 | note crossing the clip end: min envelope | > 0.999 | 1.000000 (tie off: 0.022222) |
 | the playhead after the loop point | within 0.002 | 0.072916, the uncut note 0.072916, 1x 0.072917 |
-| whole-loop note, three passes | > 0.999, 0.002 | 1.000000, one voice, 0.000000 off 1x |
+| whole-loop note, three passes | > 0.999, 0.002 | 1.000000, one voice, 0.000000 off 1x (from each loop point: see Fix) |
 | slide into the next pass | +-5 cents | -0.004 cents, one voice |
 | `engine/renders.json`, tie off | every case | all 73 pass; tie on: the 67 it cannot reach are bit for bit |
 | synced 1/8 at 120 bpm | 0.25 s, 1 % | 0.249999 s over 10 cycles |
@@ -344,3 +345,33 @@ M8 makes StrandLock an instrument to play live, and keeps what is played. It was
   pluginval at strictness 10 pass.
 - **Not done, or open:** the prototype's computer keys (A to K) as a keyboard (W3); a crossing note cannot be drawn (W4);
   each part's "For the architect" list; Kalan's answers to the M8 checklist.
+
+## Fix: the review's findings
+
+### Progress
+
+- Done: all 13 findings read against the code; every one was real. The fixes and their tests are written.
+- In progress: the first CI run, then the changed pictures.
+- Next: the figures below, a green run, then main is fast-forwarded.
+
+### Decisions
+
+- **A chain that goes round the clip for ever takes its place again at each loop point** (ETU-1; the architect's ruling of
+  2026-12-22). It is a whole-loop note, or a joined line whose last note slides into its own first note
+  (`ChainSnap::loops`). The envelope goes on: no new attack, no gap. The heads go back to where the chain starts
+  (`Voice::retakePlace`). The vibrato, Refresh and Scatter clocks and the Spray seeds start again too, or the passes would
+  still differ. So a chase replays this pass only. A chain that crosses the loop end without closing is as it was.
+- **No click there.** Tape crossfades 5 ms from the old place, with the Region seam's correlation rule (two places that sound
+  alike would otherwise add up to 41 % more). Lock re-grabs. A Voice or Cloud head's last grains fade out under the new ones,
+  as at a Scatter jump: that is smoother than a second crossfade on top.
+- **A chase and the loop point.** A voice still chasing when its chain closes starts there as a new note, because it has not
+  sounded. Play exactly on the loop point starts the chain afresh, with nothing to chase.
+- **A chasing voice and the next note's start** (ETU-2). The engine walks back along the chain from the note that starts, one
+  pass earlier at each step that wraps. When it meets the chasing voice's note, no second voice starts.
+- **A note longer than the loop** (ETU-3) slides at the end of the one loop it plays, from the pitch its line has there.
+- **An audition never takes the live template** (RW-1; `NoteOnOpts::audition`): the mouse held on the waveform or on a note.
+  The piano strip's keys are keys, so they do.
+- **A recorded bend past 12 semitones** (RW-2) is still 12, and a toast says so once a pass.
+- **An import another sound overtakes** (SPI-2) is not applied, and a toast says so. Applying it on top of the newer sound
+  would change a sound the person has just picked.
+- **A toast moves clear of the preset's save box** (ETU-6): under it, or over it when there is no room.

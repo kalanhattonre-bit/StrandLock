@@ -298,6 +298,30 @@ namespace sl::engine
     //==============================================================================================
     // startClip.
 
+    bool Engine::chaseReaches (const Voice& v, const StartEvent& e) const noexcept
+    {
+        // Walk back along the chain from the note that starts to the one the voice is on, one loop pass earlier at each step
+        // that wraps (F3): the voice may still be on the far side of the loop end.
+        if (v.snap != snap || v.m > e.m)
+            return false;
+        const core::NoteSnap* at = &snap->notes[static_cast<std::size_t> (e.index)];
+        std::int64_t pass = e.m;
+        for (int g = 0; g < 1024 && at != nullptr; ++g)
+        {
+            if (at == v.note && pass == v.m)
+                return true;
+            const core::ChainSnap ch = core::resolve (*at, smoother.current()).chain;
+            if (ch.prevWraps)
+            {
+                if (! clock.ties() || ch.loops || pass <= v.m)
+                    return false;
+                --pass;
+            }
+            at = snapshotNote (snap, ch.prevIndex);
+        }
+        return false;
+    }
+
     void Engine::startClip (const StartEvent& e) noexcept
     {
         const core::NoteSnap& X = snap->notes[static_cast<std::size_t> (e.index)];
@@ -319,24 +343,40 @@ namespace sl::engine
             const auto a = static_cast<std::size_t> (v.note->idIndex), b = static_cast<std::size_t> (target.idIndex);
             return v.note->idIndex >= 0 && target.idIndex >= 0 && a < v.snap->ids.size() && b < snap->ids.size() && v.snap->ids[a] == snap->ids[b];
         };
+        // M8: the step that closes a chain on itself. The chain goes round the clip for ever, and at each such step its heads
+        // take their place again (Voice::retakePlace), so every pass sounds the same.
+        const bool closes = prevWraps && rn.chain.loops;
         if (pid >= 0)
         {   // a chain plays on ONE voice: hand over, no new attack (D2)
             for (int i = 0; i < numVoices; ++i)
             {
                 Voice& v = voiceAt (order[static_cast<std::size_t> (i)]);
-                if (v.kind != VoiceKind::clip || v.released || v.done || v.m != prevPass)
+                if (v.kind != VoiceKind::clip || v.released || v.done)
                     continue;
                 if (v.chasing)
                 {
+                    if (closes && v.m == prevPass && v.snap == snap
+                        && core::resolve (*v.note, smoother.current()).chain.firstIndex == rn.chain.firstIndex)
+                    {   // it has not sounded yet, and the chain takes its place again here: it starts here as a new note
+                        v.initClip (ctx, source, snap, snapEpoch, e.index, e.U, e.m, e.kS, ++serial);
+                        v.startAt (e.kS);
+                        plan();
+                        return;
+                    }
                     // a bounded chase replays this chain and hands over by itself when it reaches this note
-                    if (v.snap == snap && core::resolve (*v.note, smoother.current()).chain.firstIndex == rn.chain.firstIndex)
+                    if (chaseReaches (v, e))
                         return;
                     continue;
                 }
-                if (playsNote (v, pid))
+                if (v.m == prevPass && playsNote (v, pid))
                 {
                     v.m = e.m;   // the same pass, or (F3) the voice came over the loop end into this one
                     v.switchTo (&X, e.U);
+                    if (closes)
+                    {
+                        v.retakePlace (e.kS);
+                        plan();
+                    }
                     return;
                 }
             }
@@ -387,8 +427,8 @@ namespace sl::engine
             if (! (u < U + eff) || C.kOf (U) >= kNow)
                 continue;
             // The chain's first note, walking back. F3 (M8): a previous note that wraps played in the previous loop pass.
-            // The walk crosses the loop end once at most, and never to a pass before bar 1, so a chain that goes round
-            // the clip for ever (a whole-loop note joined to its own next start) is replayed from one pass back.
+            // The walk crosses the loop end once at most, and never to a pass before bar 1. A chain that goes round the
+            // clip for ever takes its place again at each loop point (startClip), so nothing before that one counts.
             std::int32_t first = i;
             double Uf = U, mF = mD;
             bool crossed = false;
@@ -401,7 +441,7 @@ namespace sl::engine
                     break;
                 if (ch.prevWraps)
                 {
-                    if (! C.ties() || crossed || mF < 1)
+                    if (! C.ties() || ch.loops || crossed || mF < 1)
                         break;
                     crossed = true;
                     mF -= 1;
@@ -434,8 +474,9 @@ namespace sl::engine
                 {
                     break;
                 }
-                if (nx->s + mN * Lb > u)
-                    break;
+                const double Un = nx->s + mN * Lb;
+                if (ch.nextWraps && ch.loops ? C.kOf (Un) > kNow : Un > u)
+                    break;   // (a chain that closes on itself at this very sample starts afresh: nothing to chase)
                 cur = ch.nextIndex;
                 mC = mN;
             }
