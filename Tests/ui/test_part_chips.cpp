@@ -257,7 +257,6 @@ namespace
             editor.getView().openTab (MainView::sampleTab);
             editor.getView().getStrip().loadFile (noise);
             p.waitForSounds (30000);
-            editor.getView().setFolded (false);   // a small window folds the tabs by itself
             editor.refreshNow();
             out = editor.createComponentSnapshot (editor.getLocalBounds(), true, 1.0f);
             resetUserSettings (p);
@@ -338,7 +337,7 @@ SL_TEST ("ui", engineSuggestionOnTheSampleTab)
 
 SL_SNAPSHOT (w4_suggestion_dark_100)       { return suggestionOnTab (ui::ThemeId::dark); }
 SL_SNAPSHOT (w4_suggestion_light_100)      { return suggestionOnTab (ui::ThemeId::light); }
-SL_SNAPSHOT (w4_suggestion_narrow_900x560) { return suggestionOnTab (ui::ThemeId::dark, 900, 560); }
+SL_SNAPSHOT (w4_suggestion_narrow_900x680) { return suggestionOnTab (ui::ThemeId::dark, 900, 680); }
 
 SL_TEST ("ui", starterPartsChip)
 {

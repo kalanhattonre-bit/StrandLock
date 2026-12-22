@@ -246,5 +246,101 @@ Each part of M8 writes its own section here (PLUGIN-PLAN 7.10): W1, W2, W3, W4, 
 
 ### Progress
 
-- Done: the code of the live template and of the suggestion line, and their tests (not yet checked by CI).
-- Next: a green run, a look at the `w4_*` pictures, the checklist, the M8 summary, main.
+- Done: the live template (engine, project, Rec, screen), the suggestion line, their tests, the checklist section
+  "M8: playing live", this section and the M8 summary.
+- Done: run 51157050008 compiled and passed all but 3 checks. All 3 were the tests' own mistakes: the Rec test had the
+  Grid on 1/16, and the LIVE tag was looked for where the note was not in view. Run 51162966228 has them right.
+- Last: the commit with these lines gets its own green run, then main is fast-forwarded to it.
+
+### Where things are
+
+- `core/Snapshot::liveTemplate`: the note's index in the snapshot. `SnapshotPublisher` finds it by its id at each
+  compile (`liveTemplate` asks the document, `refresh` compiles again when only the template changed, `waitForNewest`
+  waits for that too).
+- `engine/Voice`: `VoiceContext::liveTemplate` and `Voice::keyBeats` (beats since key-down). `Voice::tick` reads the
+  template's lane tables as it reads a clip note's. The audio thread allocates and copies nothing for it.
+- `doc/ClipDocument`: `dropGoneTemplateLocked` (a clip without the note has no template) and `onLiveTemplateChanged`.
+- `PluginProcessor`: `setLiveTemplate`, `getLiveTemplate`.
+- `doc/Recorder`: `templateLane`, and `Held::into` (how long a carried note had sounded).
+- `ui/tabs/ModWheelsTab`: the last line. `RollHost::noteItem`: one more item for a note's right-click menu.
+  `RollPainter::liveTag`: the LIVE tag.
+- `ui/tabs/SampleControls`: `SuggestionBox`. `SampleTab::layoutTop` places it and the paused notice above the rows.
+- Tests: `Tests/engine/test_live_template.cpp`, `Tests/plugin/test_live_template.cpp`, and the W4 parts of
+  `Tests/ui/test_mod_wheels.cpp` and `test_part_chips.cpp` (with the `w4_*` pictures).
+
+### Decisions
+
+- **A key takes the note's lanes and nothing else.** The engine and the Sample settings stay the instrument's, also when
+  the note has its own (8.2 #25). The one exception is the note's Travel kind: with Path, its Travel lane is a place in
+  the sound, and read as a speed it would mean something else. The Start stays the Region's start; on a Path the lane
+  itself says where the key starts.
+- **The time is counted in beats as they pass**, so a tempo change moves on from where the curve is.
+- **A new legato key starts the curves again**, as each note of a slide chain in the clip starts its own. Falling back to
+  a key still held carries on.
+- **A held key follows an edit of the note at once**, as the clip's own notes do.
+- **The template goes with its note, inside the same edit.** So one Undo brings both back, and it holds for every way a
+  note can go: Delete, Clear all, a clip preset, an import. It does not end a pass of Rec, because it is no edit of its
+  own. A project that names a note it does not hold loads with none.
+- **The buttons are on the Mod wheels tab**, where the rest of live playing is, and on the note's right-click menu. The
+  note wears a small LIVE tag on the roll in every mode.
+- **Rec writes what the key played.** The template's own nodes where they draw the same curve; else straight lines within
+  0.004, as Turn into nodes makes them (a pattern's phase belongs to the template's place in the song, so it cannot stay a
+  pattern). A wheel's lane plays the template until the wheel first moves. The bend adds to the template's Pitch. With
+  the Grid on, the curves start at the note's start on the Grid.
+- **The suggestion line is the prototype's.** It hides when the engine is on already, because there is nothing to use
+  (the strip's chip still says "suits this sound (on)"). The strip and the tab show one suggestion: an answer in one
+  place answers both. The prototype's light-bulb emoji is left out, as on the strip.
+
+### Tests and figures (run 51162966228; Windows, and the same checks pass on Linux)
+
+| Row | Test | Got |
+|---|---|---|
+| lanes | `engine/liveTemplateLanes` | Pitch, Volume, Grain and a Tone pattern within 7.13e-06 of the note's (target 0.002) through a tempo change; the last values held within 2.38e-08; timed wrongly it would be 0.339 or 0.5 off |
+| sound | `engine/liveTemplateSoundsLikeTheNote` | Tape, Voice, Cloud and Lock, Speed and Path: 8 of 8 within 2.98e-08 of the clip's own note |
+| edits | `engine/liveTemplateFollowsTheSnapshot` | a held key follows an edit; no template, the defaults |
+| undo | `rec/liveTemplateUndo` | one step to pick, one to clear; Delete clears it in its own step; Undo and Redo bit for bit; loudness within 1.2 % of the Volume lane's |
+| Rec | `rec/recTakesTheLiveTemplate` | cut, held on, up to the loop end and after it: within 0.0022; under a wheel 0.0082 and the bend 0.0095 (0.012) |
+| INST | `state/instKeepsTheLiveTemplate` | the id, the bytes and the sound of a key are the same after a save and a load |
+| on screen | `ui/liveTemplateOnScreen` | the buttons, the text, the menu, the LIVE tag (194 accent pixels) |
+| E3 | `ui/engineSuggestionOnTheSampleTab` | shows and hides with the strip's; Use Cloud is one undo step; its cross changes nothing |
+
+### For the architect
+
+- 8.2 needs rows for: the template's Travel kind; the legato restart; Rec with a template.
+- The roll cannot make a note that goes past the clip's end: a drag and the LENGTH box both stop there. Such notes come
+  only from imports and presets. So F3 is heard on notes that end exactly at the loop end (a whole-loop note, a slide
+  into the first note, a key Rec carried over). The checklist asks for those. If Kalan wants to draw a crossing note, the
+  drag's limit would have to go.
+- Decision 9c is done: NOTES-M7's open item "E3's line on the Sample tab" is closed.
+
+### Hand-off for the review and M8.5
+
+- **M8.5.** The template is a note id of the document's current clip. With a bank of patterns the id has to be looked up
+  in the pattern the note is in (or the template cleared when another pattern becomes the current one):
+  `dropGoneTemplateLocked` and `SnapshotPublisher::liveTemplate` are the two places. Trigger notes must be taken out
+  before `RecTap::noteOn`, so they never play the template either.
+- **M8.6.** Pan becomes one more lane, so live keys and Rec should take it from the template as they do the others. The envelope is
+  the voice's; the template's Volume multiplies it.
+- A new lane's Rest value in Rec is `core::laneDef`.
+
+## M8 summary
+
+M8 makes StrandLock an instrument to play live, and keeps what is played. It was built in four parts on branch
+`m8-live`, each merged to main when its CI run was green.
+
+- **W1, notes that hold on, and Vibrato Sync.** A note that reaches the loop end holds on into the next time round, with
+  no gap and no new attack; "Hold over the loop end" on the Slides tab turns that off, and then all 73 prototype renders
+  still match. The vibrato can follow the song's tempo at 21 rates; an 1/8 at 120 bpm measures 0.249999 s.
+- **W2, presets and the prototype's saves.** 8 sound presets change no note and 12 clip presets change no sound. "My
+  presets" keeps a person's own; a saved sound holds its file, and plays bit for bit the same when the original file is
+  gone. A save of the prototype comes in by Paste or drop as one undo step, exactly.
+- **W3, Rec and the Mod wheels tab.** Recorded starts are the played samples exactly, at every block size. The wheels, the
+  bend and the pedal are recorded, the curves within 0.012 of what was played. A pass is one undo step. The wheels move
+  any of the 10 lanes of the keys played live, and learn their knob.
+- **W4, the live template.** The keys follow a chosen note's lanes, in its own beats, within 7.13e-06. Rec writes them
+  into the notes. The Sample tab shows the engine suggestion with its button.
+- **Figures at the end** (run 51162966228): 2677 checks on Windows and 2668 on Linux, in 449 tests, all passing; the
+  sanitizers (1049 and 246 checks), the Debug allocation run (48 checks), the Debug pictures (0 JUCE assertions) and
+  pluginval at strictness 10 pass.
+- **Not done, or open:** the prototype's computer keys (A to K) as a keyboard (W3); a crossing note cannot be drawn (W4);
+  each part's "For the architect" list; Kalan's answers to the M8 checklist.

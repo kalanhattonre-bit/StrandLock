@@ -374,7 +374,7 @@ SL_TEST ("ui", liveTemplateOnScreen)
 
 SL_SNAPSHOT (w4_template_dark_100)     { return modsTemplate (ui::ThemeId::dark); }
 SL_SNAPSHOT (w4_template_light_100)    { return modsTemplate (ui::ThemeId::light); }
-SL_SNAPSHOT (w4_template_narrow_900x560) { return modsTemplate (ui::ThemeId::dark, 900, 560); }
+SL_SNAPSHOT (w4_template_narrow_900x680) { return modsTemplate (ui::ThemeId::dark, 900, 680); }
 
 SL_SNAPSHOT (w3_mods_dark_100)        { WheelRig r; return r.picture(); }
 SL_SNAPSHOT (w3_mods_played_dark_100)  { return modsPlayed (ui::ThemeId::dark); }
