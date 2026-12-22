@@ -118,6 +118,15 @@ namespace
         return best;
     }
 
+    /** Scrolls the roll so the clip's note (C3 at beat 8) is in the middle of it. */
+    void showNote (WheelRig& r)
+    {
+        auto& roll = r.view().getRoll();
+        const auto& geo = roll.getGestures().geometry();
+        roll.setScroll (0.0, geo.cy (60.0) - geo.viewHeight() * 0.5);
+        r.editor->refreshNow();
+    }
+
     /** How many pixels of the roll have the accent colour (the LIVE tag's fill). */
     int accentOnRoll (WheelRig& r, ui::ThemeId theme = ui::ThemeId::dark)
     {
@@ -137,7 +146,7 @@ namespace
         r.proc.getDocument().setSelection ({ "n1" }, "n1");
         r.editor->refreshNow();
         r.tab().getUseTemplateButton().onClick();
-        r.editor->refreshNow();
+        showNote (r);
         return r.picture();
     }
 
@@ -320,6 +329,7 @@ SL_TEST ("ui", liveTemplateOnScreen)
     r.proc.getDocument().setSelection ({ "n1" }, "n1");
     r.editor->refreshNow();
     const bool ready = use.isEnabled() && ! clear.isEnabled();
+    showNote (r);
     const int none = accentOnRoll (r);
     const auto steps = r.proc.historySize();
     use.onClick();

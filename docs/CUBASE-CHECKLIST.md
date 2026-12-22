@@ -10,8 +10,10 @@ selected notes, the Copy / Paste and Slides tabs): its steps are in **M5: select
 the Sample side (Sample mode, the live playheads on the waveform, the whole Sample tab with its recipes, Dice and
 Preview, the Macros and Note settings tabs): its steps are in **M6: the Sample tab**. The M7 build is about your own
 songs: it listens to them and suggests parts, roots and keys, handles songs longer than 10 minutes, keeps the sound
-with the project, and plays Tape far up without the harsh edge: its steps are in **M7: long songs** at the end.
-Please go through them and send back your answers and the text from the **Copy report** button.
+with the project, and plays Tape far up without the harsh edge: its steps are in **M7: long songs**. The M8 build is
+about playing live: Rec, the mod wheels, the live template, presets, and notes that hold on over the loop end: its steps
+are in **M8: playing live** at the end. Please go through them and send back your answers and the text from the
+**Copy report** button.
 
 ## Getting the test build
 
@@ -725,3 +727,92 @@ What is new, and where it is:
     Preview is off or on, and while it plays with Cubase stopped, at which beat. Click **Preview** on the Sample tab
     with Cubase stopped and watch that line count the beats. Then press **Copy report** and paste the text into your
     reply (it has the same Preview line).
+
+## M8: playing live
+
+This build is about playing StrandLock from your keyboard and keeping what you play. The steps above still apply; this
+part is about the new things. Have your MIDI keyboard connected, with its pitch wheel, its mod wheel, a sustain pedal if
+you have one, and any knob or fader it has. Send back your answers and the text from **Copy report**. A screenshot helps
+whenever something looks wrong.
+
+What is new, and where it is:
+- **Rec**, in the top bar before **Undo**: it turns red while it is on.
+- **The Mod wheels tab**: **Mod 1**, **Mod 2**, **Bend** and **Sustain**, and under them the live template's
+  **Use as live template** and **Clear live template**.
+- **Clip presets**, in the row under the mode bar, and **Sound presets**, under **Browse...** on the waveform strip.
+  Each menu ends with your own presets.
+- **The Sound tab**: **VIBRATO SPEED** with **VIBRATO SYNC** beside it, **BEND RANGE**, and **Paste prototype save**.
+- **The Slides tab**: **Hold over the loop end**.
+- **The Sample tab**: when you load a sound file that another engine suits better, a line at the top says why, with a
+  button such as **Use Cloud** and a cross that hides it. It is the same suggestion as **Try Cloud** on the waveform strip.
+
+1. **Install the new build** the same way as before (Getting the test build, at the top). Add StrandLock to a new
+   Instrument track, make sure your keyboard plays it, and click **Show** to open the tabs.
+
+2. **Rec: a first pass.** Click **Clear all** twice (it asks you to click again), so the roll is empty. Set **GRID** to
+   Free. Click **Rec**: it turns red and a message says to press Play in Cubase. Press Play in Cubase and play a few
+   notes, some soft and some hard. Each note appears on the roll when you let go of its key. Press Stop in Cubase, click
+   **Rec** again to turn it off, then press Play: does it play back what you played, with the same timing and the same
+   soft and hard notes? Click **Undo** once: the whole pass goes. **Redo** brings it back. Then set **GRID** to 1/16 and
+   record again: do the notes start exactly on the grid?
+
+3. **Rec with the pitch wheel, the mod wheels and the pedal.** On the **Sound** tab set **BEND RANGE** to 7. Turn **Rec**
+   on, press Play in Cubase, hold a note and push the pitch wheel all the way up: does it go up 7 semitones? Let the wheel
+   go, hold another note and move the mod wheel (it moves Vibrato at first). Hold the sustain pedal and tap a few keys.
+   Stop, and look at the notes: in **2 Pitch** and **4 Vibrato** do the lines show what you did with the wheels, and are
+   the notes under the pedal as long as you heard them? Does it play back the same?
+
+4. **Rec round the loop.** Turn on Cubase's cycle over the bars of the clip (4 bars to begin with) and record for three
+   times round, adding a few notes each time. Do the notes of the times before stay? Each time round is one step: **Undo**
+   takes back the last one only. Hold one key across the loop end: it is written up to the end and again from the start.
+   Click **Undo** while Rec is still on and Cubase plays: what you played last goes, and Rec stays on. Also try Rec with
+   Cubase stopped and **Preview** on (the Sample tab): does it record there too?
+
+5. **The Mod wheels tab.** Open it and hold a key. Move your keyboard's mod wheel: the **Mod 1** slider follows it. Pick
+   something else in the list beside it (Volume, Tone, Sample: Travel ...): does the wheel move that now? The wheels move
+   only the keys you play: the clip's own notes keep their lines. Click **Learn CC** on **Mod 2** (it then says **Move a
+   wheel or knob**) and turn a knob or push a fader on your keyboard: a message names its CC number. Does that knob now
+   move **Mod 2**? Click **Let go**: the wheel no longer has a say, until you move it again. **Bend** springs back when you
+   let go of it, and **Sustain** holds the keys like a pedal.
+
+6. **The live template.** Make a note about one bar long and draw on it: a Pitch line, a Volume swell, something on
+   **8 Sample**. Select it and click **Use as live template** on the **Mod wheels** tab (it is also the last line of the
+   note's right-click menu). The note gets a small **LIVE** tag. Now play keys on your keyboard: every key should follow
+   that note's lines, from the moment you press it, and stay at the last values when you hold it longer than the note.
+   Change Cubase's tempo: do the lines go faster and slower with it? Move the mod wheel while you hold a key: does it still
+   work on top? Record a few notes with **Rec**: do they have the same lines? Then delete the note: your keys play plain
+   again, and one **Undo** brings the note and its tag back. **Clear live template** does it by hand.
+
+7. **Sound presets and Clip presets.** Open **Sound presets** and try each of the eight: the notes must not change. Open
+   **Clip presets** and try a few: the sound must not change. **Undo** after each brings back what you had.
+
+8. **My presets: a sound with its file.** Load a sound file of your own under 20 MB, set an engine and a few knobs, and
+   play a note so you know how it sounds. Open **Sound presets** and click **Save this sound as my preset...**. The box
+   says the preset holds the file. Type a name and click **Save**. Now rename or move the original file in Windows Explorer.
+   Start a new project with StrandLock and pick your preset in **Sound presets**: does it sound the same, with nothing
+   asked? Then save another one with **Link only (smaller file)** lit: that one only names the file, so with the file moved
+   StrandLock asks for it with **Locate sample...**. Save a few notes too with **Clip presets** and
+   **Save these notes as my clip preset...**. The cross beside one of your own presets removes it (it asks first). They are
+   in Documents\StrandLock\Presets.
+
+9. **A save from the prototype.** In the prototype in your browser, copy a save (or use a save file you have). On the
+   **Sound** tab click **Paste prototype save**. The notes, the settings and the built-in sound should come in, as one
+   **Undo** step. A save file (.json or .txt) can also be dropped on the StrandLock window. Does the clip sound as it does
+   in the prototype? When a sound file of your own is loaded here, it stays.
+
+10. **Notes that hold on over the loop end.** Make one note as long as the whole clip. Turn Cubase's cycle on over the clip
+    and press Play: does the note go on through the loop point, with no gap and no new attack? Now try a note that ends
+    exactly at the end of the clip and another one at the very start: the last should slide into the first each time round.
+    On the **Slides** tab turn **Hold over the loop end** off: now every note stops at the loop point and starts again.
+    Turn it on again. Which one do you like as the normal setting (it is on now)?
+
+11. **Vibrato sync.** Give a long note some Vibrato (**4 Vibrato**). On the **Sound** tab set **VIBRATO SYNC** to 1/4, then
+    1/8, then 1/8 triplet, with Cubase's metronome (click) on. Does the wobble go with the clicks: once per click on 1/4,
+    twice on 1/8? Change the tempo: does it follow? Set it to **Free**: **VIBRATO SPEED** works again.
+
+12. **Play it back, save and reopen.** Make a short piece with a recorded pass, a live template and your own preset. Save
+    the project, close it and open it again. Are the notes, the wheels' targets and CC numbers, the LIVE tag and the sound
+    as you left them?
+
+13. **Copy report.** Open the **Diagnostics** tab and press **Copy report**. Paste the text into your reply. Please also
+    say how Rec felt: was anything late, missing or in the wrong place?

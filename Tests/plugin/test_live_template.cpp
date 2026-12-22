@@ -85,6 +85,9 @@ namespace
             p.editClip ("Start", std::move (clip));
             head.info.setBpm (120.0);
             p.setPlayHead (&head);
+            auto ui = p.getUiState();
+            ui.gridBeats = 0.0f;   // Free: a recorded note starts where it was played
+            p.setUiState (ui);
         }
 
         ~Rig()

@@ -257,6 +257,7 @@ namespace
             editor.getView().openTab (MainView::sampleTab);
             editor.getView().getStrip().loadFile (noise);
             p.waitForSounds (30000);
+            editor.getView().setFolded (false);   // a small window folds the tabs by itself
             editor.refreshNow();
             out = editor.createComponentSnapshot (editor.getLocalBounds(), true, 1.0f);
             resetUserSettings (p);
