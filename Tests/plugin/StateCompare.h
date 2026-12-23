@@ -1,7 +1,7 @@
 #pragma once
 
-// M8.6 (PLUGIN-PLAN 7.12 decisions 18 to 20): an older project saved again also holds the new parameters and lanes, so its bytes are not
-// the old ones. What must hold is that it loads back to the same document. Shared by the tests of older states.
+// M8.6 (PLUGIN-PLAN 7.12 decisions 18 to 20): an older project that was changed and saved again also holds the new parameters and lanes.
+// What must hold is that it loads back to the same document, and that the rest of it is as it was. Shared by the tests of older states.
 
 #include "PluginProcessor.h"
 #include "SongRig.h"

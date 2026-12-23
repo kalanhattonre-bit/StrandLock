@@ -352,10 +352,10 @@ namespace
         r.editor->refreshNow();
         if (used)
         {
-            r.tab().getResonance().type ("35");
+            // not typed: a text box may take the keyboard only on a real screen (JUCE asserts it)
+            params::setPlainValue (r.proc.getParam (params::P::toneRes), params::index (params::P::toneRes), 0.35f);
             r.tab().getFilterStack().getChoice().getBox().setSelectedItemIndex (1, juce::sendNotificationSync);
         }
-        r.view().openTab (MainView::shapeTab);
         r.editor->refreshNow();
         if (hint)
             r.tab().onHint (r.tab().getResonance().hintText());

@@ -105,7 +105,9 @@ namespace sl::params
     {
         jassert (min > 0.0f && max > min);
         // In double, rounded once (shape-ref.js logFrom0to1, logTo0to1): JUCE's own skewed ranges do their logarithms in
-        // float, where the maths libraries' last bits differ.
+        // float, where the maths libraries' last bits differ. Checked in juce_NormalisableRange.h: JUCE holds the 0..1 value inside
+        // 0..1 on both sides of these functions (and asserts when it had to), and snapToLegalValue holds the plain one, so the
+        // ends below are also what keeps that assertion quiet.
         return { min, max,
                  [] (float lo, float hi, float n)
                  {
@@ -131,7 +133,7 @@ namespace sl::params
         if (juce::exactlyEqual (n, defNormalised) || juce::exactlyEqual (n, std::nextafter (defNormalised, 2.0f))
             || juce::exactlyEqual (n, std::nextafter (defNormalised, -1.0f)))
             return def;
-        return range.convertFrom0to1 (n);
+        return range.snapToLegalValue (range.convertFrom0to1 (juce::jlimit (0.0f, 1.0f, n)));   // as RangedAudioParameter::convertFrom0to1
     }
 
     juce::NormalisableRange<float> rangeFor (const ParamSpec& s)

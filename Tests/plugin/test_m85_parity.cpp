@@ -4,8 +4,9 @@
 // the song, slide chains and one that closes on itself, live keys, the pedal, both wheels, the bend, all four engines, drawn
 // Tone, Formant, Hollow and Volume lanes, and Play started inside notes (M85States.h). They stay green to the end of M8.6.
 //
-// Each file also loads as M8.6 with every new parameter at its default, and saves again as the same bytes but for the new
-// parameters' entries. The control: one new parameter moved, or one setting of M8.5's, and the hash differs.
+// Each file also loads as M8.6 with every new parameter at its default, and saves again as the same bytes: a project nobody
+// touched is written back as it was read. Once a new setting moves, the new parameters' entries are in it and nothing else has
+// changed. The control: one new parameter moved, or one setting of M8.5's, and the hash differs.
 
 #include "M85States.h"
 #include "StateCompare.h"
@@ -59,12 +60,24 @@ SL_TEST ("state", m85StatesPlayTheSame)
                 away += juce::exactlyEqual (params::plainValueOf (p.getParam (k)), params::kParams[k].def) ? 0 : 1;
             juce::MemoryBlock saved;
             p.getStateInformation (saved);
+            const auto again = states::bytesOf (saved);
+            check (away == 0 && std::string (again.begin(), again.end()) == bytes,
+                   fmt ("%s: %d new parameters away from their defaults; saved again untouched, %d bytes (M8.5: %d, the same ones)", m85::kNames[i], away,
+                        (int) again.size(), (int) bytes.size()));
+
+            // one new setting moved: its save holds every new entry, and without them it is M8.5's file
+            params::setPlainValue (p.getParam (params::P::toneRes), params::index (params::P::toneRes), 0.25f);
+            p.getStateInformation (saved);
+            const auto edited = states::bytesOf (saved);
             int removed = 0;
-            const auto older = states::withoutShape (states::bytesOf (saved), &removed);
-            const std::string olderText (older.begin(), older.end());
-            check (away == 0 && removed == params::kNumParams - 1 - params::index (params::P::bypass) && olderText == bytes,
-                   fmt ("%s: %d new parameters away from their defaults; saved again, M8.5's %d bytes with %d new entries", m85::kNames[i], away,
-                        (int) bytes.size(), removed));
+            const auto older = states::withoutShape (edited, &removed);
+            StrandLockProcessor q;
+            q.setStateInformation (edited.data(), (int) edited.size());
+            const auto differs = states::documentDifference (p, q);
+            constexpr int newOnes = params::kNumParams - 1 - params::index (params::P::bypass);
+            check (removed == newOnes && std::string (older.begin(), older.end()) == bytes && differs.empty(),
+                   fmt ("%s with Resonance moved: %d new entries of %d, and without them M8.5's bytes; it loads back the same (%s)", m85::kNames[i], removed,
+                        newOnes, differs.empty() ? "nothing differs" : differs.c_str()));
         }
 
         for (std::size_t r = 0; r < 2; ++r)

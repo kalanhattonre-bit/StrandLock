@@ -11,7 +11,6 @@
 
 #include "M8States.h"
 #include "SongRig.h"
-#include "StateCompare.h"
 
 #include "core/Lanes.h"
 #include "model/Bank.h"
@@ -326,16 +325,7 @@ SL_TEST ("state", bankOlderStates)
         plain += used == 1 && now.bank.slots[0].used() && now.selected == 0 && now.bank.playMode() == model::BankPlay::followSong
                       && now.bank.startMode() == model::BankStart::fromTheNote && now.bank.triggerZoneStart == 0 && p.getStateBanner().isEmpty()
                    ? 1 : 0;
-        // Saved again it holds the parameters and lanes that came after M8 too (7.12 decision 20): it loads back to the same document,
-        // and from then on it is the same bytes. Without the Shape parameters PARM is M8's own.
-        const auto again = saveOf (p);
-        StrandLockProcessor r;
-        loadInto (r, again);
-        const auto differs = states::documentDifference (p, r);
-        if (! differs.empty())
-            note (fmt ("%s: %s", m8::kNames[i], differs.c_str()));
-        same += differs.empty() && saveOf (r) == again && tagsOf (again) == tagsOf (old)
-                     && payloadOf (states::withoutShape (again), state::kTagParm) == payloadOf (old, state::kTagParm) ? 1 : 0;
+        same += saveOf (p) == old ? 1 : 0;
         const auto hash = m8::hashOf (m8::render (p));
         hashes += (hashes.empty() ? "" : " ") + hash;
         asM8 += hash == kM8Hashes[i] ? 1 : 0;
@@ -359,7 +349,7 @@ SL_TEST ("state", bankOlderStates)
     }
     check (read == 4, fmt ("the M8 build's %d states, none with CLPS", read));
     check (plain == 4, fmt ("%d of 4 load as one pattern on Follow song, From the note, triggers from C-2, the first slot selected", plain));
-    check (same == 4, fmt ("%d of 4 saved again load back to the same document, with M8's own PARM entries and no CLPS added", same));
+    check (same == 4, fmt ("%d of 4 are saved again byte for byte (no CLPS is added)", same));
     check (asM8 == 4, fmt ("%d of 4 play what the M8 build played, bit for bit (%s)", asM8, hashes.c_str()));
     check (inBank == 4, fmt ("%d of 4 sound the same from the fifth slot of a full bank on Follow song", inBank));
 }

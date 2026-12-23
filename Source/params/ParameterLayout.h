@@ -6,9 +6,10 @@
 // exactly (setPlainNotifyingHost), so a value loaded from the state is the float that was saved, bit for bit,
 // and a get -> set -> get of the state is byte-identical. (AudioParameterFloat can only be set through its
 // normalised value, and plain -> normalised -> plain moves a skewed value by an ulp.) Host automation still
-// sets the normalised value as usual, but a parameter's default comes back from the host exactly (M8.6, plan 7.12 decision 16:
-// plainFromHost), so a project whose knobs were never touched plays the same bits after Cubase wrote them. Choices, switches and whole numbers are JUCE's own classes: their
-// values are whole numbers, which survive normalising exactly.
+// sets the normalised value as usual, but a parameter's default comes back from the host exactly (M8.6, plan 7.12
+// decision 16: plainFromHost), so a project whose knobs were never touched plays the same bits after Cubase wrote them.
+// Choices, switches and whole numbers are JUCE's own classes: their values are whole numbers, which survive normalising
+// exactly.
 
 #include "ParamIds.h"
 #include "ParamText.h"
