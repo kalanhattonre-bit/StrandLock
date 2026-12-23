@@ -8,6 +8,7 @@
 #include "params/ParamIds.h"
 #include "ui/Logo.h"
 #include "ui/PresetMenus.h"
+#include "ui/bank/PatternStrip.h"
 #include "ui/roll/LaneMenu.h"
 #include "ui/tabs/CopyPasteTab.h"
 #include "ui/tabs/MacrosTab.h"
@@ -396,7 +397,11 @@ namespace sl::ui
         roll.onToast = [this] (const juce::String& text) { showToast (text); };
         roll.onToastFor = [this] (const juce::String& text, int ms) { showToast (text, ms); };
         roll.onEdit = [this] { syncRollControls(); };
-        roll.onPress = [this] { inspector.finishEditing(); };
+        roll.onPress = [this]
+        {
+            inspector.finishEditing();
+            patterns->finishRename();
+        };
         roll.onHint = [this] (const juce::String& text) { hintBar.setHelp (text); };   // a control's text while the mouse is on it
         inspector.onToast = [this] (const juce::String& text, int ms) { showToast (text, ms); };
         inspector.onEdit = [this]
@@ -404,6 +409,11 @@ namespace sl::ui
             roll.refresh();
             syncRollControls();
         };
+        // M8.5: the pattern strip above it
+        patterns = std::make_unique<bank::PatternStrip> (t, p, roll);
+        patterns->onToast = [this] (const juce::String& text, int ms) { showToast (text, ms); };
+        patterns->onHint = [this] (const juce::String& text) { hintBar.setHelp (text); };
+        addAndMakeVisible (*patterns);
         addAndMakeVisible (strip);
         strip.onToast = [this] (const juce::String& text, int ms) { showToast (text, ms); };
         strip.onEdit = [this]
@@ -513,7 +523,7 @@ namespace sl::ui
         strip.onLayoutChange = nullptr;
         strip.onHint = nullptr;
         strip.onPresets = nullptr;
-        roll.closeMenu();   // a preset menu's items act through the menus, which go before the roll
+        roll.closeMenu();   // a preset menu's items act through the menus, which go before the roll (and a slot's through the strip)
         roll.onToast = nullptr;
         roll.onToastFor = nullptr;
         roll.onEdit = nullptr;
@@ -676,6 +686,10 @@ namespace sl::ui
         linkButton.setToggleState (g.isLinkArmed(), juce::dontSendNotification);
         multiButton.setToggleState (g.settings().multi, juce::dontSendNotification);
         nodesButton.setToggleState (g.settings().nodes, juce::dontSendNotification);
+
+        // the pattern strip (M8.5): the slots' names and trigger notes, and how the bank plays
+        if (patterns != nullptr)
+            patterns->refresh();
 
         // the selection bar (M5): its Lane, its drawer and what the drawer says about the selection now; its room (it
         // settles here, on the editor's timer, once the mouse has left the roll)
@@ -1250,15 +1264,28 @@ namespace sl::ui
         // inspector's line to the roll.
         const int stripHeight = strip.preferredHeight (getHeight(), area.getWidth());   // M7: a file's chips add their rows
         const bool diag = openTabIndex == diagTab && ! folded;
-        const int shared = area.getHeight() - kSelRowHeight - barHeight - kInspectorRowHeight - kTabsHeight - kHintHeight - stripHeight;
+        const int withoutPatterns = area.getHeight() - kSelRowHeight - barHeight - kInspectorRowHeight - kTabsHeight - kHintHeight - stripHeight;
+        // M8.5: the pattern strip has its room above the roll. It gives way before a tab folds, and before a drawer leaves the
+        // roll less than its floor.
+        bool patternsShown = patterns != nullptr && ! diag;
+        int shared = withoutPatterns - (patternsShown ? bank::PatternStrip::height : 0);
         int paneHeight = 0;
         autoFolded = false;
         if (! folded && ! diag)
         {
             paneHeight = paneHeightFor (area.getWidth(), shared);
+            if (paneHeight == 0 && patternsShown)
+            {
+                paneHeight = paneHeightFor (area.getWidth(), withoutPatterns);
+                patternsShown = paneHeight == 0;
+            }
             autoFolded = paneHeight == 0;
         }
         const bool drawerShown = barHeight > roll::SelectionBar::lineHeight;
+        if (patternsShown && paneHeight == 0 && drawerShown && shared < rollFloor)
+            patternsShown = false;
+        if (! patternsShown)
+            shared = withoutPatterns;
         inspectorFolded = ! diag && paneHeight == 0 && drawerShown && shared < rollFloor;
 
         selRowArea = area.removeFromTop (kSelRowHeight + barHeight + (inspectorFolded ? 0 : kInspectorRowHeight));
@@ -1297,6 +1324,12 @@ namespace sl::ui
         // What is left holds the pane and the roll, or the Diagnostics page.
         diagViewport.setVisible (diag);
         roll.setVisible (! diag);
+        if (patterns != nullptr)
+        {
+            if (! patternsShown)
+                patterns->finishRename();
+            patterns->setVisible (patternsShown);
+        }
         paneViewport.setVisible (paneHeight > 0);
         if (diag)
         {
@@ -1310,6 +1343,8 @@ namespace sl::ui
             paneViewport.setBounds (paneArea);
             if (paneHeight > 0)
                 layoutPane();
+            if (patternsShown)
+                patterns->setBounds (area.removeFromTop (bank::PatternStrip::height));
             roll.setBounds (area);
         }
 

@@ -244,7 +244,8 @@ SL_TEST ("ui", rollSnapshotsDraw)
         {
             const auto narrow = shoot ({ theme, 1, scale, 900, 560 });
             const int lines = countNear (narrow.image, narrow.canvas, P[Tok::noteLine], 10);
-            check (narrow.image.getWidth() == 900 && narrow.image.getHeight() == 560 && narrow.canvas.getHeight() >= 150 && lines > 200,
+            // 150 px until M8.5, whose pattern strip takes 52 px above the roll
+            check (narrow.image.getWidth() == 900 && narrow.image.getHeight() == 560 && narrow.canvas.getHeight() >= 110 && lines > 200,
                    fmt ("%s 900 x 560: the roll's canvas is %d x %d and shows %d notes (%d note-line pixels)", themeName (theme),
                         narrow.canvas.getWidth(), narrow.canvas.getHeight(), narrow.visibleNotes, lines));
         }

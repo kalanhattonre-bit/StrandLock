@@ -1,5 +1,8 @@
 #include "PluginEditor.h"
 
+#include "ui/bank/PatternStrip.h"
+#include "ui/bank/TriggerClip.h"
+
 #include <cmath>
 #include <functional>
 
@@ -197,7 +200,11 @@ void StrandLockEditor::focusLost (juce::Component::FocusChangeType)
 // Drops: a sound file loads as the sound (sl-ui.js: the first file dropped, rooted at C3), a .json or .txt file as a
 // prototype save, a .slsound or .slclip as that preset (M8 W2), a .slkit as that kit (M8.5); the Diagnostics page records every drop (checklist step 6).
 
-bool StrandLockEditor::isInterestedInFileDrag (const juce::StringArray&) { return true; }
+bool StrandLockEditor::isInterestedInFileDrag (const juce::StringArray& files)
+{
+    // a pattern's own MIDI clip, dragged off its handle and let go over this window again, is for Cubase (M8.5)
+    return ! sl::ui::bank::isTriggerDrag (files);
+}
 
 void StrandLockEditor::fileDragEnter (const juce::StringArray& files, int, int)
 {
@@ -304,6 +311,7 @@ void StrandLockEditor::takeDisplayFrame()
         view.getStrip().setDisplayFrame (&slot->latest());
         view.getRoll().setDisplayFrame (&slot->latest());
     }
+    view.getPatternStrip().setPlaying (proc.getPlayingPattern());   // M8.5: the light, as of the last block
 }
 
 void StrandLockEditor::timerCallback()

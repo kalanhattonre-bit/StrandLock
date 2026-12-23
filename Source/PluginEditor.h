@@ -19,7 +19,7 @@
     from Cubase). ON, a click gives StrandLock the keyboard and it keeps the keys it receives, except Space,
     which always goes on to Cubase. Every key that reaches the editor is recorded on the Diagnostics page.
     Drops: a sound file dropped anywhere on the window loads as the sound, rooted at C3 (sl-ui.js loadFile: the
-    first file dropped). Every drop, file or text, is also recorded on the Diagnostics page (checklist step 6). */
+    first file dropped). Every drop, file or text, but a pattern dragged off its own handle (M8.5), is also recorded on the Diagnostics page (checklist step 6). */
 class StrandLockEditor final : public juce::AudioProcessorEditor,
                                public juce::FileDragAndDropTarget,
                                public juce::TextDragAndDropTarget,

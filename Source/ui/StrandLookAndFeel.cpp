@@ -114,6 +114,9 @@ namespace sl::ui
 
     juce::Font StrandLookAndFeel::getComboBoxFont (juce::ComboBox& box)
     {
+        // The pattern strip's low box names its own size (M8.5).
+        if (const auto px = static_cast<float> (box.getProperties()["fontPx"]); px > 0.0f)
+            return Theme::px (px, true);
         // A box can be asked for its font before it has a size; FontOptions asserts on a zero height.
         return Theme::px (juce::jlimit (8.0f, 12.0f, (float) box.getHeight() * 0.5f), true);
     }

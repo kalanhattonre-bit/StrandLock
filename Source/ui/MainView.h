@@ -6,13 +6,16 @@
 // the four Sample chips and the Nodes switch), the selection row (what is selected, Select all, Duplicate, Delete,
 // Clear all, and the roll's Freehand, Slide into and Multi switches) with the selection bar under it (M5: the Lane,
 // the drawer buttons, Connect and Tools, and an open drawer) and the inspector under that, the tool tabs and their
-// pane, the piano roll (ui/roll/RollView, M4), the waveform strip with the loaded sound (ui/strip/WaveStrip), and the
+// pane, the pattern strip (ui/bank/PatternStrip, M8.5), the piano roll (ui/roll/RollView, M4), the waveform strip with the loaded sound (ui/strip/WaveStrip), and the
 // hint bar (ui/HintBar). The Diagnostics tab takes the pane and the roll's room.
 //
 // The roll's room (plan 7.7 decision 6, M5 S3): a new instance opens with the tabs folded; an open tab shows whole rows
 // of its controls above the roll's floor, or the tabs fold while the window is too short for that; on such a window an
 // open drawer takes the inspector's line. The roll's zoom buttons sit at the right end of the tab row, so the ruler's bar
 // numbers run the whole width.
+//
+// The pattern strip (M8.5) keeps its room above the roll, but it gives way first: when an open tab would otherwise fold, or an
+// open drawer would leave the roll less than its floor, the strip is hidden until there is room again.
 //
 // The editor scales this component as one piece (the UI Scale) and owns the theme, the Keys switch and the
 // drops; this view only shows them and reports clicks through its callbacks. With Keys on, the editor hands
@@ -51,6 +54,8 @@ namespace sl::ui
     class NoteSettingsTab;
     class SoundTab;
     class PresetMenus;
+
+    namespace bank { class PatternStrip; }
 
     /** The top bar's Undo and Redo buttons: a curved arrow (shell.html's undo and redo signs), drawn as a path. */
     class HistoryButton final : public FlatButton
@@ -171,6 +176,7 @@ namespace sl::ui
         FlatButton& getFreehandButton() noexcept { return freehandButton; }
         FlatButton& getSlideIntoButton() noexcept { return linkButton; }
         FlatButton& getMultiButton() noexcept { return multiButton; }
+        bank::PatternStrip& getPatternStrip() noexcept { return *patterns; }   // M8.5
         juce::ComboBox& getGridBox() noexcept { return gridBox; }
         juce::ComboBox& getUiScaleBox() noexcept { return uiScaleBox; }
         TabStrip& getTabStrip() noexcept { return tabStrip; }
@@ -281,6 +287,7 @@ namespace sl::ui
         WaveStrip strip;
         HintBar hintBar;
         std::vector<ParamSynced*> synced;   // every control bound to a parameter (the panels and the strip)
+        std::unique_ptr<bank::PatternStrip> patterns;   // M8.5: the bank's 16 slots above the roll
         std::unique_ptr<PresetMenus> presets;       // M8 W2: the two preset menus and the save box
         std::uint32_t uiStateSeen = 0;              // the imports the page has followed
         std::unique_ptr<SoundBanner> soundBanner;   // M7 V3
