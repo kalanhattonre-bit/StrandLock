@@ -115,7 +115,9 @@ still 4.97 MB, of 8 MB now.
 
 - Done: `model/Bank`, `doc/BankDocument`, the history over the bank, the caps over the bank, `CLPS`, `.slkit` with the Kits
   menu and its save box, and their tests.
-- In progress: the green run, and the pictures.
+- Done: the pictures were looked at. Run 51321888636 (77eee21) is green on Linux, sanitizers too. On Windows only the comparison with
+  M8's hashes failed, because it held Linux' hashes. Each system has its own now.
+- Last: the commit with these lines gets its own green run, then main is fast-forwarded to it.
 
 ### Where things are
 
@@ -156,6 +158,23 @@ still 4.97 MB, of 8 MB now.
   not in a kit. A parameter a kit does not name gets its default.
 - **A kit that is ready while a drag is held waits** until the drag ends.
 - **A `.slkit` dropped on the window loads**, as the other presets do.
+
+### Figures (run 51321888636, Linux: 2960 checks in 493 tests, and the sanitizers with 1130 and 366; Windows runs the same)
+
+| Row | Test | Got |
+|---|---|---|
+| bank state: no CLPS | `state/bankOlderStates` | 4 of 4 files of the M8 build load as one pattern on Follow song, are saved again byte for byte, and play M8's hashes bit for bit (Windows and Linux each against its own M8 run); the same from the fifth slot of a full bank |
+| CLPS round trip | `state/clpsRoundTrip` | 24 seeded banks, 276 patterns, byte for byte; equal to section 3's table written by hand |
+| forward compatibility | `state/bankForwardCompat`, `bankUnreadable` | 4 of 4 newer chunks kept; a pitch edit changes 2 bytes |
+| truncation | `state/bankTruncation` | 4693 prefixes, each also with its header fixed up; 3059 cut payloads refused |
+| corruption | `state/bankCorruption` | 10,000 mutations with their CRCs fixed up: 8115 read, 1885 refused, 0 out of range; 2000 random payloads |
+| caps | `state/bankCaps`, `bankByteCap` | Add, Duplicate, Paste, Chop, Divide, preset, `.slclip`, import, Rec and both slot commands refused: "That would make 4097 notes over all patterns; the limit is 4096.", "That would make the patterns 34.4 MB; the limit is 32 MB." |
+| slot 3 only | `state/bankEditsStayInTheirSlot`, `bankRecAcrossSlots` | 10 of 10 tools; Rec |
+| Undo across slots | `state/bankUndoAcrossSlots`, `bankSlotCommands` | slots 6, 1, 6, 3 back and 3, 6, 1, 6 again; each command one step |
+| kit | `state/kitRoundTrip`, `kitCarriesItsSample` | the same file byte for byte; with the 882,104-byte WAV deleted and the library off bit for bit, no banner; Link only: no SAUD, 17,808 bytes |
+| kit | `state/kitRefusesHalf`, `kitWaitsForADrag`, `ui/kitsMenu` | 10 of 10 kits with a damaged or missing part refused |
+
+The pictures `m85_kit_*` were looked at: the menu, the save box, Link only, dark, light and in the narrow window.
 
 ### For the architect
 
