@@ -44,9 +44,14 @@ namespace
     using model::kBankSlots;
     using state::Bytes;
 
-    // What the M8 build printed for the four states it saved (branch m85-m8-baseline, run 51316976263), on Windows and on
-    // Linux.
+    // What the M8 build printed for the four states it saved (branch m85-m8-baseline, run 51316976263). Its render differs in the
+    // last bits between Windows and Linux (the C library's pow and exp), so each has its own; Linux' Release and sanitizer
+    // builds printed the same.
+   #if JUCE_WINDOWS
+    constexpr const char* kM8Hashes[] = { "1c7a35a5", "4cb69220", "18718b3d", "3e0f5f11" };
+   #else
     constexpr const char* kM8Hashes[] = { "f0838869", "4cb69220", "15201945", "018b8412" };
+   #endif
 
     /** splitmix64. */
     struct Rng
