@@ -580,7 +580,7 @@ namespace sl::engine
         }
         posInit = true;
 
-        // per-voice chain: hollow cut -> (formant EQ: Tape and Cloud) -> low-pass (tone) -> gain
+        // per-voice chain: hollow cut -> (formant EQ: Tape and Cloud) -> Tone filter -> gain
         if (! ff)
         {
             const double hdb = -lv[L_HOLLOW] * 28;
@@ -591,10 +591,9 @@ namespace sl::engine
             const double fHz = 250 * pow2 (fv * 3.8);
             fL.setPeak (sr, fHz, 4, fdb);
             fR.setPeak (sr, fHz, 4, fdb);
-            const double lp = 60 * pow2 (lv[L_TONE] * 8.3);
-            lL.setLow (sr, lp, kSqrt1_2);
-            lR.setLow (sr, lp, kSqrt1_2);
-            lpHz = jsMin (lp, sr * 0.45);
+            const auto toneType = I.shape.toneType;
+            toneFilter.tick (toneType, lv[L_TONE], I.shape.toneRes);
+            lpHz = tone::clampedHz (toneType, sr, lv[L_TONE]);
             fmtDb = fdb;
             fmtHz = fHz;
             hollowDb = hdb;

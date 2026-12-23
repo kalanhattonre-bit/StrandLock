@@ -67,8 +67,7 @@ namespace sl::engine
         resets += hR.run (bR, run) ? 1 : 0;
         resets += fL.run (bL, run) ? 1 : 0;
         resets += fR.run (bR, run) ? 1 : 0;
-        resets += lL.run (bL, run) ? 1 : 0;
-        resets += lR.run (bR, run) ? 1 : 0;
+        resets += toneFilter.run (bL, bR, run, ph);
         if (resets != 0)
             ctx->filterResets += resets;
 

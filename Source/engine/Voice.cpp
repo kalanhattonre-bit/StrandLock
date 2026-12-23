@@ -100,8 +100,7 @@ namespace sl::engine
         hR.init();
         fL.init();
         fR.init();
-        lL.init();
-        lR.init();
+        toneFilter.init (sr);
 
         g0 = 0;
         g1 = 0;
@@ -259,6 +258,7 @@ namespace sl::engine
         }
         if (ph > 0)
             g1 = g0 + dg * ph;
+        toneFilter.cut (ph);
         ph = 0;
         posInit = false;
         vibPh = 0;

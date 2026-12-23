@@ -24,6 +24,7 @@
 #include "engine/Head.h"
 #include "engine/Region.h"
 #include "engine/SampleData.h"
+#include "engine/ToneFilter.h"
 
 #include <array>
 #include <cstdint>
@@ -295,7 +296,8 @@ namespace sl::engine
         bool refInit = false, jInit = false;
         double vibBefore = 0, refBefore = 0;    // the two phases before the last tick moved them (chaseJoin runs that tick again)
 
-        Biquad hL, hR, fL, fR, lL, lR;          // hollow cut, formant EQ, tone low-pass
+        Biquad hL, hR, fL, fR;                  // hollow cut, formant EQ
+        ToneFilter toneFilter;                  // Tone: M8.5's low-pass, and M8.6's types and Resonance
         double g0 = 0, g1 = 0, dg = 0;          // the voice gain at the tick's start and end, per-sample step
         double bufL[kCtrl] {}, bufR[kCtrl] {};
 
