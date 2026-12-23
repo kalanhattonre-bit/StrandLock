@@ -245,7 +245,8 @@ namespace sl::engine
                 h.g1L = h.g0L + h.dL * ph;
                 h.g1R = h.g0R + h.dR * ph;
             }
-            h.gIdx = 0;   // Spray scatters each pass the same
+            h.gIdx = 0;          // Spray scatters each pass the same
+            h.rendered = true;   // tick must not move a silent head on from the place it takes now
             if (h.stopG <= 0)
                 h.clearGrains();   // silent past the Region's end (Stop): nothing of the old place is left to fade out
         }

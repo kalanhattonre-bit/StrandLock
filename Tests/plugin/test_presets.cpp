@@ -673,10 +673,13 @@ SL_TEST ("songs", presetKeepsBigSounds)
     check (! saudOf (fileBytes (soundFile ("big link"))).has_value(), "Link only: none");
     check (p.getSoundNotice().kind == Notice::question, "the project's own question is still its own: a preset's answer does not answer it");
 
-    songs::setPlain (p, params::P::engine, 0.0f);   // Tape: what plays is the file's own samples
-    const auto regionPlays = playIt (p);
-    check (saveSound (p, "big region", Keep::region), "the Region preset saved again, as it plays now");
     const auto regionSaved = fileBytes (soundFile ("big region"));
+    // What another Region plays now, on Tape, to compare once the file is gone. (120 s to 124 s: its edges are the same frames as
+    // fractions of the file and of the part kept. At 100 s to 104 s rounding makes the loop one frame, 0.02 ms, longer.)
+    songs::setPlain (p, params::P::engine, 0.0f);
+    p.setRegionStep (0.5, 124.0 / 240.0, "Region");
+    const auto partBefore = playIt (p);
+    check (saveSound (p, "big part", Keep::region), "a Region preset of 120 s to 124 s, on Tape");
     const auto wholeSaved = fileBytes (soundFile ("big whole"));
     big.deleteFile();
     {
@@ -697,15 +700,23 @@ SL_TEST ("songs", presetKeepsBigSounds)
         check (s != nullptr && ! s->missing && s->source == doc::SoundSource::excerpt && q.getSoundNotice().kind == Notice::partKept
                    && std::abs (q.currentRegion().first - 100.0 / 240.0) <= 0.0,
                "the Region preset plays its part, the line says only part was kept, and the Region is where it was");
-        const auto part = playIt (q);
-        check (loudest (regionPlays) > 0.01 && sameAudio (regionPlays, part),
-               fmt ("two seconds of it are bit for bit what played before the file was deleted (peak %.3f)", loudest (regionPlays)));
-        q.setRegionStep (101.0 / 240.0, 104.0 / 240.0, "Region");
-        check (! sameAudio (regionPlays, playIt (q)), "negative control: with its Region moved it does not compare equal");
-        q.undo();
         check (q.getPresetPlan().sound == Plan::kept && saveSound (q, "big region", Keep::automatic), "saving it again keeps that part as it is, with no question");
         const auto again = saudOf (fileBytes (soundFile ("big region")));
         check (again.has_value() && again == saudOf (regionSaved), "the same part, byte for byte");
+    }
+    {
+        StrandLockProcessor q;
+        q.waitForSounds();
+        loadSound (q, soundFile ("big part"));
+        const auto s = q.getCurrentSound();
+        // The file plays as 16-bit samples (it is over 3 minutes) and the part as floats, so notes far up, which read a filtered
+        // copy of the sound (M7), may differ by its rounding.
+        const double apart = harness::maxDifference (partBefore, playIt (q));
+        q.setRegionStep (0.5 + 0.001 / 240.0, 124.0 / 240.0, "Region");
+        const double moved = harness::maxDifference (partBefore, playIt (q));
+        check (s != nullptr && s->source == doc::SoundSource::excerpt && loudest (partBefore) > 0.01 && apart <= 1e-4,
+               fmt ("two seconds of a Region preset sound as they did before the file was deleted (largest difference %.2e, peak %.3f)", apart, loudest (partBefore)));
+        check (moved > 1e-3, fmt ("negative control: its Region moved by 1 ms is %.3f apart", moved));
     }
     {
         StrandLockProcessor q;

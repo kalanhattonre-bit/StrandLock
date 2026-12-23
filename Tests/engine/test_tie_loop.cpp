@@ -99,13 +99,13 @@ namespace
         int envSeen = 0;   // display frames that had a voice inside the windows
     };
 
-    /** Plays clip (beatsPerBar 4, loop on, tieAcrossLoop as the clip has it) from `beat` at 120 bpm for n samples. */
+    /** Plays clip (beatsPerBar 4, loop on, tieAcrossLoop as the clip has it) from `beat` at bpm for n samples. */
     Played play (const model::Clip& clip, const core::Inst& inst, std::unique_ptr<engine::SampleData> sample, double beat, std::int64_t n,
-                 const std::vector<std::int64_t>& envAt = {}, std::int64_t countFrom = 0)
+                 const std::vector<std::int64_t>& envAt = {}, std::int64_t countFrom = 0, double bpm = 120)
     {
         grains::Play p (kSr, inst, std::move (sample));
         p.snapshot (render::compileTied (clip, clip.tieAcrossLoop, 256));
-        p.play (120, beat, true);
+        p.play (bpm, beat, true);
         Played out;
         p.render (n, 64, [&] (std::int64_t i) {
             const engine::DisplayFrame& f = p.display();
@@ -390,18 +390,20 @@ SL_TEST ("engine", tieLoopPointIsClean)
 
     // A steady tone, so every step at the loop point would show. At 261.6 Hz the loop (2 s) is 523.25 periods: the two places are
     // a quarter period apart. At 262 Hz it is 524 whole periods: the two places sound alike and their crossfade must not add up
-    // (the correlation rule; without it Tape would rise 41 %).
+    // (the correlation rule; without it Tape would rise 41 %). At 133 bpm the loop point falls inside a control tick.
     struct Kind { core::Engine engine; bool lock; const char* name; };
-    const std::int64_t loop = 4 * kBeat;
+    struct Turn { double f0, bpm; };
     const model::Clip pad = clipOf (1, { noteOf (60, 0, 4, "P") }, true);
     for (const Kind& kind : { Kind { core::Engine::tape, false, "Tape" }, Kind { core::Engine::voice, false, "Voice" },
                               Kind { core::Engine::cloud, false, "Cloud" }, Kind { core::Engine::cloud, true, "Lock" } })
-        for (const double f0 : { signals::midiHz (60), 262.0 })
+        for (const Turn& turn : { Turn { signals::midiHz (60), 120 }, Turn { 262.0, 120 }, Turn { signals::midiHz (60), 133 } })
         {
+            const double f0 = turn.f0;
+            const auto loop = static_cast<std::int64_t> (std::ceil (240 / turn.bpm * kSr));
             core::Inst inst = tapeInst();
             inst.engine = kind.engine;
             inst.lock = kind.lock;
-            const Played p = play (pad, inst, rig::sampleOf (signals::tone (f0, 8.0, kSr), kSr), 0, 2 * loop + 9600, { loop }, 0);
+            const Played p = play (pad, inst, rig::sampleOf (signals::tone (f0, 8.0, kSr), kSr), 0, 2 * loop + 9600, { loop }, 0, turn.bpm);
             double step = 0, steady = 0, peak = 0, level = 0;
             for (const std::int64_t at : { loop, 2 * loop })
             {
@@ -414,8 +416,8 @@ SL_TEST ("engine", tieLoopPointIsClean)
                 }
             }
             check (p.minEnv > 0.999 && p.maxVoices == 1 && level > 0.05 && step / steady < 1.5 && peak / level < 1.12,
-                   fmt ("%s, %.1f Hz: the largest step at the loop point is %.3f of the steady largest one (< 1.5), the peak %.3f of the steady "
-                        "one (< 1.12), envelope %.4f", kind.name, f0, step / steady, peak / level, p.minEnv));
+                   fmt ("%s, %.1f Hz at %.0f bpm: the largest step at the loop point is %.3f of the steady largest one (< 1.5), the peak %.3f of the steady "
+                        "one (< 1.12), envelope %.4f", kind.name, f0, turn.bpm, step / steady, peak / level, p.minEnv));
         }
 }
 
@@ -516,7 +518,7 @@ SL_TEST ("engine", tieLoopChaseLaterPasses)
 {
     section ("F3: Play in pass 2 or later of a chain that goes round the clip for ever sounds as playing through does");
 
-    struct Case { const char* name; model::Clip clip; core::Inst inst; bool samples; };
+    struct Case { const char* name; model::Clip clip; core::Inst inst; bool samples; double bpm = 120; };
     core::Inst voice = tapeInst();
     voice.engine = core::Engine::voice;
     core::Inst busy = tapeInst();
@@ -530,6 +532,7 @@ SL_TEST ("engine", tieLoopChaseLaterPasses)
     const Case cases[] = { { "a whole-loop note on Tape", pad, tapeInst(), true },
                            { "a whole-loop note on Tape, 3 heads, Spread, Vibrato", clipOf (1, { std::make_shared<const model::Note> (wobble) }, true), busy, true },
                            { "a whole-loop note on Voice", pad, voice, false },
+                           { "a whole-loop note on Tape at 133 bpm", pad, tapeInst(), true, 133 },
                            { "a line that slides into its own first note, on Tape", line, tapeInst(), true },
                            { "a line that slides into its own first note, on Voice", line, voice, false } };
     for (const Case& c : cases)
@@ -545,12 +548,12 @@ SL_TEST ("engine", tieLoopChaseLaterPasses)
         const double beats[] = { 4.5, 8.0, 8.5, 9.37, 11.2, 14.7 };
         for (const double beat : beats)
         {
-            const auto at = static_cast<std::int64_t> (std::llround (beat * static_cast<double> (kBeat)));
+            const auto at = static_cast<std::int64_t> (std::llround (beat * 60 / c.bpm * kSr));
             const std::int64_t probe = 4800, n = probe + 4800;
             const auto run = [&c] (double from, std::int64_t to, double& pos, int& voices) {
                 grains::Play p (kSr, c.inst, ramp (8));
                 p.snapshot (render::compileTied (c.clip, true, 256));
-                p.play (120, from, true);
+                p.play (c.bpm, from, true);
                 p.render (to - 4800, 64);
                 const engine::DisplayFrame& f = p.display();
                 voices = static_cast<int> (f.numVoices);
