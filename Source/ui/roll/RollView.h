@@ -27,6 +27,8 @@
 // lane buttons' menus open in the same menu panel as the right-click menu (openMenuAt). The hover ghosts (GhostPreview)
 // are the view's too: what a control or a menu item would do, drawn dashed, never applied.
 
+#include "DivideBadge.h"
+#include "DivideGesture.h"
 #include "GhostPreview.h"
 #include "NoteDecor.h"
 #include "NoteLayerCache.h"
@@ -146,6 +148,26 @@ namespace sl::ui::roll
         void setMulti (bool on);
         void toggleNodes();        // the Nodes switch (M5): a box picks the selected notes' nodes
 
+        //==========================================================================================
+        // Divide with the wheel (M8.5, DivideGesture.h): the badge and the cut lines are the view's, and so is the pointer.
+
+        /** The wheel over the roll at a point of the canvas: true when Divide takes it (over a selected note in Build, or on
+            the open badge). */
+        bool divideWheel (juce::Point<float> at, double deltaY, bool shift);
+
+        /** The pointer moved, with no button down, to a point of the canvas (or left it): off the selected notes and the
+            badge the preview goes. */
+        void divideHover (juce::Point<float> at);
+
+        /** A key while the badge shows (the KeyRouter, so only with Keys on): digits, Backspace, Enter, Escape. */
+        bool divideKey (const juce::KeyPress& key);
+
+        /** The preview goes with nothing changed. */
+        void cancelDivide();
+
+        const DivideGesture& getDivide() const noexcept { return *divide; }
+        DivideBadge& getDivideBadge() noexcept { return *badge; }
+
         /** The selection bar's tools (M5), on the same document and undo history as the gestures. */
         SelectionTools& getTools() noexcept { return *tools; }
 
@@ -262,6 +284,7 @@ namespace sl::ui::roll
     private:
         class Canvas;
         class MenuPanel;
+        class BadgeWatch;
 
         /** Everything that makes refresh repaint the whole roll (and the ruler and the keys) when it changes. The
             notes, the selection, the handles, the ghost, the box and the readout repaint only where they changed. */
@@ -273,6 +296,7 @@ namespace sl::ui::roll
             int key = -1, scale = -1, refreshMode = -1, glideMode = -1;
             double glideTime = 0.0, vibRate = 0.0, bpm = 0.0;
             int bars = 0, beatsPerBar = 0;
+            double shownBeats = 0.0;   // M8.5: a note held over the clip end makes the roll wider
             std::uint64_t decor = 0;   // what the notes' decorations read (M6: NoteDecor::key)
 
             bool operator== (const ViewKey&) const noexcept;
@@ -300,13 +324,19 @@ namespace sl::ui::roll
         void changed();
         void toast (const juce::String& text);
         void showMenu (juce::Point<float> at, double timeMs);
+        void showDivide();
+        bool isOnBadge (juce::Point<float> canvasPoint) const;
         void saveScope();
 
         const Theme& theme;
         StrandLockProcessor& processor;
         std::unique_ptr<RollGestures> gestures;
         std::unique_ptr<SelectionTools> tools;
+        std::unique_ptr<DivideGesture> divide;   // M8.5
         std::unique_ptr<Canvas> canvas;
+        std::unique_ptr<DivideBadge> badge;
+        std::unique_ptr<BadgeWatch> badgeWatch;
+        juce::Point<float> badgeAt;              // the canvas's point the badge stands beside
         Ruler ruler;
         PianoStrip piano;
         juce::ScrollBar hbar { false }, vbar { true };

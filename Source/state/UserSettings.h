@@ -65,6 +65,10 @@ namespace sl::state
         std::string lastSoundPreset() const;
         void setLastSoundPreset (const std::string& id);
 
+        /** Divide's Repeat (M8.5): each piece plays the note's whole lines. Off (Slice: its own part of them) until picked. */
+        bool divideRepeats() const;
+        void setDivideRepeats (bool repeat);
+
         /** Saves now; false when the file could not be written (shown, never thrown). */
         bool save();
 

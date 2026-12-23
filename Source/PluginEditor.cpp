@@ -187,6 +187,12 @@ bool StrandLockEditor::keyStateChanged (bool isKeyDown)
     return false;
 }
 
+void StrandLockEditor::focusLost (juce::Component::FocusChangeType)
+{
+    // sl-ui.js's window blur: the computer keys held down are let go (their key up goes elsewhere now)
+    view.letGoKeys();
+}
+
 //==================================================================================================
 // Drops: a sound file loads as the sound (sl-ui.js: the first file dropped, rooted at C3), a .json or .txt file as a
 // prototype save, a .slsound or .slclip as that preset (M8 W2); the Diagnostics page records every drop (checklist step 6).

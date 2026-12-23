@@ -6,8 +6,8 @@
 // Across, and the lane's shapes. Pattern (Y3) and Random (Y4) open theirs: a generator's settings, Apply (then the
 // controls change it live), Re-roll, Remove and Turn into nodes. Connect opens its drawer: Nearest, Furthest, Random,
 // Re-roll and Disconnect, with how many slides join the selected notes. Tools opens its drawer: Walk..., Chop...,
-// Reverse, Flip, More, Less (on the Lane), Select similar, Humanize..., Strum... and Legato, and the panels of Walk,
-// Chop, Humanize and Strum. Hovering a control that changes notes draws what it would do as a ghost (GhostPreview).
+// Divide... (M8.5), Reverse, Flip, More, Less (on the Lane), Select similar, Humanize..., Strum... and Legato, and the panels of Walk,
+// Chop, Divide, Humanize and Strum. Hovering a control that changes notes draws what it would do as a ghost (GhostPreview).
 //
 // Two halves, as the roll's gestures are:
 // - SelectionTools: what each control does, with no JUCE in its decisions, so every action is testable without a
@@ -62,7 +62,7 @@ namespace sl::ui::roll
     struct ToolSettings
     {
         enum class Drawer { none, shapes, pattern, random, connect, tools };
-        enum class Tool { none, walk, chop, humanize, strum };
+        enum class Tool { none, walk, chop, divide, humanize, strum };
 
         core::LaneId lane = core::LaneId::tone;   // S.lane: the Lane outside a lane mode (a lane mode shows its own)
         Drawer drawer = Drawer::none;             // the open drawer
@@ -81,6 +81,15 @@ namespace sl::ui::roll
             bool step = false;   // false: Same spot; true: Step through the part
         };
         Chop chop;
+
+        /** Divide (M8.5): how many equal pieces, and Slice or Repeat (the person's choice: UserSettings keeps it, through
+            SelectionTools::readDivideCurves and writeDivideCurves). */
+        struct Divide
+        {
+            int count = 4;
+            model::DivideCurves curves = model::DivideCurves::slice;
+        };
+        Divide divide;
 
         struct Humanize
         {
@@ -254,6 +263,23 @@ namespace sl::ui::roll
         /** What Chop would do now (its panel's text and whether the button works). */
         model::EditResult chopPreview() const;
 
+        /** Divide (model::divide with divideCurves (), M8.5): each selected note into count equal pieces of its own length, one
+            undo step "Divide (\xc3\xb7N)", the pieces join the selection, and a toast. Only in Build (a toast says so elsewhere);
+            refused past the document's caps (a toast that names the cap, no step, the clip unchanged). A count of 1 does
+            nothing. True when the clip changed. The bar keeps the count for its number box. */
+        bool divide (int count);
+
+        /** What Divide would do now with the bar's count. */
+        model::EditResult dividePreview() const;
+
+        /** Slice or Repeat, the same for the bar, the badge and every window. */
+        model::DivideCurves divideCurves() const { return readDivideCurves ? readDivideCurves() : set.divide.curves; }
+        void setDivideCurves (model::DivideCurves curves);
+
+        /** Where Slice or Repeat is kept (the view: UserSettings); unset, the bar's own settings hold it. */
+        std::function<model::DivideCurves()> readDivideCurves;
+        std::function<void (model::DivideCurves)> writeDivideCurves;
+
         /** The lane tools on the Lane (outside a lane mode the roll first shows the Lane's mode): Reverse
             (model::reverseLane), Flip (flipLane), More and Less (scaleLane by 2 and 0.5); one step each, "Reverse
             (Tone)". */
@@ -363,7 +389,7 @@ namespace sl::ui::roll
 
         //==========================================================================================
         // Ghosts: what each control would do, made off to the side (never applied). Nothing when there is nothing
-        // to show (no notes selected, nothing to remove, a refused Chop).
+        // to show (no notes selected, nothing to remove, a refused Chop or Divide).
 
         std::optional<model::Clip> previewShape (model::ShapeKey key) const;
         std::optional<model::Clip> previewGen (model::GenKind kind, std::optional<model::GenShape> shape = std::nullopt) const;
@@ -374,6 +400,7 @@ namespace sl::ui::roll
         std::optional<model::Clip> previewDisconnect() const;
         std::optional<model::Clip> previewWalk() const;
         std::optional<model::Clip> previewChop() const;
+        std::optional<model::Clip> previewDivide() const;
         std::optional<model::Clip> previewHumanize() const;
         std::optional<model::Clip> previewStrum (model::StrumDir dir) const;
         std::optional<model::Clip> previewLegato() const;
@@ -537,6 +564,7 @@ namespace sl::ui::roll
             int lane = -1;
             double bpm = 0.0, seconds = 0.0, regionStart = 0.0, regionEnd = 0.0;
             int scope = 0;   // Each note or Across (a menu can change it while the Shapes drawer is open)
+            int divide = 0;  // Divide's count and curves (M8.5: the wheel's badge can change them)
 
             bool operator== (const Seen& o) const noexcept;
         };

@@ -534,6 +534,65 @@ namespace sl::ui::roll
         toast ("Chopped into " + nNotes ((int) (sel.size() + made.size())));
     }
 
+    //==============================================================================================
+    // Divide (M8.5).
+
+    void SelectionTools::setDivideCurves (model::DivideCurves curves)
+    {
+        set.divide.curves = curves;
+        if (writeDivideCurves)
+            writeDivideCurves (curves);
+    }
+
+    model::EditResult SelectionTools::dividePreview() const
+    {
+        return model::divide (*host.doc.current(), ids(), set.divide.count, divideCurves());
+    }
+
+    bool SelectionTools::divide (int count)
+    {
+        const auto before = host.doc.current();
+        const auto sel = ids();
+        if (sel.empty())
+            return false;
+        if (host.doc.rollState().mode != 1)
+        {
+            toast ("Notes are locked in this mode: press 1 Build to divide them", 3200);
+            return false;
+        }
+        const int by = std::clamp (count, 1, model::kMaxDivide);
+        set.divide.count = by;
+        if (by == 1)
+            return false;   // one piece is the note itself
+        auto r = model::divide (*before, sel, by, divideCurves());
+
+        // the pieces made join the selection; those past the clip end (of a note held over it) play nothing there
+        std::unordered_set<std::string> old;
+        for (const auto& n : before->notes)
+            old.insert (n->id);
+        const double end = RollGeometry::totalBeats (*before);
+        std::vector<std::string> made;
+        int silent = 0;
+        for (const auto& n : r.clip.notes)
+            if (old.count (n->id) == 0)
+            {
+                made.push_back (n->id);
+                silent += before->loop && ! r.refused && n->s >= end ? 1 : 0;
+            }
+        const std::string primary = host.doc.rollState().primary;
+        if (! act (std::move (r), "Divide (\xc3\xb7" + std::to_string (by) + ")"))
+            return false;
+        auto all = sel;
+        all.insert (all.end(), made.begin(), made.end());
+        host.doc.setSelection (std::move (all), primary);
+        const std::string text = "Divided into " + std::to_string (sel.size() + made.size()) + " pieces";
+        if (silent > 0)
+            toast (text + ". " + std::to_string (silent) + (silent == 1 ? " starts" : " start") + " after the clip's end and will not play", 4000);
+        else
+            toast (text);
+        return true;
+    }
+
     void SelectionTools::laneTool (const std::string& name, const std::function<model::Clip (const model::Clip&, core::LaneId)>& make)
     {
         if (ids().empty())
@@ -1025,6 +1084,16 @@ namespace sl::ui::roll
         return std::move (r.clip);
     }
 
+    std::optional<model::Clip> SelectionTools::previewDivide() const
+    {
+        if (ids().empty() || host.doc.rollState().mode != 1 || set.divide.count < 2)
+            return std::nullopt;
+        auto r = dividePreview();
+        if (r.refused)
+            return std::nullopt;
+        return std::move (r.clip);
+    }
+
     std::optional<model::Clip> SelectionTools::previewHumanize() const
     {
         if (ids().empty())
@@ -1128,7 +1197,7 @@ namespace sl::ui::roll
             "A repeating shape at a musical rate (1 bar to 1/64), riding on top of the drawing",
             "Random movement that lands on a musical grid, and stays the same until you Re-roll",
             "Join the selected notes with slides: Nearest, Furthest or Random",
-            "Walk, Chop, Reverse, Flip, More, Less, Select similar, Humanize, Strum and Legato",
+            "Walk, Chop, Divide, Reverse, Flip, More, Less, Select similar, Humanize, Strum and Legato",
         };
         constexpr int kLaneBoxWidth = 150, kButtonHeight = 24, kGap = 4;
 
@@ -1300,7 +1369,7 @@ namespace sl::ui::roll
     {
         return clip == o.clip && ids == o.ids && primary == o.primary && mode == o.mode && lane == o.lane && juce::exactlyEqual (bpm, o.bpm)
             && juce::exactlyEqual (seconds, o.seconds) && juce::exactlyEqual (regionStart, o.regionStart) && juce::exactlyEqual (regionEnd, o.regionEnd)
-            && scope == o.scope;
+            && scope == o.scope && divide == o.divide;
     }
 
     void SelectionBar::sync()
@@ -1350,7 +1419,8 @@ namespace sl::ui::roll
             const auto& rs = tools.rollSettings();
             const auto shownState = tools.rollState();
             Seen now { tools.clip(), ids, shownState.primary, shownState.mode, core::laneIndex (tools.lane()), rs.bpm, rs.sampleSeconds,
-                       rs.inst.region.start, rs.inst.region.end, static_cast<int> (rs.scope) };
+                       rs.inst.region.start, rs.inst.region.end, static_cast<int> (rs.scope),
+                       2 * st.divide.count + (tools.divideCurves() == model::DivideCurves::repeat ? 1 : 0) };
             if (rebuilt || ! (now == seen))
             {
                 seen = std::move (now);

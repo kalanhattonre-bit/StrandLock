@@ -61,7 +61,7 @@ namespace sl::ui::roll
                 && a.roll.mode == b.roll.mode && a.roll.subLane == b.roll.subLane && sameNode (a.roll.activeNode, b.roll.activeNode)
                 && samePicks (a.roll.picks, b.roll.picks) && a.nodes == b.nodes
                 && a.free == b.free && a.ghost == b.ghost && sameReadout (a.readout, b.readout) && sameBox (a.box, b.box)
-                && a.liveTemplate == b.liveTemplate;
+                && a.divide == b.divide && a.liveTemplate == b.liveTemplate;
         }
 
         bool isGrid (double beats) noexcept
@@ -107,9 +107,30 @@ namespace sl::ui::roll
 
         void mouseUp (const juce::MouseEvent&) override { view.release(); }
 
+        // M8.5: the pointer leaving the selected notes takes the Divide preview away
+        void mouseMove (const juce::MouseEvent& e) override { view.divideHover (e.position); }
+        void mouseExit (const juce::MouseEvent& e) override { view.divideHover (e.position); }
+
     private:
         /** The event's own time (milliseconds since 1970, as the prototype's Date.now ()). */
         static double timeOf (const juce::MouseEvent& e) { return (double) e.eventTime.toMilliseconds(); }
+
+        RollView& view;
+    };
+
+    //==============================================================================================
+    /** The pointer on the Divide badge and off it again (M8.5): the badge covers the canvas, which hears nothing there. */
+    class RollView::BadgeWatch final : public juce::MouseListener
+    {
+    public:
+        explicit BadgeWatch (RollView& v) : view (v) { view.badge->addMouseListener (this, true); }
+        ~BadgeWatch() override { view.badge->removeMouseListener (this); }
+
+        void mouseMove (const juce::MouseEvent& e) override { hover (e); }
+        void mouseExit (const juce::MouseEvent& e) override { hover (e); }
+
+    private:
+        void hover (const juce::MouseEvent& e) { view.divideHover (e.getEventRelativeTo (view.canvas.get()).position); }
 
         RollView& view;
     };
@@ -504,7 +525,7 @@ namespace sl::ui::roll
             && mode == o.mode && lane == o.lane && exactlyEqual (snap, o.snap) && key == o.key && scale == o.scale
             && refreshMode == o.refreshMode && glideMode == o.glideMode && exactlyEqual (glideTime, o.glideTime)
             && exactlyEqual (vibRate, o.vibRate) && exactlyEqual (bpm, o.bpm) && bars == o.bars && beatsPerBar == o.beatsPerBar
-            && decor == o.decor;
+            && exactlyEqual (shownBeats, o.shownBeats) && decor == o.decor;
     }
 
     RollHost RollView::makeHost()
@@ -547,7 +568,9 @@ namespace sl::ui::roll
           processor (p),
           gestures (std::make_unique<RollGestures> (makeHost())),
           tools (std::make_unique<SelectionTools> (makeToolHost(), *gestures)),
+          divide (std::make_unique<DivideGesture> (*gestures, *tools)),
           canvas (std::make_unique<Canvas> (*this)),
+          badge (std::make_unique<DivideBadge> (t)),
           ruler (t, gestures->geometry()),
           piano (t, gestures->geometry())
     {
@@ -579,6 +602,35 @@ namespace sl::ui::roll
         // the selection tools draw their ghosts here
         tools->setGhosts (&ghosts);
 
+        // Divide (M8.5): the badge over the roll, and Slice or Repeat as the person left it, in every window
+        tools->readDivideCurves = [this]
+        { return processor.getUserSettings().divideRepeats() ? model::DivideCurves::repeat : model::DivideCurves::slice; };
+        tools->writeDivideCurves = [this] (model::DivideCurves c) { processor.getUserSettings().setDivideRepeats (c == model::DivideCurves::repeat); };
+        addChildComponent (*badge);
+        badgeWatch = std::make_unique<BadgeWatch> (*this);
+        badge->onCurves = [this] (int i)
+        {
+            tools->setDivideCurves (i == 1 ? model::DivideCurves::repeat : model::DivideCurves::slice);
+            showDivide();
+            changed();   // the bar's Divide panel shows it too
+        };
+        badge->onTyped = [this] (const juce::String& text)
+        {
+            // Enter in the number box divides, as Enter does with Keys on
+            const int n = text.getIntValue();
+            if (n < 1)
+            {
+                cancelDivide();
+                toast ("Type a number from 1 to 128");
+                return;
+            }
+            divide->setCount (n);
+            (void) divide->commit();
+            showDivide();
+            changed();
+        };
+        badge->onTypingLeft = [this] { cancelDivide(); };
+
         // a key pressed on the piano plays until the mouse lets go (sl-ui.js liveOn / liveOff)
         // M8 W3: they are keys played live, so Rec records them (an audition while a note is dragged it does not)
         piano.onPress = [this] (int pitch) { processor.getCommandQueue().push (doc::UiCommand::keyOn (pitch, kPianoVelocity)); };
@@ -594,6 +646,7 @@ namespace sl::ui::roll
     {
         // the menu goes first: it sits on MainView and listens to the desktop's mouse
         menuPanel.reset();
+        divide->cancel();
         // the window closed in the middle of a drag: the gesture ends as a release would (its undo step), with
         // nobody left to tell; a live slider session of the selection bar ends the same way
         onToast = nullptr;
@@ -630,6 +683,12 @@ namespace sl::ui::roll
 
     void RollView::refresh()
     {
+        // M8.5: Undo, a key, a project or a recorded note changed what the Divide preview was opened on
+        if (divide->isOpen() && divide->isStale())
+            divide->cancel();
+        if (divide->isOpen() != badge->isVisible())
+            showDivide();
+
         // A ghost made from another clip, selection or mode than the document holds now no longer shows what a click
         // would do: Undo, Redo, Escape, a key or a state load changed them under it (review R5T-1). The prototype draws
         // its drawer again on each of these, which takes a drawer button's ghost away; here every ghost goes, and the
@@ -666,6 +725,7 @@ namespace sl::ui::roll
         next.snap = set.snap;
         next.readout = gestures->readout();
         next.box = gestures->box();
+        next.divide = divide->isOpen() ? divide->count() : 0;
         next.liveTemplate = processor.getInstState().liveTemplate;
         next.decor = &decor;
         next.decorKey = decor.key (set.inst);
@@ -742,6 +802,7 @@ namespace sl::ui::roll
         k.bpm = geo.getBpm();
         k.bars = state.clip != nullptr ? state.clip->bars : 0;
         k.beatsPerBar = state.clip != nullptr ? state.clip->beatsPerBar : 0;
+        k.shownBeats = geo.shownBeats();
         k.decor = state.decorKey;
         return k;
     }
@@ -921,6 +982,12 @@ namespace sl::ui::roll
     void RollView::mouseWheelMove (const juce::MouseEvent& e, const juce::MouseWheelDetails& w)
     {
         const auto onCanvas = e.getEventRelativeTo (canvas.get());
+        const bool zooms = e.mods.isCtrlDown() || e.mods.isCommandDown();
+        // Shift can turn the wheel sideways on some systems; a sideways wheel of its own scrolls as before
+        const double turned = std::abs (w.deltaY) >= std::abs (w.deltaX) || ! e.mods.isShiftDown() ? (double) w.deltaY : (double) w.deltaX;
+        const bool sideways = std::abs (w.deltaX) > std::abs (w.deltaY) && ! e.mods.isShiftDown();
+        if (! zooms && ! sideways && e.originalComponent != &piano && divideWheel (onCanvas.position, turned, e.mods.isShiftDown()))
+            return;
         wheel ((double) w.deltaX, (double) w.deltaY, e.mods.isCtrlDown() || e.mods.isCommandDown(), e.mods.isShiftDown(),
                (double) onCanvas.position.x, e.originalComponent == &piano);
     }
@@ -1021,6 +1088,17 @@ namespace sl::ui::roll
             gestures->pointerUp();
         closeMenu();   // a press on the roll closes the menu and does what it does (sl-ui.js rollDown)
         const auto p = getGeometry().toRoll ((double) at.x, (double) at.y);
+        // M8.5: a click while the Divide badge shows divides (off the selected notes the preview goes, and the press goes on)
+        if (divide->isOpen())
+        {
+            const bool taken = divide->press (p.x, p.y, isOnBadge (at));
+            showDivide();
+            if (taken)
+            {
+                changed();
+                return;
+            }
+        }
         gestures->pointerDown (p.x, p.y, modsOf (mods), timeMs);
         changed();
     }
@@ -1048,6 +1126,7 @@ namespace sl::ui::roll
             onPress();
         if (gestures->isDragging())
             return;
+        cancelDivide();
         // sl-ui.js contextmenu: the note there is selected (or made the primary one), then the menu lists what applies
         const auto p = getGeometry().toRoll ((double) at.x, (double) at.y);
         ownMenu = false;
@@ -1066,7 +1145,120 @@ namespace sl::ui::roll
         {
             release();
             closeMenu();
+            cancelDivide();
         }
+    }
+
+    //==============================================================================================
+    // Divide with the wheel (M8.5).
+
+    bool RollView::isOnBadge (juce::Point<float> at) const
+    {
+        // the badge and the way to it from the point it stands beside
+        return badge->isVisible() && badge->getBounds().expanded (20).toFloat().contains (at + canvas->getPosition().toFloat());
+    }
+
+    void RollView::showDivide()
+    {
+        const bool open = divide->isOpen();
+        if (open)
+        {
+            badge->show (divide->count(), tools->divideCurves() == model::DivideCurves::repeat);
+            // up and right of the pointer, inside the roll; under it when there is no room above
+            const auto area = canvas->getBounds().reduced (4);
+            const auto at = (badgeAt + canvas->getPosition().toFloat()).roundToInt();
+            const int w = badge->preferredWidth(), h = DivideBadge::height;
+            const int above = at.y - h - 12;
+            const int y = above >= area.getY() ? above : at.y + 16;
+            badge->setBounds (juce::jlimit (area.getX(), juce::jmax (area.getX(), area.getRight() - w), at.x + 14),
+                              juce::jlimit (area.getY(), juce::jmax (area.getY(), area.getBottom() - h), y), w, h);
+        }
+        if (open != badge->isVisible())
+        {
+            badge->setVisible (open);
+            showHint (open ? juce::String ("DIVIDE: wheel = one piece more or fewer, Shift + wheel = 2, 3, 4, 6, 8, 12, 16 ... 128, a click = divide, "
+                                           "off the note = never mind. Double-click the number to type it (or just type it while Keys is on).")
+                           : juce::String());
+        }
+    }
+
+    bool RollView::divideWheel (juce::Point<float> at, double deltaY, bool shift)
+    {
+        if (badge->isTyping())
+            return true;   // the number is being typed: the wheel waits
+        const bool wasOpen = divide->isOpen(), onBadge = isOnBadge (at);
+        if (! onBadge && ! canvas->getLocalBounds().toFloat().contains (at))
+            return false;
+        const auto p = getGeometry().toRoll ((double) at.x, (double) at.y);
+        const bool taken = divide->wheel (p.x, p.y, deltaY, shift, onBadge);
+        if (! taken && ! wasOpen)
+            return false;
+        if (taken && ! wasOpen)
+            closeMenu();
+        if (taken && ! onBadge)
+            badgeAt = at;   // beside the pointer; on the badge it stays where it is
+        showDivide();
+        refresh();
+        return taken;
+    }
+
+    void RollView::divideHover (juce::Point<float> at)
+    {
+        if (! divide->isOpen() || badge->isTyping())
+            return;
+        const bool onRoll = canvas->getLocalBounds().toFloat().contains (at), onBadge = isOnBadge (at);
+        const auto p = getGeometry().toRoll ((double) at.x, (double) at.y);
+        if (! onRoll && ! onBadge)
+            divide->cancel();
+        else
+            (void) divide->move (p.x, p.y, onBadge);
+        if (! divide->isOpen())
+        {
+            showDivide();
+            refresh();
+        }
+    }
+
+    bool RollView::divideKey (const juce::KeyPress& key)
+    {
+        const auto mods = key.getModifiers();
+        if (! divide->isOpen() || mods.isCommandDown() || mods.isCtrlDown() || mods.isAltDown())
+            return false;
+        const int code = key.getKeyCode();
+        int digit = code >= '0' && code <= '9' && ! mods.isShiftDown() ? code - '0' : -1;
+        const int pad[] = { juce::KeyPress::numberPad0, juce::KeyPress::numberPad1, juce::KeyPress::numberPad2, juce::KeyPress::numberPad3,
+                            juce::KeyPress::numberPad4, juce::KeyPress::numberPad5, juce::KeyPress::numberPad6, juce::KeyPress::numberPad7,
+                            juce::KeyPress::numberPad8, juce::KeyPress::numberPad9 };
+        for (int i = 0; i < 10; ++i)
+            if (code == pad[i])
+                digit = i;
+
+        bool divided = false;
+        if (digit >= 0)
+            divide->typeDigit (digit);
+        else if (code == juce::KeyPress::backspaceKey)
+            divide->backspace();
+        else if (code == juce::KeyPress::returnKey)
+            divided = divide->commit();
+        else if (code == juce::KeyPress::escapeKey)
+            divide->cancel();
+        else
+            return false;
+        showDivide();
+        if (divided)
+            changed();
+        else
+            refresh();
+        return true;
+    }
+
+    void RollView::cancelDivide()
+    {
+        if (! divide->isOpen())
+            return;
+        divide->cancel();
+        showDivide();
+        refresh();
     }
 
     //==============================================================================================

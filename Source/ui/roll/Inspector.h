@@ -139,7 +139,6 @@ namespace sl::ui::roll
         model::NotePtr primary() const;
         std::vector<std::string> selectedIds() const;
         std::optional<NodeCtx> nodeCtx() const;
-        double total() const;
         int beatsPerBar() const;
 
         void commitStart (const juce::String&);

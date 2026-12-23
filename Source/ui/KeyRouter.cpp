@@ -73,6 +73,12 @@ namespace sl::ui
         if (! keeps (key, keysOn))
             return false;
 
+        if (actions.divideKey && actions.divideKey (key))
+        {
+            toggleKeyHeld = Shortcut::none;
+            return true;
+        }
+
         const auto run = [] (const std::function<void()>& fn)
         {
             if (fn)
@@ -107,6 +113,8 @@ namespace sl::ui
                     actions.setMode (hit.mode);
                 break;
             case Shortcut::none:
+                if (actions.noteKey)
+                    (void) actions.noteKey (key);
                 break;
         }
         // Keys on: StrandLock keeps every key it gets but Space (M0's rule), shortcut or not.

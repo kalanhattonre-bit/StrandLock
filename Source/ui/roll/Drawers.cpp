@@ -1,5 +1,6 @@
 #include "Drawers.h"
 
+#include "Inspector.h"
 #include "InspectorText.h"
 #include "RollView.h"
 
@@ -575,6 +576,8 @@ namespace sl::ui::roll
         };
         toolButton ("Walk" + kEllipsis, "Spread a value from the first selected note to the last, e.g. each note reads further into the sound", Tool::walk);
         toolButton ("Chop" + kEllipsis, "Split each selected note into repeats at a rate", Tool::chop);
+        toolButton ("Divide" + kEllipsis, "Split each selected note into equal pieces of its own length, 1 to 128 (the mouse wheel over a selected note does it too)",
+                    Tool::divide);
         separator();
         addAndMakeVisible (laneCaption);
         buttons.push_back (&addButton ("Reverse", "Play the lane's line backwards in time", [this] { tools.reverse(); edited(); },
@@ -639,9 +642,9 @@ namespace sl::ui::roll
         const auto L = tools.lane();
         laneCaption.setText (laneNameOf (L) + ":");
         const auto tool = tools.settings().tool;
-        const juce::String names[] = { "Walk" + kEllipsis, "Chop" + kEllipsis, "Humanize" + kEllipsis, "Strum" + kEllipsis };
-        const Tool kinds[] = { Tool::walk, Tool::chop, Tool::humanize, Tool::strum };
-        for (int i = 0; i < 4; ++i)
+        const juce::String names[] = { "Walk" + kEllipsis, "Chop" + kEllipsis, "Divide" + kEllipsis, "Humanize" + kEllipsis, "Strum" + kEllipsis };
+        const Tool kinds[] = { Tool::walk, Tool::chop, Tool::divide, Tool::humanize, Tool::strum };
+        for (int i = 0; i < 5; ++i)
             getButton (names[i]).setToggleState (tool == kinds[i], juce::dontSendNotification);
         // the lane tools' tooltips name the lane (and on Travel what they do to its direction)
         const bool travel = L == core::LaneId::travel;
@@ -972,6 +975,99 @@ namespace sl::ui::roll
         };
 
         //==========================================================================================
+        /** Divide (M8.5): how many pieces (type 1 to 128), Slice or Repeat, the Divide button and what it would make. Notes
+            are locked in the lane modes, so there it says to press Build. */
+        class DividePanel final : public ToolPanel
+        {
+        public:
+            DividePanel (const Theme& t, SelectionTools& st, RollView& rv, std::function<void()> e) : ToolPanel (t, st, rv, std::move (e))
+            {
+                own (owned, *this, std::make_unique<Caption> (theme, "Divide", Caption::Style::label));
+                count = &own (owned, *this, std::make_unique<InspectorField> (theme, "into", "pieces",
+                                                                              "How many equal pieces each selected note becomes: 1 to 128"));
+                count->setComponentID ("divide-count");
+                count->setBoxWidth (46);
+                count->setSize (count->preferredWidth(), kItemHeight);
+                count->onCommit = [this] (const juce::String& text) { typed (text); };
+                curves = &own (owned, *this, std::make_unique<SegButtons> (theme, juce::StringArray ("Slice", "Repeat"), 0));
+                curves->getButton (0).setTooltip ("Each piece plays its own part of the note's lines, so together they draw what the note drew");
+                curves->getButton (1).setTooltip ("Each piece plays all of the note's lines, squeezed to its length");
+                curves->onPick = [this] (int i)
+                {
+                    tools.setDivideCurves (i == 1 ? model::DivideCurves::repeat : model::DivideCurves::slice);
+                    sync();
+                };
+                hooks.add (curves->getButton (0), {});
+                hooks.add (curves->getButton (1), {});
+                auto go = std::make_unique<FlatButton> (theme, "Divide");
+                go->setToggleState (true, juce::dontSendNotification);
+                go->setTooltip ("Divide the selected notes (one undo step)");
+                go->onClick = [this]
+                {
+                    (void) tools.divide (tools.settings().divide.count);
+                    if (edited)
+                        edited();
+                };
+                button = &own (owned, *this, std::move (go));
+                hooks.add (*button, [this] { return tools.previewDivide(); });
+                note = std::make_unique<NoteText> (theme, false);
+                addAndMakeVisible (*note);
+                sync();
+            }
+
+            int heightFor (int width) override { return layoutItems (items (width), width, false); }
+
+            void sync() override
+            {
+                const int by = tools.settings().divide.count, selected = (int) tools.ids().size();
+                count->setValue (juce::String (by));
+                curves->setSelected (tools.divideCurves() == model::DivideCurves::repeat ? 1 : 0);
+                const bool locked = tools.rollState().mode != 1;
+                const auto r = tools.dividePreview();
+                button->setEnabled (! locked && ! r.refused && by > 1);
+                note->setWarn (! locked && r.refused);
+                if (locked)
+                    note->setText ("Notes are locked in this mode. Press 1 Build to divide them.");
+                else if (r.refused)
+                    note->setText (kWarning + "That would make " + str (core::jsNumberToString (r.count)) + " notes; the limit is "
+                                   + juce::String (model::kMaxClipNotes) + ". Divide by less, or select fewer notes.");
+                else if (by == 1)
+                    note->setText ("One piece is the note as it is. Type 2 to 128.");
+                else
+                    note->setText ("The " + str (nNotes (selected)) + " become " + juce::String (selected * by)
+                                   + " pieces. Or turn the mouse wheel over a selected note, then click.");
+                resized();
+            }
+
+        protected:
+            std::vector<FlowItem> items (int width) override
+            {
+                std::vector<FlowItem> out;
+                for (auto& c : owned)
+                    out.push_back (itemFor (*c));
+                const int inner = juce::jmax (40, width - 2 * kSubPadX);
+                out.push_back ({ note.get(), juce::jmin (inner, note->naturalWidth()), note->heightFor (inner), false });
+                return out;
+            }
+
+        private:
+            void typed (const juce::String& text)
+            {
+                // "7", or as the badge writes it
+                const auto digits = text.retainCharacters ("0123456789");
+                if (const int v = digits.substring (0, 6).getIntValue(); v > 0)
+                    tools.settings().divide.count = juce::jmin (v, model::kMaxDivide);
+                else
+                    tools.toast ("Type a number from 1 to 128");
+                sync();
+            }
+
+            InspectorField* count = nullptr;
+            SegButtons* curves = nullptr;
+            FlatButton* button = nullptr;
+        };
+
+        //==========================================================================================
         /** Humanize (T4): Timing, Velocity, Volume and Tone, the Humanize and Re-roll buttons. */
         class HumanizePanel final : public ToolPanel
         {
@@ -1095,6 +1191,7 @@ namespace sl::ui::roll
         {
             case ToolSettings::Tool::walk:     return std::make_unique<WalkPanel> (t, st, rv, std::move (edited));
             case ToolSettings::Tool::chop:     return std::make_unique<ChopPanel> (t, st, rv, std::move (edited));
+            case ToolSettings::Tool::divide:   return std::make_unique<DividePanel> (t, st, rv, std::move (edited));
             case ToolSettings::Tool::humanize: return std::make_unique<HumanizePanel> (t, st, rv, std::move (edited));
             case ToolSettings::Tool::strum:    return std::make_unique<StrumPanel> (t, st, rv, std::move (edited));
             case ToolSettings::Tool::none:     break;

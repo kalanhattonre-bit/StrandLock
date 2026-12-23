@@ -27,6 +27,7 @@
 #include "ui/KeyRouter.h"
 #include "ui/SoundBanner.h"
 #include "ui/Toast.h"
+#include "ui/LiveKeys.h"
 #include "ui/roll/Inspector.h"
 #include "ui/roll/RollView.h"
 #include "ui/strip/WaveStrip.h"
@@ -100,6 +101,10 @@ namespace sl::ui
 
         /** A key went up (the editor's keyStateChanged). */
         void keyReleased();
+
+        /** The computer keys that play (M8.5). letGoKeys: the window lost the keyboard, or Keys went off. */
+        LiveKeys& getLiveKeys() noexcept { return liveKeys; }
+        void letGoKeys() { liveKeys.letGo(); }
 
         /** The editor's timer: the host's tempo, the roll (what the document holds now), the Diagnostics page, the
             loaded sound, the Region and the banner. */
@@ -280,6 +285,7 @@ namespace sl::ui
         std::unique_ptr<SoundBanner> soundBanner;   // M7 V3
         std::unique_ptr<Toast> toast;
         KeyRouter keyRouter;
+        LiveKeys liveKeys;   // M8.5
 
         int openTabIndex = sampleTab;
         bool folded = false;

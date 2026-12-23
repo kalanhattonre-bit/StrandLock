@@ -18,6 +18,7 @@ namespace sl::state
         const char* const kPinsKey = "dicePins";   // the Dice fields pinned, comma separated (M6)
         const char* const kLibraryKey = "libraryOn";   // the sound library (M7): off unless turned on
         const char* const kLastPresetKey = "lastSoundPreset";   // M8
+        const char* const kDivideKey = "divideRepeats";         // M8.5
 
         /** The names that are Dice fields, each once, in their order. */
         std::vector<std::string> onlyDiceFields (const std::vector<std::string>& names)
@@ -169,6 +170,19 @@ namespace sl::state
         if (properties->getValue (kLastPresetKey) == text)
             return;
         properties->setValue (kLastPresetKey, text);
+        changed();
+    }
+
+    bool UserSettings::divideRepeats() const
+    {
+        return properties->getBoolValue (kDivideKey, false);
+    }
+
+    void UserSettings::setDivideRepeats (bool repeat)
+    {
+        if (properties->getBoolValue (kDivideKey, false) == repeat)
+            return;
+        properties->setValue (kDivideKey, repeat);
         changed();
     }
 

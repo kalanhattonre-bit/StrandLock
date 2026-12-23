@@ -7,8 +7,9 @@ One section per part (P1 to P4, then Fix). Each part keeps its Progress list cur
 ### Progress
 
 - Done: `model::divide` and its test; the short fades of pieces and their test; the fixture budget (8 MB).
-- Next: the wheel gesture and its badge, the Tools drawer's Divide panel, the computer keys, notes past the clip end,
-  their tests and pictures.
+- Written, waiting for its first build: the wheel gesture and its badge, the Tools drawer's Divide panel, the computer
+  keys, notes past the clip end, and their tests and pictures.
+- Next: the first build's findings, the pictures, the figures and the hand-off below.
 
 ### Decisions
 

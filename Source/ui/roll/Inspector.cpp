@@ -299,12 +299,6 @@ namespace sl::ui::roll
         return ids;
     }
 
-    double Inspector::total() const
-    {
-        const auto c = clip();
-        return c != nullptr ? RollGeometry::totalBeats (*c) : 16.0;
-    }
-
     int Inspector::beatsPerBar() const
     {
         // the clip's, as the ruler and the drag's readout count them (fix pass F5)
@@ -580,9 +574,11 @@ namespace sl::ui::roll
             sync (bpm);
             return;
         }
-        const double d = *b - P->s, T = total();
-        act (model::editNotes (*clip(), model::Ids (selectedIds()),
-                               [d, T] (model::Note& n, const model::Note&) { n.s = clampD (n.s + d, 0.0, std::max (0.0, T - n.l)); }),
+        const double d = *b - P->s;
+        const auto c = clip();
+        act (model::editNotes (*c, model::Ids (selectedIds()),
+                               [d, &c] (model::Note& n, const model::Note&)
+                               { n.s = clampD (n.s + d, 0.0, RollGeometry::latestStart (*c, n.s, n.l)); }),
              "Type start");
     }
 
@@ -595,10 +591,12 @@ namespace sl::ui::roll
             sync (bpm);
             return;
         }
-        const double len = *l, T = total();
-        act (model::editNotes (*clip(), model::Ids (selectedIds()),
-                               [len, T] (model::Note& n, const model::Note&)
-                               { n.l = clampD (len, model::kMinLen, std::max (model::kMinLen, T - n.s)); }),
+        const double len = *l;
+        const auto c = clip();
+        // to the clip end, or (M8.5) up to one loop while the clip holds notes over the loop end
+        act (model::editNotes (*c, model::Ids (selectedIds()),
+                               [len, &c] (model::Note& n, const model::Note&)
+                               { n.l = clampD (len, model::kMinLen, std::max (model::kMinLen, RollGeometry::longestNote (*c, n.s))); }),
              "Type length");
     }
 

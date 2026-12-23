@@ -555,11 +555,102 @@ namespace sl::ui::roll
 
     void RollPainter::paintOverlay (juce::Graphics& g) const
     {
+        paintCarried (g);
         paintLiveTag (g);
         paintLinks (g);
         paintHandles (g);
+        paintDivide (g);
         paintGhost (g);
         paintBox (g);
+    }
+
+    //==============================================================================================
+    // M8.5: a note held over the clip end, and the cuts of the open Divide preview.
+
+    std::vector<juce::Point<float>> RollPainter::carriedLine (const model::Note& n) const
+    {
+        std::vector<juce::Point<float>> out;
+        const double beats = s.clip != nullptr ? RollGeometry::carriedBeats (*s.clip, n) : 0.0;
+        if (! (beats > 0.0))
+            return out;
+        const auto& geo = *s.geo;
+        const NoteGeom& G = geo.geom (n);
+        const int K = G.K;
+        if (K < 2 || (int) G.base.size() != K || (int) G.vib.size() != K)
+            return out;
+        // the note's own line, one loop earlier: from the clip end's place in the note to where the note stops
+        const double bw = geo.beatWidth(), rh = geo.rowHeight(), base = geo.cy (n.p);
+        const double from = RollGeometry::totalBeats (*s.clip) - n.s, to = from + beats;
+        const auto at = [&] (double b)
+        {
+            const double f = clampD (b / n.l, 0.0, 1.0) * (double) (K - 1);
+            const auto i = (std::size_t) std::min ((double) (K - 2), std::floor (f));
+            const double w = f - (double) i;
+            const double semis = (1.0 - w) * ((double) G.base[i] + (double) G.vib[i]) + w * ((double) G.base[i + 1] + (double) G.vib[i + 1]);
+            return pt ((b - from) * bw, base - semis * rh);
+        };
+        out.push_back (at (from));
+        for (int i = 0; i < K; ++i)
+            if (const double b = n.l * (double) i / (double) (K - 1); b > from && b < to)
+                out.push_back (at (b));
+        out.push_back (at (to));
+        return out;
+    }
+
+    void RollPainter::paintCarried (juce::Graphics& g) const
+    {
+        if (s.clip == nullptr || s.geo == nullptr || ! RollGeometry::holdsOver (*s.clip))
+            return;
+        for (const auto& n : s.clip->notes)
+        {
+            const auto line = carriedLine (*n);
+            if (line.size() < 2)
+                continue;
+            juce::Path path;
+            path.startNewSubPath (line.front());
+            for (std::size_t i = 1; i < line.size(); ++i)
+                path.lineTo (line[i]);
+            const bool sel = s.isSelected (n->id);
+            g.setColour ((*s.colours)[sel ? Tok::noteLineSel : Tok::noteLine].withAlpha (sel ? 0.45f : 0.32f));
+            g.strokePath (path, juce::PathStrokeType (2.4f));
+            ring (g, around ((double) line.back().x, (double) line.back().y, 3.5).toFloat(), 1.5f);   // where the note stops
+        }
+    }
+
+    std::vector<double> RollPainter::divideCuts (const model::Note& n) const
+    {
+        std::vector<double> out;
+        if (s.divide < 2 || s.geo == nullptr)
+            return out;
+        const double bw = s.geo->beatWidth(), gap = n.l * bw / (double) s.divide;
+        const int every = gap >= 3.0 ? 1 : (int) std::min ((double) s.divide, std::ceil (3.0 / std::max (1e-6, gap)));
+        for (int k = every; k < s.divide; k += every)
+            out.push_back ((n.s + n.l * (double) k / (double) s.divide) * bw);
+        return out;
+    }
+
+    void RollPainter::paintDivide (juce::Graphics& g) const
+    {
+        if (s.divide < 2 || s.clip == nullptr || s.geo == nullptr)
+            return;
+        const auto& geo = *s.geo;
+        g.setColour ((*s.colours)[Tok::ghost].withAlpha (0.95f));
+        for (const auto& n : s.clip->notes)
+        {
+            if (! s.isSelected (n->id))
+                continue;
+            const auto cuts = divideCuts (*n);
+            const float width = cuts.size() > 1 && cuts[1] - cuts[0] < 6.0 ? 1.0f : 1.6f;
+            juce::Path lines;
+            for (const double x : cuts)
+            {
+                const double y = geo.baseYAt (*n, (x / geo.beatWidth() - n->s) / n->l), reach = std::max (9.0, geo.rowHeight() * 0.8);
+                lines.startNewSubPath (pt (x, y - reach));
+                lines.lineTo (pt (x, y + reach));
+            }
+            if (! cuts.empty())
+                g.strokePath (lines, juce::PathStrokeType (width));
+        }
     }
 
     std::optional<juce::Rectangle<double>> RollPainter::liveTag() const
@@ -854,6 +945,26 @@ namespace sl::ui::roll
 
         if (const auto tag = liveTag())
             out.push_back (tag->expanded (2.0));
+
+        // M8.5: the ghosts of notes held over the clip end, and the Divide preview's cuts
+        for (const auto& n : s.clip->notes)
+        {
+            const auto line = carriedLine (*n);
+            if (! line.empty())
+            {
+                float left = line.front().x, right = left, top = line.front().y, bottom = top;
+                for (const auto& p : line)
+                {
+                    left = std::min (left, p.x);
+                    right = std::max (right, p.x);
+                    top = std::min (top, p.y);
+                    bottom = std::max (bottom, p.y);
+                }
+                out.push_back (juce::Rectangle<float>::leftTopRightBottom (left, top, right, bottom).expanded (6.0f).toDouble());
+            }
+            if (s.divide > 1 && s.isSelected (n->id))
+                out.push_back (noteBounds (*n));
+        }
 
         // the primary note's slide diamonds and segment diamonds, the nodes of the notes whose nodes show
         const auto P = s.noteById (s.roll.primary);

@@ -656,7 +656,6 @@ namespace sl::ui::roll
                     d.moved = true;
                 if (! d.moved)
                     return;
-                const double T = total();
                 model::Clip next = model::editNotes (*d.clip0, model::Ids (d.ids), [&] (model::Note& n, const model::Note&)
                 {
                     for (std::size_t i = 0; i < d.ids.size(); ++i)
@@ -664,7 +663,7 @@ namespace sl::ui::roll
                         if (d.ids[i] != n.id)
                             continue;
                         n.p = clampD (scaleSnap (d.orig[i].second + dp), (double) kMinPitch, (double) kMaxPitch);
-                        n.s = clampD (d.orig[i].first + db, 0.0, std::max (0.0, T - n.l));
+                        n.s = clampD (d.orig[i].first + db, 0.0, RollGeometry::latestStart (*d.clip0, d.orig[i].first, n.l));
                         break;
                     }
                 });
@@ -686,7 +685,9 @@ namespace sl::ui::roll
                 const model::Note* n0 = noteIn (*d.clip0, d.id);
                 if (n0 == nullptr)
                     break;
-                const double l = std::max (minLen(), std::min (total() - n0->s, snapR (b) - n0->s));
+                // the clip end stops it, or (M8.5) one loop while the clip holds notes over the loop end
+                const double l = std::max (minLen(), std::min (RollGeometry::longestNote (*d.clip0, n0->s), snapR (b) - n0->s));
+                const bool over = RollGeometry::carriedBeats (*d.clip0, n0->s, l) > 0.0;
                 model::NotePatch patch;
                 patch.l = l;
                 model::Clip next = model::updateNotes (*d.clip0, d.id, patch);
@@ -695,7 +696,8 @@ namespace sl::ui::roll
                     next = model::setLaneNodes (next, d.id, core::LaneId::pitch, *nd);
                 const auto ctx = formatCtx (n0);
                 show (std::move (next));
-                showReadout (x, y, "Length " + fmtBeats (l) + (nd ? " " + kDot + " end " + laneReadout (core::LaneId::pitch, nd->back().v, ctx) : std::string()));
+                showReadout (x, y, "Length " + fmtBeats (l) + (over ? " " + kDot + " holds over the loop end" : std::string())
+                                       + (nd ? " " + kDot + " end " + laneReadout (core::LaneId::pitch, nd->back().v, ctx) : std::string()));
                 break;
             }
             case Drag::Type::start:
@@ -703,7 +705,9 @@ namespace sl::ui::roll
                 const model::Note* n0 = noteIn (*d.clip0, d.id);
                 if (n0 == nullptr)
                     break;
-                const double ns = clampD (snapR (b), 0.0, d.endBeat - minLen());
+                // a note held over the clip end is one loop long at most
+                const double first = RollGeometry::holdsOver (*d.clip0) ? std::max (0.0, d.endBeat - total()) : 0.0;
+                const double ns = clampD (snapR (b), first, d.endBeat - minLen());
                 model::NotePatch patch;
                 patch.s = ns;
                 patch.l = d.endBeat - ns;

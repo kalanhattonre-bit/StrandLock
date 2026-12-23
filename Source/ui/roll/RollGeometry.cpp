@@ -63,6 +63,11 @@ namespace sl::ui::roll
         if (c == clip)
             return;
         clip = c;
+        shown = clip != nullptr ? totalBeats (*clip) : 0.0;
+        if (clip != nullptr)
+            for (const auto& n : clip->notes)
+                if (carriedBeats (*clip, *n) > 0.0)
+                    shown = std::max (shown, n->s + std::min (n->l, totalBeats (*clip)));
         // Keep the drawn lines of the notes the new clip still holds (a drag changes one or two notes per move);
         // forget the rest once the cache has grown well past the clip.
         const std::size_t notes = clip != nullptr ? clip->notes.size() : 0;
@@ -99,8 +104,22 @@ namespace sl::ui::roll
     //==============================================================================================
     double RollGeometry::contentWidth() const noexcept
     {
-        const double beats = clip != nullptr ? totalBeats (*clip) : 0.0;
-        return std::ceil (beats * bw + 60.0);
+        return std::ceil (shown * bw + 60.0);
+    }
+
+    double RollGeometry::latestStart (const model::Clip& c, double s, double l) noexcept
+    {
+        const double T = totalBeats (c), latest = std::max (0.0, T - l);
+        return holdsOver (c) && s < T && s + l > T ? std::max (latest, s) : latest;
+    }
+
+    double RollGeometry::carriedBeats (const model::Clip& c, double s, double l) noexcept
+    {
+        const double T = totalBeats (c);
+        if (! holdsOver (c) || s < 0.0 || s >= T)
+            return 0.0;
+        const double over = s + std::min (l, T) - T;
+        return over > 1e-6 ? over : 0.0;   // a note that only ends on the clip end crosses nothing, whatever its rounding
     }
 
     double RollGeometry::contentHeight() const noexcept

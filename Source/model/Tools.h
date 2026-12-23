@@ -1,6 +1,6 @@
 #pragma once
 
-// The selection tools (Y2-Y5; sl-model.js "connect" and "tools"): Connect, Disconnect, Walk, Chop, Reverse,
+// The selection tools (Y2-Y5; sl-model.js "connect" and "tools"): Connect, Disconnect, Walk, Chop, Divide (M8.5), Reverse,
 // Flip, More / Less, Select similar, Humanize, Strum and Legato. Each returns a new clip that shares every
 // note it did not act on with the input (copy-on-write, ClipEdit.h); the input is never changed.
 

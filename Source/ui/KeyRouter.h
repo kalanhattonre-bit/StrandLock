@@ -8,8 +8,8 @@
 // The shortcuts with Keys on: Ctrl+Z Undo, Ctrl+Shift+Z and Ctrl+Y Redo, Delete and Backspace delete the selected
 // notes, Ctrl+A selects every note, Ctrl+D duplicates, Ctrl+C / Ctrl+V copy and paste lanes, 1 to 8 pick the mode (the
 // number pad too), Escape clears the selection, B arms Slide into, N switches Nodes (M5). (On a Mac, Cmd stands for
-// Ctrl.) Alt with a key runs nothing. The prototype's A to K note keys and Z / X octave keys are the live keyboard
-// (M8), not here.
+// Ctrl.) Alt with a key runs nothing. The other keys go to the live keyboard (LiveKeys, M8.5: the prototype's A to ; note
+// keys, Z and X). While the Divide badge is open (M8.5) the digits, Backspace, Enter and Escape are its keys first.
 //
 // Message thread only. The editor's keyPressed hands every key to route ().
 
@@ -25,6 +25,12 @@ namespace sl::ui
     {
         std::function<void()> undo, redo, deleteSelection, selectAll, duplicate, copyLanes, pasteLanes, clearSelection, armLink, toggleNodes;
         std::function<void (int mode)> setMode;
+
+        /** M8.5: a key the open Divide badge takes (true) before any shortcut. */
+        std::function<bool (const juce::KeyPress&)> divideKey;
+
+        /** M8.5: a key that is no shortcut, for the live keyboard. */
+        std::function<bool (const juce::KeyPress&)> noteKey;
     };
 
     class KeyRouter

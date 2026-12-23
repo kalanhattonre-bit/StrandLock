@@ -54,6 +54,7 @@ namespace sl::ui::roll
         std::uint64_t decorKey = 0;              // NoteDecor::key of the instrument: what every note's decorations read
         std::optional<Readout> readout;          // the live readout beside the pointer (roll pixels)
         std::optional<RollGestures::Box> box;    // a box being dragged (roll pixels): it selects notes or picks nodes
+        int divide = 0;                          // the open Divide preview's count (M8.5): the selected notes show their cuts; 0 = none
         std::string liveTemplate;                // the note live keys follow (M8 W4): it wears a LIVE tag; empty = none
 
         /** Indexes the clip's notes by id and the selection (call it after setting clip and roll). */
@@ -136,6 +137,14 @@ namespace sl::ui::roll
         /** Where the overlay and the readout draw (roll pixels): what the view repaints when they change. */
         std::vector<juce::Rectangle<double>> overlayBounds (juce::Rectangle<double> visible) const;
 
+        /** The cuts the open Divide preview shows on a selected note (M8.5): the x of each one, in roll pixels, where the
+            pieces would start. Cuts closer than 3 px are thinned out (every second, third ... one shows). */
+        std::vector<double> divideCuts (const model::Note& n) const;
+
+        /** The part of a note held over the clip end (M8.5, 7.11 decision 9), as it plays at the clip's start: the line's
+            points in roll pixels, or none when the note does not cross the end. Drawn faint; no press ever hits it. */
+        std::vector<juce::Point<float>> carriedLine (const model::Note& n) const;
+
         /** The LIVE tag of the note live keys follow (M8 W4): above the note's start, in roll pixels. */
         std::optional<juce::Rectangle<double>> liveTag() const;
 
@@ -155,6 +164,8 @@ namespace sl::ui::roll
 
     private:
         void paintDecorations (juce::Graphics&, const model::Note&, bool selected) const;
+        void paintCarried (juce::Graphics&) const;
+        void paintDivide (juce::Graphics&) const;
         void paintLinks (juce::Graphics&) const;
         void paintHandles (juce::Graphics&) const;
         void paintGhost (juce::Graphics&) const;

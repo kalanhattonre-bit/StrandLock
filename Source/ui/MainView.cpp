@@ -4,6 +4,7 @@
 #include "core/Lanes.h"
 #include "core/Music.h"
 #include "core/Version.h"
+#include "doc/CommandQueue.h"
 #include "params/ParamIds.h"
 #include "ui/Logo.h"
 #include "ui/PresetMenus.h"
@@ -226,9 +227,11 @@ namespace sl::ui
         {
             if (onKeysToggle)
                 onKeysToggle();
-            // sl-ui.js's Keys button says what the keys do now (A to K and Z / X are the live keyboard, M8)
-            showToast (keysOn ? "Keys on: 1 to 8 change mode, Ctrl+Z undo, Delete deletes the selected notes. Space still goes to Cubase."
-                              : "Keys off: every key goes to Cubase");
+            // sl-ui.js's Keys button says what the keys do now
+            if (keysOn)
+                showToast ("Keys on: A to K play notes, Z / X change octave, 1 to 8 change mode, Ctrl+Z undo. Space still goes to Cubase.", 4000);
+            else
+                showToast ("Keys off: every key goes to Cubase");
         };
         for (int i = 0; i < (int) gridSteps.size(); ++i)
             gridBox.addItem (kGridNames[i], i + 1);
@@ -441,7 +444,13 @@ namespace sl::ui
         keys.armLink = [this] { roll.armLink(); };
         keys.toggleNodes = [this] { roll.toggleNodes(); };
         keys.setMode = [this] (int m) { setMode (m); };
+        // M8.5: the open Divide badge's keys, and the computer keys that play (Rec records them, as the piano strip's)
+        keys.divideKey = [this] (const juce::KeyPress& key) { return roll.divideKey (key); };
+        keys.noteKey = [this] (const juce::KeyPress& key) { return liveKeys.press (key); };
         keyRouter.actions = std::move (keys);
+        liveKeys.onKey = [this] (int pitch, double vel) { processor.getCommandQueue().push (doc::UiCommand::keyOn (pitch, vel)); };
+        liveKeys.offKey = [this] (int pitch) { processor.getCommandQueue().push (doc::UiCommand::keyOff (pitch)); };
+        liveKeys.toast = [this] (const juce::String& text) { showToast (text, 2400); };
 
         // Every control bound to a parameter, for the 30 Hz timer (decision 1). The tree never changes after this.
         collectSynced (*this, synced);
@@ -473,6 +482,7 @@ namespace sl::ui
 
     MainView::~MainView()
     {
+        liveKeys.letGo();   // nothing keeps sounding after the window closes
         if (samplePanel != nullptr)
         {
             samplePanel->onLayoutChange = nullptr;
@@ -805,6 +815,7 @@ namespace sl::ui
     void MainView::keyReleased()
     {
         keyRouter.keyReleased();
+        liveKeys.checkHeld();
     }
 
     void MainView::disarmClear()
@@ -869,6 +880,8 @@ namespace sl::ui
     void MainView::setKeysOn (bool on)
     {
         keysOn = on;
+        if (! on)
+            liveKeys.letGo();
         keysButton.setToggleState (on, juce::dontSendNotification);
     }
 
@@ -887,6 +900,8 @@ namespace sl::ui
             tempoText = tempo;
             repaint (topBarArea);
         }
+
+        liveKeys.checkHeld();   // a key up that went to another window
 
         if (uiStateSeen != processor.getUiStateChanges())
         {

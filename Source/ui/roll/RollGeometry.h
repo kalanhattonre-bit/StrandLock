@@ -112,7 +112,8 @@ namespace sl::ui::roll
         // the way a browser keeps a scroller's scroll. The gestures take roll pixels: the view hands them
         // toRoll (its point), and draws at toView (a roll point).
 
-        /** The roll's size in whole pixels (sl-ui.js sizeSpacer): the clip's beats plus 60 px across, every row down. */
+        /** The roll's size in whole pixels (sl-ui.js sizeSpacer): the clip's beats plus 60 px across, every row down.
+            While a note is held over the clip end (M8.5) the roll is wide enough to show where it ends. */
         double contentWidth() const noexcept;
         double contentHeight() const noexcept;
 
@@ -166,6 +167,32 @@ namespace sl::ui::roll
 
         /** The clip's length in beats (bars x beats per bar). */
         static double totalBeats (const model::Clip& c) noexcept { return (double) c.bars * (double) c.beatsPerBar; }
+
+        // Notes past the clip end (M8.5, PLUGIN-PLAN 7.11 decision 9): with Hold over the loop end on, a note that starts
+        // inside the clip may end up to one loop later, and holds on into the next pass there.
+
+        /** The clip loops and holds its notes over the loop end. */
+        static bool holdsOver (const model::Clip& c) noexcept { return c.loop && c.tieAcrossLoop; }
+
+        /** The longest a note that starts at s may be drawn or typed: to the clip end, or one loop while the clip holds
+            notes over it. */
+        static double longestNote (const model::Clip& c, double s) noexcept
+        {
+            const double T = totalBeats (c);
+            return holdsOver (c) && s >= 0.0 && s < T ? T : T - s;
+        }
+
+        /** The latest start of a note l beats long that starts at s now, when it is moved: it ends at the clip end, but a
+            note already held over the end keeps its place. */
+        static double latestStart (const model::Clip& c, double s, double l) noexcept;
+
+        /** The part of a note that plays at the clip's start, held over from the pass before: its length in beats from
+            beat 0 (0 when it does not cross the clip end, or the clip does not hold notes over it). */
+        static double carriedBeats (const model::Clip& c, double s, double l) noexcept;
+        static double carriedBeats (const model::Clip& c, const model::Note& n) noexcept { return carriedBeats (c, n.s, n.l); }
+
+        /** Where the roll's drawing ends in beats: the clip end, or the end of the note held furthest over it. */
+        double shownBeats() const noexcept { return shown; }
 
         //==========================================================================================
         // A note.
@@ -252,6 +279,7 @@ namespace sl::ui::roll
         double bpm = 120.0;
         double bw = kDefaultBeatWidth, rh = kDefaultRowHeight;
         double viewW = 0.0, viewH = 0.0, scrX = 0.0, scrY = 0.0;
+        double shown = 0.0;   // shownBeats () of the clip
 
         mutable model::GlideMap glides;   // computeGlides of the clip shown, for its instrument's slide mode and time
         mutable model::ClipPtr glidesClip;

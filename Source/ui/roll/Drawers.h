@@ -350,7 +350,7 @@ namespace sl::ui::roll
         ToolSettings::Tool panelTool = ToolSettings::Tool::none;
     };
 
-    /** The panel of one tool (Walk, Chop, Humanize or Strum) in its dashed box. */
+    /** The panel of one tool (Walk, Chop, Divide, Humanize or Strum) in its dashed box. */
     class ToolPanel : public juce::Component
     {
     public:

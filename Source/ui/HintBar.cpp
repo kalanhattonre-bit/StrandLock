@@ -59,7 +59,7 @@ namespace sl::ui
             t = "BUILD (1): double-click empty space = new note" + kDot + "drag a note to move it" + kDot
               + "drag its end dots sideways (length) or up/down (bend)" + kDot + kFilledDiamond + " slide handles" + kDot
               + "Shift+click a 2nd note = slide into it" + kDot + "drag on empty space = box select (Shift adds, Ctrl toggles)" + kDot
-              + "right-click = menu";
+              + "mouse wheel over a selected note = divide it" + kDot + "right-click = menu";
         }
         else
         {
