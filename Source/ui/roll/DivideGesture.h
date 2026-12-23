@@ -25,7 +25,7 @@ namespace sl::ui::roll
     class DivideGesture
     {
     public:
-        DivideGesture (RollGestures& gestures, SelectionTools& tools) noexcept : g (gestures), tools (tools) {}
+        DivideGesture (RollGestures& gestures, SelectionTools& selectionTools) noexcept : g (gestures), tools (selectionTools) {}
 
         DivideGesture (const DivideGesture&) = delete;
         DivideGesture& operator= (const DivideGesture&) = delete;

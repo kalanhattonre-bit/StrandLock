@@ -6,16 +6,105 @@ One section per part (P1 to P4, then Fix). Each part keeps its Progress list cur
 
 ### Progress
 
-- Done: `model::divide` and its test; the short fades of pieces and their test; the fixture budget (8 MB).
-- Written, waiting for its first build: the wheel gesture and its badge, the Tools drawer's Divide panel, the computer
-  keys, notes past the clip end, and their tests and pictures.
-- Next: the first build's findings, the pictures, the figures and the hand-off below.
+- Done: `model::divide`, the short fades of pieces, the fixture budget (8 MB, decision 15; no fixture was added), the
+  wheel gesture with its badge and cut lines, the Divide panel in the Tools drawer, the computer keys (decision 8), notes
+  past the clip end (decision 9), and their tests.
+- Done: run 51233445943 (2b4d417) is green in every job and step. Its pictures were looked at. They showed the Divide
+  panel's number box cut to a sliver and the badge standing on the cut lines. Both are fixed, and a check measures the box.
+- Last: the commit with these lines gets its own green run, then main is fast-forwarded to it.
+
+### Where things are
+
+- `model/Tools`: `divide` and `DivideCurves`, beside `chop`. Both make their pieces with `pieceOf` and `slicePiece`.
+- `model/SnapshotCompiler`: `setPieceFades` finds the pieces. `core::NoteSnap::attackMax` and `releaseMax` carry the short
+  fades in beats (0: the engine's own). `engine/Voice::fadeStep` turns them into samples at the tempo of the moment.
+- `ui/roll/DivideGesture`: the preview as a state machine, no window. `ui/roll/DivideBadge`: the badge and its number box.
+  `RollView` joins them (`divideWheel`, `divideHover`, `divideKey`, `cancelDivide`). `RollPainter` draws the cuts.
+- `ui/roll/SelectionBar`: `SelectionTools::divide` does every divide, from the wheel and from the bar. The panel is
+  `DividePanel` in `Drawers.cpp`. `UserSettings::divideRepeats` keeps Slice or Repeat.
+- `ui/LiveKeys`: the keys that play. `KeyRouter` asks the open badge first (`divideKey`) and hands `LiveKeys` what is no
+  shortcut (`noteKey`), both only with Keys on.
+- `ui/roll/RollGeometry`: `longestNote`, `latestStart`, `carriedBeats` and `shownBeats` are the rules for notes past the end.
+- Tests: `Tests/model/test_divide.cpp`, `Tests/engine/test_divide_fades.cpp`, `Tests/ui/test_divide_gesture.cpp`,
+  `test_live_keys.cpp`, `test_past_end.cpp`, and the `m85_*` pictures.
 
 ### Decisions
 
-- **What a piece is for the short fades (7.11 decision 7).** The saved clip has no mark for a piece, so the snapshot
-  compiler finds them: a note with Restart sample here that starts where another note ends, at the same pitch, or at any
-  pitch when that note has Restart too (a piece moved to another row is still a piece). So Chop's pieces have the short
-  fades as well. A Restart note anywhere else plays as before, and the prototype's renders are unchanged.
+- **What a piece is for the short fades (decision 7).** The saved clip has no mark for a piece, so the snapshot compiler
+  finds them: a note with Restart sample here that starts where another note ends, at the same pitch, or at any pitch when
+  that note has Restart too (a piece moved to another row is still a piece). So Chop's pieces have the short fades as
+  well. A Restart note anywhere else plays as before, and the prototype's 73 renders pass unchanged.
 - **The first piece keeps the engine's own 8 ms attack**, because it is not a restarted piece. Divided very fine, the first
   few milliseconds are softer than the rest.
+- **Only a cut uses the short release.** Stop, a deleted note and a stolen voice let go as they always did.
+- **The last edge is s + l itself.** The other edges are s + l k / N. `l * N / N` is not `l` for every number.
+- **The first notch.** The preview opens at 1, so the first notch up shows ÷2 and the first notch down shows ÷1. A click at
+  ÷1 closes it and changes nothing.
+- **Ctrl + the wheel still zooms over a selected note,** and a sideways wheel still scrolls. A wheel while a drag is held
+  scrolls as before.
+- **The badge stands still while the pointer goes to it.** It sits up and right of the last place the wheel was turned over a
+  note. The pointer may stray 26 px around it. The wheel on the badge counts too. A click on its number does not divide,
+  because a double-click opens the box. Enter in the box divides, and any other way out of the box cancels.
+- **An edit under the open preview closes it** (Undo, a key, Rec adding a note, another selection or mode).
+- **Typed above 128 is 128.** 0 never starts a number.
+- **The bar's Divide panel is asleep in the lane modes** and says to press Build. `SelectionTools::divide` refuses there too.
+- **Backspace** takes a digit away while the badge shows. Without the badge it deletes the selected notes, as before.
+- **The computer keys.** An octave change leaves a held key on its pitch, and a pitch two keys hold sounds until both are up,
+  as in the prototype. Shift with a letter plays too. They do not play while the Diagnostics tab hides the roll, where no
+  shortcut runs either. The editor's timer also looks for a key up that another window got.
+- **How far past the end.** A note is at most one loop long, because the engine plays no more of it. So a note from beat 0
+  still stops at the clip end, and a note from beat 3 of 4 can end on beat 7. Decision 9 can also be read as one loop past
+  the end for every note, but then part of the drawing would never sound.
+- **Moving a note that crosses the end** keeps it crossing: it goes left freely and never further right. It does not jump
+  back inside the clip. Its start can be dragged left until the note is one loop long. A note that does not cross still
+  stops at the clip end when it is moved. Duplicate and Paste still cut their copies at the end.
+- **The roll grows to the right** while a note crosses the end, so its end dot can be reached again.
+- **The mouse wheel line in Build's hint** ("mouse wheel over a selected note = divide it") is new. The hint is no longer the
+  prototype's word for word there.
+
+### Figures (run 51233445943; Windows, and the same checks pass on Linux)
+
+| Row | Test | Got |
+|---|---|---|
+| divide (model) | `model/divideEveryFixtureNote` | 65 notes x 128 counts x Slice and Repeat: 1,073,150 pieces; starts, lengths, last end and lanes bit for bit, 0 wrong |
+| divide (model) | `model/dividePiecesAreChops`, `divideSelectionAndCaps` | ids, links, Restart and keys equal Chop's (23,436 notes); 4096 notes accepted, 4097 refused |
+| short fades | `model/divideShortFades` | only pieces have them; 0 of the 103 notes of the 12 clip presets |
+| divide (sound) | `engine/divideBy128` | Tape and Voice: 128 onsets; peak 0.622 (0.98); steps at the edges 1.021 x those inside (1.5); the control, fades of one sample, 5.272 x |
+| divide (sound) | the same | at most 2 voices at once; with the engine's own times 9 |
+| other notes | `engine/divideLeavesOtherNotesAlone`, `engine/renders.json` | pieces of a beat, and the demo clip, bit for bit; 73 of 73 cases pass |
+| divide (gesture) | `ui/divideWheelCounts` | 260 of 260 notches, the whole ladder up and down, 20 of 20 smooth steps; 0 undo steps, 0 clip versions |
+| divide (gesture) | `ui/divideCommitAndCancel` | 1 step "Divide (÷7)"; the caps' toasts: "That would make 4157 notes; the limit is 4096.", "That would make the clip 35.4 MB; the limit is 32 MB." |
+| keys | `ui/divideKeysInTheEditor` | Keys off: 0 of 291 key presses kept |
+| lane modes | `ui/divideNeverInLaneModes` | 10 lanes x 500 events, 1,453 wheels over a selected note: 0 previews, 0 notes divided |
+| decision 8 | `ui/liveKeysAsThePrototype`, `liveKeysInTheEditor` | 17 of 17 keys at 0.8; the octave 24 to 96 |
+| decision 9 | `ui/pastEndDragged`, `pastEndGhost`, `pastEndInTheEditor` | 14 of 14 lengths; the ghost 0.0000 px off the note's own line; no press or box finds it |
+
+The whole run: 2832 checks on Windows and 2823 on Linux, in 473 tests. The sanitizers: 1130 and 250 checks. The Debug
+allocation run: 48 checks and 0 JUCE assertions. The Debug pictures: 0 JUCE assertions. pluginval passes. The fixtures are
+still 4.97 MB, of 8 MB now.
+
+### For the architect
+
+- **Dividing a note held over the clip end.** The pieces keep the note's own edges, as the plan says. So the pieces that
+  start past the clip end never play, although that part of the undivided note does play at the clip's start. The toast
+  says how many ("2 start after the clip's end and will not play"). They could be moved one loop earlier instead, but then
+  they would also play in the very first pass, before the note has started. Kalan may want to choose.
+- **Very short pieces.** `normalizeNote` (the prototype's rule) makes a note at least 1/1000 beat long. A piece shorter
+  than that (a 1/64 note divided by more than 62) is made exactly, but it plays, and loads again, 1/1000 beat long.
+- Plan 1.1's tree gets `ui/LiveKeys`, `ui/roll/DivideGesture` and `ui/roll/DivideBadge`. Plan 1.4's `NoteSnap` gets
+  `attackMax` and `releaseMax`. Plan 5.4 still says 5 MB.
+- The computer keys and Divide need a line each in the M8.5 checklist section (P4) and in M9's README.
+
+### Hand-off for P2
+
+- **The caps over the bank.** `SelectionTools::divide` calls `model::divide` with the default cap of 4096, and
+  `ClipDocument::apply` then holds both caps through `limitEdit`. Hold the whole bank's caps in `apply`, and Divide, Chop
+  and the rest follow. The bar's panel works out its warning from `model::divide` alone (`dividePreview`): give it the
+  notes the other patterns leave. Its text names `kMaxClipNotes`.
+- **Selecting a slot** gives the document another clip. The Divide preview closes by itself then
+  (`DivideGesture::isStale` compares the clip, the selection and the mode).
+- **The short fades are worked out at compile time**, so a pattern's snapshot has them with nothing more to do. P3: a
+  trigger's note-off should let go with `Voice::release` as it is. The short release belongs to the cut at a note's end.
+- **`tieAcrossLoop` and `loop` are the clip's**, so each pattern has its own rule for notes past its end.
+- `UserSettings` is one object for every window of the process. Tests that change it put it back.
+- An editor test that presses note keys sets `MainView::getLiveKeys().isDown`, because no real key is down there.
