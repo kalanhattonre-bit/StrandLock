@@ -864,7 +864,8 @@ On a small window the pattern strip hides while a tab, a drawer or a question ab
 5. **Make three patterns.** Click slot 1 and make a short phrase. Right-click it, choose **Rename...**, type a name and press
    Enter. Choose **Duplicate to next empty slot** in the same menu: slot 2 now holds a copy. Click slot 2 and change it.
    Click slot 3 (it is empty) and draw something new there. Is it clear which slot you are in? Does **Undo** take you back to
-   the slot where you made the change?
+   the slot where you made the change? Leave **PLAY** on **Follow song**, press Play in Cubase and click from slot to slot: the
+   pattern you click should come in at once, in the middle of a long note too, and in step with the song.
 
 6. **Play them from Cubase.** Click **Triggered**. Draw three notes on the Cubase track: C-2 for slot 1, C#-2 for slot 2 and D-2
    for slot 3, one after the other, each as long as you want its pattern to play. Press Play. Does each note start its pattern
@@ -908,7 +909,8 @@ On a small window the pattern strip hides while a tab, a drawer or a question ab
 
 14. **A note past the clip end.** On the **Slides** tab see that **Hold over the loop end** is on. Drag the right end dot of the
     last note past the end of the clip. A faint copy shows at the start of the clip what plays on there. Press Play with
-    Cubase's cycle on over the clip: does the note go on through the loop point?
+    Cubase's cycle on over the clip: does the note go on through the loop point? Now divide that note by 8. The pieces past
+    the end move to the clip's start, where the faint copy was. Is that what you would expect?
 
 15. **Play it back, save and reopen.** Arrange half a minute with trigger notes. Save the project, close it and open it
     again. Are the patterns, their names, the trigger notes and the two switches as you left them? Does it play the same?

@@ -88,7 +88,8 @@ still 4.97 MB, of 8 MB now.
 - **Dividing a note held over the clip end.** The pieces keep the note's own edges, as the plan says. So the pieces that
   start past the clip end never play, although that part of the undivided note does play at the clip's start. The toast
   says how many ("2 start after the clip's end and will not play"). They could be moved one loop earlier instead, but then
-  they would also play in the very first pass, before the note has started. Kalan may want to choose.
+  they would also play in the very first pass, before the note has started. Kalan may want to choose. (Fix: they go one loop
+  earlier now, so no sound is lost. The first pass is as described here.)
 - **Very short pieces.** `normalizeNote` (the prototype's rule) makes a note at least 1/1000 beat long. A piece shorter
   than that (a 1/64 note divided by more than 62) is made exactly, but it plays, and loads again, 1/1000 beat long.
 - Plan 1.1's tree gets `ui/LiveKeys`, `ui/roll/DivideGesture` and `ui/roll/DivideBadge`. Plan 1.4's `NoteSnap` gets
@@ -408,7 +409,7 @@ parts on branch `m85-patterns`, each merged to main when its CI run was green. I
   assertions) and pluginval at strictness 10 pass.
 - **Not done, or open:** whether Cubase takes the dragged clip, and whether it sends a held trigger note when Play starts inside
   it (both are in the checklist); a bank of about 800,000 beats of notes with every lane drawn has silent patterns and says so in
-  the banner; pieces of a divided note that start past the clip end do not play, and the toast says how many; each part's
+  the banner; each part's
   "For the architect" list; Kalan's answers to the M8.5 checklist.
 
 ## Fix: the fixes after the review
