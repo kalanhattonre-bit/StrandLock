@@ -1,6 +1,7 @@
 #include "ParameterLayout.h"
 
 #include "core/JsCompat.h"
+#include "core/JsMath.h"
 
 #include <cmath>
 #include <limits>
@@ -103,7 +104,8 @@ namespace sl::params
     juce::NormalisableRange<float> logRange (float min, float max)
     {
         jassert (min > 0.0f && max > min);
-        // In double, rounded once: JUCE's own skewed ranges do their logarithms in float.
+        // In double, rounded once (shape-ref.js logFrom0to1, logTo0to1): JUCE's own skewed ranges do their logarithms in
+        // float, where the maths libraries' last bits differ.
         return { min, max,
                  [] (float lo, float hi, float n)
                  {
@@ -111,7 +113,8 @@ namespace sl::params
                          return lo;
                      if (n >= 1.0f)
                          return hi;
-                     return (float) ((double) lo * std::pow ((double) hi / (double) lo, (double) n));
+                     const auto v = (float) ((double) lo * core::jsExp ((double) n * std::log ((double) hi / (double) lo)));
+                     return juce::jlimit (lo, hi, v);
                  },
                  [] (float lo, float hi, float v)
                  {

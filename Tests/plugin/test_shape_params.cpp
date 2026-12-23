@@ -18,6 +18,7 @@
 #include "support/FixtureJson.h"
 #include "support/TestRegistry.h"
 
+#include <algorithm>
 #include <cmath>
 #include <cstring>
 #include <limits>
@@ -160,6 +161,19 @@ SL_TEST ("params", logRanges)
                     (double) r.convertFrom0to1 (down), (double) r.convertFrom0to1 (up)));
         check (! sameBits (r.convertFrom0to1 (up), c.def) || ! sameBits (r.convertFrom0to1 (down), c.def), "control: the rule is needed");
     }
+
+    // where the times sit on 0..1 (docs/shaping/shape-spec.md section 3)
+    struct Place { float ms; double attack, decay, release; };
+    const Place places[] = { { 1.0f, 0.069990, 0.0, 0.0 }, { 8.0f, 0.279961, 0.225773, 0.209971 }, { 50.0f, 0.465005, 0.424742, 0.395015 },
+                             { 300.0f, 0.645927, 0.619280, 0.575937 }, { 1000.0f, 0.767498, 0.750000, 0.697507 } };
+    const auto attack = params::logRange (0.5f, 10000.0f), decay = params::logRange (1.0f, 10000.0f), release = params::logRange (1.0f, 20000.0f);
+    double off = 0;
+    for (const auto& p : places)
+        off = std::max ({ off, std::abs ((double) attack.convertTo0to1 (p.ms) - p.attack), std::abs ((double) decay.convertTo0to1 (p.ms) - p.decay),
+                          std::abs ((double) release.convertTo0to1 (p.ms) - p.release) });
+    const double middles[] = { (double) attack.convertFrom0to1 (0.5f), (double) decay.convertFrom0to1 (0.5f), (double) release.convertFrom0to1 (0.5f) };
+    check (off <= 1e-6 && std::abs (middles[0] - 70.711) < 1e-3 && std::abs (middles[1] - 100.0) < 1e-3 && std::abs (middles[2] - 141.421) < 1e-3,
+           fmt ("the spec's 15 places of 1 to 1000 ms within %.1e (1e-6); the middles are %.3f, %.3f and %.3f ms", off, middles[0], middles[1], middles[2]));
 }
 
 SL_TEST ("params", shapeFieldList)
