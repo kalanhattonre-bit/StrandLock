@@ -31,6 +31,7 @@ namespace sl::model
         p.region.atEnd = d.region.atEnd;
         p.region.xfadeMs = d.region.xfadeMs;
         p.macros = d.macros;
+        p.shape = d.shape;   // M8.6: a preset that does not name them sounds as it was made (7.12 decision 18)
         return p;
     }
 

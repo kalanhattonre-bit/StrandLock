@@ -31,7 +31,7 @@ namespace sl::params
         std::array<const std::atomic<float>*, kNumParams> values {};
     };
 
-    /** The plain-value atomics of the 50 parameters: FloatParameter's own value, the APVTS value for the others. */
+    /** The plain-value atomics of the parameters: FloatParameter's own value, the APVTS value for the others. */
     ParameterRefs makeParameterRefs (juce::AudioProcessorValueTreeState& apvts);
 
     /** The INST fields that are not parameters (PLUGIN-PLAN 2.2), as the audio thread reads them. The document

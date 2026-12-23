@@ -201,6 +201,7 @@ namespace sl::state
         p.region.atEnd = i.region.atEnd;
         p.region.xfadeMs = i.region.xfadeMs;
         p.macros = i.macros;
+        p.shape = i.shape;   // a prototype save has none, so its Inst holds the defaults
         return p;
     }
 

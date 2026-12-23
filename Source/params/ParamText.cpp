@@ -219,6 +219,7 @@ namespace sl::params
                 case P::refreshMode: return core::kRefreshModeCodes[i];
                 case P::atEnd:       return core::kAtEndCodes[i];
                 case P::glideMode:   return core::kGlideModeCodes[i];
+                case P::toneType:    return core::kToneTypeCodes[i];
                 case P::jump:
                 case P::refreshRate: return core::kRates[i].code;
                 case P::vibSync:     return i == 0 ? "free" : core::kRates[i - 1].code;
@@ -551,7 +552,8 @@ namespace sl::params
             case P::spray:
             case P::drift:
             case P::refreshSkip:
-            case P::velSens:    return text::fmtPct (v);
+            case P::velSens:
+            case P::toneRes:    return text::fmtPct (v);
             case P::grainVoice: return text::fmtCycles (v);
             case P::grainCloud: return jsNumberToString (jsRound (v)) + " ms";
             case P::grainLock:
@@ -627,7 +629,8 @@ namespace sl::params
             case P::spray:
             case P::drift:
             case P::refreshSkip:
-            case P::velSens:    return text::parsePct (t);
+            case P::velSens:
+            case P::toneRes:    return text::parsePct (t);
             case P::grainCloud:
             case P::refreshMs:
             case P::loopXfade:  return text::parseMs (t);
@@ -678,6 +681,7 @@ namespace sl::params
             case P::drift:
             case P::refreshSkip:
             case P::velSens:
+            case P::toneRes:
             case P::grainVoice:
             case P::pitch:      return 0.005;
             case P::grainCloud: return 0.5;

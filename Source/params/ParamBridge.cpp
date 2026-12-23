@@ -1,6 +1,7 @@
 #include "ParamBridge.h"
 
 #include "ParameterLayout.h"
+#include "ShapeFields.h"
 #include "core/Music.h"
 
 #include <juce_audio_processors/juce_audio_processors.h>
@@ -52,6 +53,12 @@ namespace sl::params
             bool toggle (P p) const noexcept { return value (p) >= 0.5; }
 
             double whole (P p) const noexcept { return (double) std::lround (value (p)); }
+
+            // forEachShapeField: a number, a switch or a choice, by the field's own type.
+            void read (P p, double& field) const noexcept { field = value (p); }
+            void read (P p, bool& field) const noexcept { field = toggle (p); }
+            template <class E>
+            void read (P p, E& field) const noexcept { field = static_cast<E> (choice (p)); }
         };
 
         /** The exact edge while the parameter still holds (float) of it, else the parameter's value. */
@@ -115,6 +122,7 @@ namespace sl::params
         inst.liveLegato = r.toggle (P::liveLegato);
         inst.root = r.whole (P::rootNote);
         inst.cents = r.value (P::rootCents);
+        forEachShapeField (inst.shape, [&r] (P p, auto& field) { r.read (p, field); });
 
         // The INST chunk's fields (PLUGIN-PLAN 2.2).
         inst.seed = state.seed.load (std::memory_order_relaxed);
@@ -201,6 +209,8 @@ namespace sl::params
         putFlag (P::liveLegato, patch.liveLegato);
         putIf (P::rootNote, patch.root);
         putIf (P::rootCents, patch.cents);
+        if (patch.shape)
+            forEachShapeField (*patch.shape, [&put] (P p, const auto& field) { put (p, static_cast<double> (field)); });
 
         std::stable_sort (out.begin(), out.end(), [] (const ParamChange& a, const ParamChange& b) { return a.first < b.first; });
         return out;

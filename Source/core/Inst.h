@@ -28,6 +28,7 @@ namespace sl::core
     enum class RefreshMode : std::uint8_t { smooth, free, sync };
     enum class AtEnd : std::uint8_t { loop, hold, stop };
     enum class GlideMode : std::uint8_t { off, legato, always };
+    enum class ToneType : std::uint8_t { low, band, high };   // M8.6 (not in the prototype): Low-pass, Band-pass, High-pass
 
     // The prototype's strings for them, as saved.
     inline constexpr const char* kEngineCodes[] = { "tape", "voice", "cloud" };
@@ -36,6 +37,7 @@ namespace sl::core
     inline constexpr const char* kRefreshModeCodes[] = { "smooth", "free", "sync" };
     inline constexpr const char* kAtEndCodes[] = { "loop", "hold", "stop" };
     inline constexpr const char* kGlideModeCodes[] = { "off", "legato", "always" };
+    inline constexpr const char* kToneTypeCodes[] = { "low", "band", "high" };
 
     const char* code (Engine) noexcept;
     const char* code (Motion) noexcept;
@@ -79,6 +81,15 @@ namespace sl::core
     struct OffsetSettings
     {
         double amp = 0.0, vib = 0.0, tone = 0.0, formant = 0.0, hollow = 0.0;
+    };
+
+    /** M8.6: the Shape tab's settings, which the prototype does not have. At these defaults the voice plays as it did before
+        them, bit for bit. A new one goes here and into clampShape (Inst.cpp), forEachShapeField (params/ShapeFields.h) and, when
+        it ramps, InstSmoother: presets, kits and the prototype import then take it with them (7.12 decision 18). */
+    struct ShapeSettings
+    {
+        double toneRes = 0.0;               // Resonance of the filter the Tone lane drives, 0 .. 1
+        ToneType toneType = ToneType::low;
     };
 
     struct ModWheel
@@ -126,12 +137,13 @@ namespace sl::core
         bool liveLegato = false;
         std::int32_t seed = 1;
         std::int8_t vibSync = kVibSyncFree;   // plugin addition: kVibSyncFree, or a RateId
+        ShapeSettings shape;                  // plugin addition (M8.6)
     };
 
     static_assert (std::is_trivially_copyable_v<Inst>, "the audio thread copies Inst by value");
 
     /** A partial instrument (SLModel.mergeInst's patch): only the fields that are set change. Arrays
-        replace whole (macros), nested settings merge field by field, as mergeInst does. */
+        and the Shape settings replace whole (macros, shape), nested settings merge field by field, as mergeInst does. */
     struct InstPatch
     {
         struct Refresh
@@ -184,9 +196,10 @@ namespace sl::core
         std::optional<bool> liveLegato;
         std::optional<std::int32_t> seed;
         std::optional<std::int8_t> vibSync;
+        std::optional<ShapeSettings> shape;
     };
 
-    /** SLModel.defaultInst () (and the engine's identical copy), plus vibSync Free. */
+    /** SLModel.defaultInst () (and the engine's identical copy), plus vibSync Free and the Shape settings' defaults. */
     Inst defaultInst() noexcept;
 
     /** The vibrato's rate in Hz (Vibrato Sync, 8.2 #12): Free plays vibRate (the prototype); a rate plays
@@ -220,6 +233,6 @@ namespace sl::core
     /** An instrument from a prototype save or a fixture, along SLModel.normalizeInst's rules. */
     Inst instFromJson (const JsonValue& value);
 
-    /** The object SLModel.normalizeInst returns, field for field. */
+    /** The object SLModel.normalizeInst returns, field for field (so without the Shape settings, which it does not have). */
     JsonValue instToJson (const Inst& inst);
 }

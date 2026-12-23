@@ -61,6 +61,18 @@ namespace sl::core
         return Inst {};
     }
 
+    namespace
+    {
+        /** The Shape settings made legal, for the engine and the model alike: the parameters' own ranges. */
+        ShapeSettings clampShape (ShapeSettings s) noexcept
+        {
+            const ShapeSettings d;
+            s.toneRes = clampFin (s.toneRes, d.toneRes, 0.0, 1.0);
+            s.toneType = validOr (s.toneType, kToneTypeCodes, d.toneType);
+            return s;
+        }
+    }
+
     Inst clampForEngine (const Inst& in) noexcept
     {
         // sl-engine.js normInst, field for field, in its order.
@@ -128,6 +140,7 @@ namespace sl::core
             o.vibSync = kVibSyncFree;
         if (o.scale >= kNumScales)
             o.scale = 0;
+        o.shape = clampShape (o.shape);
 
         return o;
     }
@@ -204,6 +217,7 @@ namespace sl::core
         take (o.liveLegato, patch.liveLegato);
         take (o.seed, patch.seed);
         take (o.vibSync, patch.vibSync);
+        take (o.shape, patch.shape);
         return o;
     }
 
@@ -276,6 +290,7 @@ namespace sl::core
         // seed is an int32 already (Math.trunc (x) | 0 happened where it was set).
         if (o.vibSync != kVibSyncFree && (o.vibSync < 0 || o.vibSync >= kNumRates))
             o.vibSync = kVibSyncFree;   // plugin addition (8.2 #12): anything else is Free
+        o.shape = clampShape (o.shape);
         return o;
     }
 

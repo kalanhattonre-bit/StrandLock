@@ -32,7 +32,7 @@ namespace sl::state
     enum class PresetKind : std::uint8_t { sound, clip, kit };
 
     /** True for the parameters a sound preset sets (docs/parameters.json: touchedBy has "soundPreset"): the macros, the
-        engine and Sample settings, Refresh and the Region. */
+        engine and Sample settings, Refresh, the Region and the Shape settings (M8.6). */
     bool soundPresetTouches (int paramIndex) noexcept;
 
     /** The parameters a .slsound holds: those, and the root and cents. The root belongs to the sound (plan 2.4): loading a

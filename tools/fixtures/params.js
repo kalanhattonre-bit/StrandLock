@@ -13,6 +13,10 @@ function lists(M) {
   return { engine: M.ENGINES, motion: M.MOTIONS, headTune: M.HEAD_TUNES, jump: M.RATES, 'refresh.mode': M.REFRESH_MODES,
     'refresh.rate': M.RATES, 'region.atEnd': M.AT_END, glideMode: M.GLIDE_MODES };
 }
+// The parameters the prototype knows nothing of (M8.6, PLUGIN-PLAN 4): by id, each with its field of core::ShapeSettings. They
+// stand after bypass and say "pluginOnly": true in the JSON. Nothing here can check their ranges against SLModel;
+// Tests/plugin/test_params.cpp holds them against the plugin's own table.
+const PLUGIN_ONLY = { toneRes: 'shape.toneRes', toneType: 'shape.toneType' };
 function getField(o, f) {
   const m = /^(\w+)(?:\[(\d+)\])?(?:\.(\w+))?$/.exec(f);
   if (!m) return undefined;
@@ -54,6 +58,15 @@ function check() {
   for (const p of P) {
     const f = p.instField;
     if (f == null) continue;   // bypass
+    if (p.pluginOnly || p.id in PLUGIN_ONLY) {
+      if (p.pluginOnly !== true || PLUGIN_ONLY[p.id] !== f) bad(p.id, 'a plugin-only parameter needs "pluginOnly": true and the instField ' + PLUGIN_ONLY[p.id]);
+      if (getField(d, f) !== undefined) bad(p.id, 'SLModel.defaultInst() has ' + f + ', so it is not plugin-only');
+      if (!(p.min < p.max) || !(p.default >= p.min && p.default <= p.max)) bad(p.id, 'default ' + p.default + ' in ' + p.min + '..' + p.max);
+      if (p.type === 'choice' && (!Array.isArray(p.choices) || p.choices.length !== p.max + 1 || p.min !== 0 || p.choices[p.default] !== p.defaultLabel)) bad(p.id, 'choices, range and defaultLabel disagree');
+      if (p.scale === 'log' ? !(p.min > 0) || p.skewCentre !== null : p.scale !== undefined) bad(p.id, '"scale" is "log" (with min above 0 and skewCentre null) or left out');
+      continue;
+    }
+    if (p.scale !== undefined) bad(p.id, 'only a plugin-only parameter has a "scale"');
     const top = /^(\w+)/.exec(f)[1];
     covered.add(top);
     if (f.startsWith('vibSync')) {   // a plugin addition (8.2 #12): Free + the 21 rates
@@ -94,8 +107,10 @@ function check() {
   }
   for (const k of Object.keys(d)) if (!covered.has(k) && !STATE_FIELDS.includes(k)) bad(k, 'SLModel.defaultInst() field ' + k + ' is neither a parameter nor plan 2.2 state');
   for (const k of STATE_FIELDS) if (covered.has(k)) bad(k, 'plan 2.2 keeps ' + k + ' as plugin state, but a parameter maps to it');
-  const last = P[P.length - 1];
-  if (!last || last.id !== 'bypass' || last.instField !== null) bad(last ? last.id : '-', 'the last parameter must be the host bypass (instField null)');
+  // The host bypass ends the prototype's parameters; after it stand the plugin's own and nothing else.
+  const own = Object.keys(PLUGIN_ONLY), last = P[P.length - 1 - own.length];
+  if (!last || last.id !== 'bypass' || last.instField !== null) bad(last ? last.id : '-', 'the parameter before the plugin-only ones must be the host bypass (instField null)');
+  if (P.slice(-own.length).map((p) => p.id).join() !== own.join()) bad('-', 'the parameters after bypass must be ' + own.join(', ') + ', in this order');
   return problems;
 }
 

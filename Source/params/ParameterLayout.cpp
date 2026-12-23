@@ -32,6 +32,7 @@ namespace sl::params
           index (paramIndex),
           range (std::move (r)),
           defaultPlain (kParams[paramIndex].def),
+          defaultNormalised (range.convertTo0to1 (kParams[paramIndex].def)),
           plain (kParams[paramIndex].def),
           context (textContext)
     {
@@ -46,12 +47,12 @@ namespace sl::params
     }
 
     float FloatParameter::getValue() const          { return convertTo0to1 (get()); }
-    void FloatParameter::setValue (float newValue)  { plain.store (convertFrom0to1 (newValue), std::memory_order_relaxed); }
-    float FloatParameter::getDefaultValue() const   { return convertTo0to1 (defaultPlain); }
+    void FloatParameter::setValue (float newValue)  { plain.store (plainFromHost (range, defaultPlain, defaultNormalised, newValue), std::memory_order_relaxed); }
+    float FloatParameter::getDefaultValue() const   { return defaultNormalised; }
 
     juce::String FloatParameter::getText (float normalisedValue, int maximumStringLength) const
     {
-        return toJuce (paramText (index, (double) convertFrom0to1 (normalisedValue), context), maximumStringLength);
+        return toJuce (paramText (index, (double) plainFromHost (range, defaultPlain, defaultNormalised, normalisedValue), context), maximumStringLength);
     }
 
     float FloatParameter::getValueForText (const juce::String& text) const
@@ -99,8 +100,41 @@ namespace sl::params
     }
 
     //==============================================================================================
+    juce::NormalisableRange<float> logRange (float min, float max)
+    {
+        jassert (min > 0.0f && max > min);
+        // In double, rounded once: JUCE's own skewed ranges do their logarithms in float.
+        return { min, max,
+                 [] (float lo, float hi, float n)
+                 {
+                     if (n <= 0.0f)
+                         return lo;
+                     if (n >= 1.0f)
+                         return hi;
+                     return (float) ((double) lo * std::pow ((double) hi / (double) lo, (double) n));
+                 },
+                 [] (float lo, float hi, float v)
+                 {
+                     if (v <= lo)
+                         return 0.0f;
+                     if (v >= hi)
+                         return 1.0f;
+                     return (float) (std::log ((double) v / (double) lo) / std::log ((double) hi / (double) lo));
+                 } };
+    }
+
+    float plainFromHost (const juce::NormalisableRange<float>& range, float def, float defNormalised, float n) noexcept
+    {
+        if (juce::exactlyEqual (n, defNormalised) || juce::exactlyEqual (n, std::nextafter (defNormalised, 2.0f))
+            || juce::exactlyEqual (n, std::nextafter (defNormalised, -1.0f)))
+            return def;
+        return range.convertFrom0to1 (n);
+    }
+
     juce::NormalisableRange<float> rangeFor (const ParamSpec& s)
     {
+        if (s.logScale)
+            return logRange (s.min, s.max);
         juce::NormalisableRange<float> r (s.min, s.max, 0.0f);
         if (s.hasSkew)
             r.setSkewForCentre (s.skewCentre);

@@ -1,7 +1,8 @@
 #pragma once
 
-// The 50 v1 parameters in their frozen order (PLUGIN-PLAN 2.1, docs/parameters.json). Ids, ranges and
-// choice-list lengths freeze at the first release: a new option is a new parameter, appended at the end.
+// The v1 parameters in their order (PLUGIN-PLAN 2.1 and 4 M8.6, docs/parameters.json). Ids, ranges and choice-list lengths
+// freeze at the first release (M9): from then on a new option is a new parameter, appended at the end. The Shape parameters
+// (M8.6) come after bypass; until the milestone is done a part puts its own at their place in the plan's table.
 // The parameter test (Tests/plugin/test_params.cpp) compares every field here with docs/parameters.json.
 
 #include "core/Rates.h"
@@ -15,7 +16,7 @@ namespace sl::params
     /** ParameterID { id, kParamVersionHint } for every v1 parameter (GrainLock's convention). */
     inline constexpr int kParamVersionHint = 1;
 
-    inline constexpr int kNumParams = 50;
+    inline constexpr int kNumParams = 52;
 
     /** Indices into the parameter list (the host's parameter order). */
     enum class P : int
@@ -30,7 +31,8 @@ namespace sl::params
         glideMode, glideTime,
         vibRate, vibSync, bendRange, velSens, polyphony, liveLegato,
         rootNote, rootCents,
-        bypass
+        bypass,
+        toneRes, toneType
     };
 
     constexpr int index (P p) noexcept { return static_cast<int> (p); }
@@ -47,6 +49,7 @@ namespace sl::params
         float skewCentre;               // the value at normalised 0.5 (setSkewForCentre) when hasSkew
         const char* const* choices;     // a choice's labels in list order, else nullptr
         int numChoices;
+        bool logScale = false;          // min x (max / min)^n for the host's 0..1 value n ("scale": "log"); then no skew
     };
 
     namespace detail
@@ -75,10 +78,11 @@ namespace sl::params
     inline constexpr const char* kRefreshModeChoices[] = { "Smooth", "Free", "Synced" };
     inline constexpr const char* kAtEndChoices[] = { "Loop", "Hold", "Stop" };
     inline constexpr const char* kGlideModeChoices[] = { "Off", "Legato", "Always" };
+    inline constexpr const char* kToneTypeChoices[] = { "Low-pass", "Band-pass", "High-pass" };
     inline constexpr auto kRateChoices = detail::makeRateChoices();
     inline constexpr auto kVibSyncChoices = detail::makeVibSyncChoices();
 
-    // name, kind, min, max, default, skew?, skew centre, choices, count: docs/parameters.json, field for field.
+    // name, kind, min, max, default, skew?, skew centre, choices, count (, log scale): docs/parameters.json, field for field.
     inline constexpr ParamSpec kParams[kNumParams] = {
         { "macro1",          "Speed",                 Kind::real,   0.0f,   1.0f,    0.5f,  false, 0.0f,   nullptr, 0 },
         { "macro2",          "Spread",                Kind::real,   0.0f,   1.0f,    0.5f,  false, 0.0f,   nullptr, 0 },
@@ -130,6 +134,8 @@ namespace sl::params
         { "rootNote",        "Root Note",             Kind::whole,  0.0f, 127.0f,   60.0f,  false, 0.0f,   nullptr, 0 },
         { "rootCents",       "Root Cents",            Kind::real, -100.0f, 100.0f,   0.0f,  false, 0.0f,   nullptr, 0 },
         { "bypass",          "Bypass",                Kind::toggle, 0.0f,   1.0f,    0.0f,  false, 0.0f,   nullptr, 0 },
+        { "toneRes",         "Filter Resonance",      Kind::real,   0.0f,   1.0f,    0.0f,  false, 0.0f,   nullptr, 0 },
+        { "toneType",        "Filter Type",           Kind::choice, 0.0f,   2.0f,    0.0f,  false, 0.0f,   kToneTypeChoices, 3 },
     };
 
     constexpr const ParamSpec& spec (P p) noexcept { return kParams[index (p)]; }

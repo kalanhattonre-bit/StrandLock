@@ -34,8 +34,8 @@ namespace sl::state
 
     bool decodeParm (const std::uint8_t* payload, std::size_t size, ParmChunk& out);
 
-    /** values[i] is parameter i's plain value; bypass (49) is not written. extras (entries whose ids this
-        version does not have) follow the 49, then trailing. */
+    /** values[i] is parameter i's plain value; bypass is not written. extras (entries whose ids this
+        version does not have) follow them, then trailing. */
     Bytes encodeParm (const std::array<float, params::kNumParams>& values, const std::vector<ParmEntry>& extras, const Bytes& trailing);
 
     //==============================================================================================

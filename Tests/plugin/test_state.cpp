@@ -344,10 +344,11 @@ SL_TEST ("state", containerLayout)
     bool valuesAreDefaults = idsInOrder;
     for (std::size_t i = 0; idsInOrder && i < parm.entries.size(); ++i)
     {
-        idsInOrder = parm.entries[i].id == params::kParams[i].id;
-        valuesAreDefaults = valuesAreDefaults && juce::exactlyEqual (parm.entries[i].value, params::kParams[i].def);
+        const std::size_t at = i < (std::size_t) params::index (params::P::bypass) ? i : i + 1;
+        idsInOrder = parm.entries[i].id == params::kParams[at].id;
+        valuesAreDefaults = valuesAreDefaults && juce::exactlyEqual (parm.entries[i].value, params::kParams[at].def);
     }
-    check (idsInOrder, fmt ("PARM holds the 49 parameters by id in order, bypass left out (%d entries)", (int) parm.entries.size()));
+    check (idsInOrder, fmt ("PARM holds every parameter by id in order, bypass left out (%d entries)", (int) parm.entries.size()));
     check (valuesAreDefaults, "PARM holds every default");
 
     state::InstState inst;
@@ -503,7 +504,7 @@ SL_TEST ("state", parametersByIdAndDefaults)
             drift = e.value;
     }
     check (decoded && out.entries.size() == (std::size_t) params::kNumParams && futureKept,
-           fmt ("after an edit PARM is written anew: the 49 parameters plus the unknown id, kept (%d entries)", (int) out.entries.size()));
+           fmt ("after an edit PARM is written anew: every parameter plus the unknown id, kept (%d entries)", (int) out.entries.size()));
     check (juce::exactlyEqual (drift, 0.5f), fmt ("and it holds the edit (drift %g)", (double) drift));
 
     // Out-of-range and non-finite saved values are made legal.

@@ -218,7 +218,10 @@ SL_TEST ("state", presetParameterList)
         if (state::soundPresetHolds ((int) i) && ! want)
             extra += doc[i]["id"].asString() == "rootNote" || doc[i]["id"].asString() == "rootCents" ? 1 : 100;
     }
-    check (read && doc.size() == 50 && agree == 50 && touched == 32, fmt ("%d of 50 parameters agree; %d are a sound preset's", agree, touched));
+    // 32 of the prototype's, and every parameter after bypass (M8.6).
+    const int shape = params::kNumParams - 1 - params::index (params::P::bypass);
+    check (read && doc.size() == (std::size_t) params::kNumParams && agree == params::kNumParams && shape == 2 && touched == 32 + shape,
+           fmt ("%d of %d parameters agree; %d are a sound preset's", agree, params::kNumParams, touched));
     check (extra == 2, "a preset file holds rootNote and rootCents besides, and nothing else");
 }
 
@@ -377,7 +380,7 @@ SL_TEST ("state", userPresetRoundTrip)
             ++held;
             same += sameBits (got[(std::size_t) i], want[(std::size_t) i]) ? 1 : 0;
         }
-    check (held == 34 && same == held && r.getInstState().seed == 41 && std::abs (r.currentRegion().first - 0.1234567890123) <= 0.0
+    check (held == 34 + params::kNumParams - 1 - params::index (params::P::bypass) && same == held && r.getInstState().seed == 41 && std::abs (r.currentRegion().first - 0.1234567890123) <= 0.0
                && std::abs (r.currentRegion().second - 0.7654321098765) <= 0.0,
            fmt ("loaded: %d of %d settings the same bits, the seed and the exact Region edges", same, held));
     check (juce::exactlyEqual (songs::plainOf (r, params::P::pitch), -7.0f) && clipBytes (r) == rClip && r.historySize() == steps + 1

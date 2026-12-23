@@ -13,8 +13,8 @@ namespace sl::state
         using params::P;
         using params::index;
         const auto within = [paramIndex] (P first, P last) { return paramIndex >= index (first) && paramIndex <= index (last); };
-        // Between them only pitch (25) is not a sound preset's.
-        return within (P::macro1, P::macro8) || within (P::engine, P::drift) || within (P::tape, P::loopXfade);
+        // Between them only pitch (25) is not a sound preset's. The Shape parameters are the ones after bypass (M8.6).
+        return paramIndex > index (P::bypass) || within (P::macro1, P::macro8) || within (P::engine, P::drift) || within (P::tape, P::loopXfade);
     }
 
     bool soundPresetHolds (int paramIndex) noexcept

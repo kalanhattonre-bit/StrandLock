@@ -1,4 +1,4 @@
-// The 50 v1 parameters (PLUGIN-PLAN 2, 4 M0): the layout against docs/parameters.json field by field, the
+// The v1 parameters (PLUGIN-PLAN 2, 4 M0): the layout against docs/parameters.json field by field, the
 // defaults against core::defaultInst(), range round trips, readout text that reads back as itself, and the
 // readouts against the prototype's own (ui/readouts.json).
 
@@ -48,7 +48,7 @@ namespace
 
 SL_TEST ("params", parametersMatchJson)
 {
-    section ("Parameters: the layout is docs/parameters.json, field for field (50 in order)");
+    section ("Parameters: the layout is docs/parameters.json, field for field");
 
     std::string bytes;
     core::JsonValue doc;
@@ -61,8 +61,8 @@ SL_TEST ("params", parametersMatchJson)
 
     StrandLockProcessor proc;
     const auto& list = proc.getParameters();
-    check (doc.size() == 50 && list.size() == 50 && params::kNumParams == 50,
-           fmt ("50 parameters: the JSON has %d, the processor %d", (int) doc.size(), list.size()));
+    check (doc.size() == (std::size_t) params::kNumParams && list.size() == params::kNumParams && params::kNumParams == 52,
+           fmt ("52 parameters: the JSON has %d, the processor %d", (int) doc.size(), list.size()));
 
     int good = 0;
     const int n = std::min ((int) doc.size(), list.size());
@@ -105,7 +105,10 @@ SL_TEST ("params", parametersMatchJson)
             // Continuous (interval 0), and skewed so that the middle of the knob is skewCentre (or linear).
             if (! juce::exactlyEqual (range.interval, 0.0f) || ! juce::exactlyEqual (j["step"].asNumber (-1.0), 0.0))
                 wrong.push_back (fmt ("step %g", (double) range.interval));
-            const double centre = j["skewCentre"].isNull() ? lo + 0.5 * (hi - lo) : j["skewCentre"].asNumber();
+            const bool logScale = j["scale"].isString() && j["scale"].asString() == "log";
+            if (logScale != params::kParams[i].logScale)
+                wrong.push_back ("scale");
+            const double centre = logScale ? std::sqrt (lo * hi) : j["skewCentre"].isNull() ? lo + 0.5 * (hi - lo) : j["skewCentre"].asNumber();
             if (! near (range.convertFrom0to1 (0.5f), centre, 1e-5 * (hi - lo)))
                 wrong.push_back (fmt ("centre %g (%g)", (double) range.convertFrom0to1 (0.5f), centre));
         }
@@ -180,6 +183,8 @@ SL_TEST ("params", defaultsAreDefaultInst)
         { "bendRange", got.bendRange, f (d.bendRange) }, { "velSens", got.velSens, f (d.velSens) },
         { "polyphony", got.polyphony, f (d.polyphony) }, { "liveLegato", got.liveLegato ? 1.0 : 0.0, d.liveLegato ? 1.0 : 0.0 },
         { "root", got.root, f (d.root) }, { "cents", got.cents, f (d.cents) },
+        { "shape.toneRes", got.shape.toneRes, f (d.shape.toneRes) },
+        { "shape.toneType", (double) (int) got.shape.toneType, (double) (int) d.shape.toneType },
         // The state fields of PLUGIN-PLAN 2.2, exactly.
         { "seed", (double) got.seed, (double) d.seed },
         { "mod1.target", (double) got.mod1.target, (double) d.mod1.target }, { "mod1.cc", (double) got.mod1.cc, (double) d.mod1.cc },
@@ -289,6 +294,8 @@ SL_TEST ("params", rangesAndText)
         { params::P::jump, "1/16T", 13.0 }, { params::P::vibSync, "Free", 0.0 }, { params::P::lock, "On", 1.0 },
         { params::P::glideTime, "1/4", 1.0 }, { params::P::polyphony, "8", 8.0 }, { params::P::pitch, "+7 semitones", 7.0 },
         { params::P::macro1, "no change", 0.5 }, { params::P::macro2, "+20% spread", 0.6 },
+        { params::P::toneRes, "35%", 0.35 }, { params::P::toneRes, "50", 0.5 }, { params::P::toneType, "high-pass", 2.0 },
+        { params::P::toneType, "Band-pass", 1.0 }, { params::P::toneType, "low", 0.0 },
     };
     int typedGood = 0;
     for (const auto& t : typed)

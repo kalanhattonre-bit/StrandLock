@@ -6,7 +6,7 @@
 //    exactly as the prototype's setInst. (Engine-class values are made click-free by the prototype's own slews.)
 //  - ramp20ms (the C++ addition): the value moves linearly to its target over the ramp time, one step per
 //    32-sample boundary of the control grid (the engine calls step () there, inside process, so the block size
-//    never matters). The fields: macros 1, 7 and 8, the five offsets, outGain, speed, drift, pitch, rootCents
+//    never matters). The fields: macros 1, 7 and 8, the five offsets, outGain, speed, drift, pitch, rootCents, toneRes
 //    (docs/parameters.json `smoothing`), and the host bypass fade (parameter 49), which the engine's output loop
 //    applies per sample.
 //
@@ -28,6 +28,7 @@ namespace sl::engine
         enum Field : int
         {
             macro1 = 0, macro7, macro8, ampOffset, vibOffset, toneOffset, formantOffset, hollowOffset, outGain, speed, drift, pitch, cents,
+            toneRes,   // the Shape settings that ramp (M8.6)
             bypass,   // the bypass fade: 1 = sound, 0 = bypassed (not an Inst field)
             numFields
         };
@@ -138,6 +139,7 @@ namespace sl::engine
                 case drift:         return &i.drift;
                 case pitch:         return &i.pitch;
                 case cents:         return &i.cents;
+                case toneRes:       return &i.shape.toneRes;
                 default:            return nullptr;
             }
         }

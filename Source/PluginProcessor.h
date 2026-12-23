@@ -110,7 +110,7 @@ public:
 
     juce::AudioProcessorValueTreeState& getApvts() noexcept { return apvts; }
 
-    /** Parameter i (0..49, the order of params/ParamIds.h). */
+    /** Parameter i (the order of params/ParamIds.h). */
     juce::RangedAudioParameter& getParam (int index) const noexcept { return *paramList[(std::size_t) index]; }
     juce::RangedAudioParameter& getParam (sl::params::P p) const noexcept { return getParam (sl::params::index (p)); }
 
