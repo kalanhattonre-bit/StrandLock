@@ -114,6 +114,71 @@ still 4.97 MB, of 8 MB now.
 ### Progress
 
 - Done: `model/Bank`, `doc/BankDocument`, the history over the bank, the caps over the bank, `CLPS`, `.slkit` with the Kits
-  menu and its save box.
-- In progress: the tests (`test_bank_state.cpp`, `test_kit.cpp`, the Kits menu's pictures).
-- The M8 build's own states and hashes come from branch `m85-m8-baseline` (M8's last commit and one test).
+  menu and its save box, and their tests.
+- In progress: the green run, and the pictures.
+
+### Where things are
+
+- `model/Bank`: the 16 patterns as a value, what the caps count (`bankLoad`), the names, and the slot commands (`renamePattern`,
+  `duplicatePattern`, `pastePattern`, `clearPattern`). `capText` is the toast of every cap.
+- `doc/BankDocument`: the bank and the selected slot. It is a `ClipDocument`, and that one is the selected pattern, so no editor,
+  tool, preset, import or Rec had to change. `ClipDocument::elsewhere` is what the other patterns hold.
+- `doc/EditHistory`: a `DocState` holds the whole bank and the slot its step was made in.
+- `PluginProcessor`: `selectPattern`, `renamePattern`, `duplicatePattern`, `copyPattern`, `pastePattern`, `clearPattern`,
+  `setBankPlay`, `setBankStart`, `setTriggerZoneStart`, `saveKit`, `loadKitFile`.
+- `state/StateChunks`: `encodeClps`, `decodeClps`, `isPlainBank`. `state/PresetFiles`: `Kit`, `encodeKit`, `decodeKit`.
+- `ui/PresetMenus`: the third kind, `PresetKind::kit`. Its button, Kits, is in the selection row beside Clip presets.
+- Tests: `Tests/plugin/test_bank_state.cpp`, `test_kit.cpp`, `M8States.h`, `Tests/ui/test_kits_menu.cpp` (and the `m85_kit_*`
+  pictures), `Tests/fixtures/state/m8_*.bin` (written by the M8 build itself, branch `m85-m8-baseline`).
+
+### Decisions
+
+- **A project of one pattern on Follow song has no `CLPS`.** It is then the same bytes as before M8.5. `CLPS` is written as soon
+  as there is a second pattern, a name, another selected slot, or another Play, Start or zone. A kit always has it.
+- **An empty slot shows an empty 4-bar clip** and stays empty until the first edit there. Slot 1 can be empty too, after Clear:
+  `CLIP` then holds an empty clip, and `CLPS` says that the slot is not used.
+- **Every step selects its slot on Undo**, also one that changed no pattern (a knob, a sound). Decision 10 says each step.
+- **A kit's step remembers two slots.** Undo goes back to the slot the person was in, Redo to the one the kit selects.
+- **Copy is no undo step.** It changes nothing. The copied pattern stays with this StrandLock, not on the clipboard.
+- **Play, Start and the trigger zone are undo steps.** They are part of the state a kit replaces, so Undo has to know them.
+- **Duplicate and Paste do not select the slot they fill.** The search for an empty slot starts after the pattern and goes
+  round. The copy keeps the name.
+- **Selecting a pattern is no edit for a project that could not be read.** A damaged `CLPS`, or a project from a newer
+  version, is still written back as it was after another slot was selected.
+- **Patterns past the caps together are not loaded.** No StrandLock writes such a bank. The first pattern loads, the rest is
+  kept as it was, and the banner says so.
+- **Rec and another slot.** The keys still down end in the pattern they were played in, and Rec stays on in the new one. While a
+  drag is held on the roll no other slot can be selected, because the drag would write its notes there.
+- **The live template waits.** Its note belongs to one pattern. With another pattern selected the keys have no template, and it
+  is back when its pattern is. It is cleared only when no pattern has that note any more.
+- **A kit replaces the whole instrument, or nothing.** With any part damaged or missing it is refused, with a toast. Only the
+  sound's audio may be damaged: then the sound is looked for at its path, as for a `.slsound`. The window (tab, mode, zoom) is
+  not in a kit. A parameter a kit does not name gets its default.
+- **A kit that is ready while a drag is held waits** until the drag ends.
+- **A `.slkit` dropped on the window loads**, as the other presets do.
+
+### For the architect
+
+- **Which note is the live template.** INST holds the note's id only. Two patterns can hold a note with the same id (a
+  duplicate, or the first note drawn at the same place), and then the template works in both.
+- Plan 3 could say that a plain bank has no `CLPS`, and that `CLPS` may take 64 KB more than 32 MiB for its own fields.
+- Decision 10 has Undo change the shown pattern also for a knob moved while another pattern was selected. Kalan may prefer
+  that Undo stays where he is for steps that changed no pattern.
+
+### Hand-off for P3
+
+- `getDocument().state()` gives the bank and the selected slot together. `bank.slots[i].clip` is null for an empty slot.
+  `bank.playMode()`, `startMode()` and `triggerZoneStart` are what the triggers need.
+- `ClipDocument::onClipChanged` tells of the selected clip only. The per-slot snapshots need a callback of their own. The bank
+  changes in two places: `BankDocument::hold` (selecting, slot commands, Undo, a project, a kit) and `ClipDocument::accept`
+  (an edit of the selected pattern).
+- One snapshot may take 256 MB of lane tables (`kSnapshotBudgetBytes`). 16 of them must share a budget.
+- Two patterns can hold notes with the same ids. The engine lets a voice live on when the new snapshot has its note's id.
+- `kitCarriesItsSample` sets Play to Follow song before it renders, so triggers do not change it.
+
+### Hand-off for P4
+
+- The strip needs nothing but the processor's functions above. A refused command says its own toast. `selectPattern` returns
+  false while a drag is held. After any of them call `RollView::edited`.
+- `model::kMaxPatternName` is 40. `BankState::selected` counts from 0, the words count from 1.
+- The checklist needs a line for kits: save one, load it in a new project, Undo.
