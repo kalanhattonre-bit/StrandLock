@@ -81,6 +81,8 @@ Source/
     SourceRead.h         readAbs: 4-point Hermite at a fractional frame, every index guarded
     Region.h/.cpp        RegionState, readReg (post/pre seam fades), seamRho, mapPos, grabPos
     Biquad.h             RBJ peak / low-pass, transposed direct form II, NaN guard
+    Clock.cpp            the clip clock per pattern (M8.5)
+    AmpEnvelope, ToneFilter, Drive   the shaping stages (M8.6)
     Head.h               one playhead (position raw+off, speed, gains, grain slots, Lock captures)
     Voice.h              class Voice (one sounding chain)
     VoiceTick.cpp        Voice::tick (lanes, macros, pitch, refresh, scatter, heads, filters) - the Scan/Travel path
@@ -103,15 +105,16 @@ Source/
                  ParamBridge.h/.cpp (atomics -> core::Inst on audio; InstPatch -> parameters on the message thread)
   state/         StateFormat.h/.cpp (container), StateChunks.h/.cpp (PARM INST UIST SMPL SAUD), Crc32.h,
                  UserSettings.h/.cpp (per-user PropertiesFile), PrototypeImport.h/.cpp [M8]
-  host/          HostInfo.h/.cpp [M0], HostSync.h/.cpp [M2], MidiRouter.h/.cpp [M2]
+  host/          HostInfo.h/.cpp [M0], HostSync.h/.cpp [M2], MidiRouter.h/.cpp [M2], PatternTriggers [M8.5]
   doc/           ClipDocument.h/.cpp, EditHistory.h/.cpp, SnapshotPublisher.h/.cpp, SampleManager.h/.cpp,
                  CommandQueue.h, Recorder.h/.cpp [M8]
   diag/          DiagLog.h (audio -> UI events), DiagModel.h/.cpp (aggregates for the diagnostics page)
   ui/            Theme.h/.cpp, StrandLookAndFeel.h/.cpp, Logo.h/.cpp (paintLogo), Controls.h/.cpp, MainView.h/.cpp,
-                 TopBar, ModeBar, SelectionRow, ToolPanels, HintBar, Toast, KeyRouter, DiagnosticsPage,
-                 tabs/ (SampleTab, MacrosTab, NoteSettingsTab, SlidesTab, CopyPasteTab, ModWheelsTab, SoundTab),
+                 TopBar, ModeBar, SelectionRow, ToolPanels, HintBar, Toast, KeyRouter, LiveKeys [M8.5], DiagnosticsPage,
+                 tabs/ (SampleTab, ShapeTab and EnvelopePicture [M8.6], MacrosTab, NoteSettingsTab, SlidesTab, CopyPasteTab, ModWheelsTab, SoundTab),
                  roll/ (RollView, RollGeometry, RollPainter, NoteLayerCache, RollGestures, PianoStrip, Ruler,
-                        Inspector, SelectionBar, Drawers, LaneMenu, BoxSelect, GhostPreview),
+                        Inspector, SelectionBar, Drawers, LaneMenu, BoxSelect, GhostPreview, DivideGesture and
+                        DivideBadge [M8.5]), bank/ (PatternStrip, TriggerClip) [M8.5],
                  strip/ (WaveStrip, WavePeaks, HeadsOverlay, PartChips), SampleTabRules.h/.cpp
 Tests/
   TestMain.cpp           argument parsing and the runner; tests register themselves (section 7.3)
@@ -294,7 +297,8 @@ struct NoteSnap {
     StartSnap start;
     double glide;                              // the note's own glide length (beats), NaN = follow inst.glideTime
     GlideSnap glides[3]; ChainSnap chains[3];  // one per glide mode: [0] off, [1] legato, [2] always
-    LaneTab lanes[10];                         // registry order; drawing + generator, Float32, 0..1
+    double attackMax, releaseMax;              // beats, 0 = no cap: a divided note's short pieces (M8.5)
+    LaneTab lanes[10];                         // registry order (12 from M8.6); drawing + generator, Float32, 0..1
 };
 struct Snapshot {
     uint32_t version = 1; int32_t bars, beatsPerBar, res; double offsetBeats; bool loop, tieAcrossLoop;
@@ -550,7 +554,7 @@ risks 6.4).
 inside the trigger zone (16 notes from `triggerZoneStart`, default MIDI 0 = C-2) to `Engine::triggerPattern(slot,
 sampleOffset)` / `releasePattern(slot)` instead of `noteOn` / `noteOff`; every note outside the zone is a live key as
 above. HostSync gives the clip clock `beat = ppq - patternOrigin` instead of `ppq - clip.offsetBeats`, where
-`patternOrigin` is the trigger's host beat (Start: From the note) or the song's bar 1 plus `offsetBeats` (Start:
+`patternOrigin` is the trigger's host beat (Start: From the note; it moves along at a cycle or a jump) or the song's bar 1 plus `offsetBeats` (Start:
 Locked to the song). With Play on Follow song (the default, and every state saved before M8.5) nothing in this
 section changes: the selected pattern plays exactly as the single clip does today. Section 4, M8.5 and 7.11 hold the
 rules.
@@ -1311,82 +1315,97 @@ undo states in the one history), `state/StateChunks` CLPS, `.slkit` in `ui/Prese
 Added with M8.5 and for the same reason: these are new parameters and lanes, and the parameter list freezes at the
 first release (M9). Kalan's rule, which decides what belongs inside StrandLock: anything the same on every note can be
 a Cubase insert (reverb, delay, EQ, compression); anything that changes note by note has to live in StrandLock.
-Velocity amount was asked for too and already exists (`velSens`, index 44). Decisions: 7.12.
+Velocity amount was asked for too and already exists (`velSens`, index 44). Kalan's decisions, the order and the
+architect's decisions: 7.12. The numbers behind this section are in `docs/shaping/`, with reference code in
+`tools/shaping/`; where they differ from this plan, the plan wins.
 
-**The parity rule.** Every new parameter's default, and every new lane's default, gives the M8 build's output bit for
+**The parity rule.** Every new parameter's default, and every new lane's default, gives the M8.5 build's output bit for
 bit: amp envelope defaults are today's fixed 8 ms attack and 60 ms release with sustain 1, Drive 0 and a flat Drive
 lane bypass the drive stage entirely, Pan lane 0.5 is today's stereo image, resonance 0 with Low-pass is today's Tone
-filter. So every `engine/renders.json` case, every fixture and every earlier test passes unchanged. Builders confirm
-the prototype's exact envelope and filter shapes before choosing the default curves, and NOTES-M8.6 records them.
+filter. So every `engine/renders.json` case, every fixture and every stored render hash passes unchanged. What changes
+is counted, not heard: tests that count lanes, modes, parameters or theme tokens take the new counts, and an older
+state holds the new parameters and lanes once it is saved again (7.12 decisions 19 and 20). NOTES-M8.6 lists every
+earlier check that was changed, with the reason.
 
 **Deliverable.**
 1. **Amp envelope (ADSR).** Attack, Decay, Sustain, Release per voice, multiplied with the Volume lane (the knobs set
    the overall shape, the lane adds the detail). A slide chain is one voice and keeps its envelope (no new attack,
-   D2); a Divide or Chop piece with Restart sample here starts a new attack. After a note's end the voice keeps
-   sounding for Release with every lane held at its last value, so a note can ring past its end; voice stealing
-   still uses its 5 ms fade. Live keys use the same envelope (the live template's Volume curve multiplies on top).
-2. **Drive (saturation) with a Drive lane.** A per-voice stage after the source and before Tone, so the Tone lane can
-   tame it. Knobs: Drive (dB), **Character** (Soft, Tape, **Harmonic**, Hard, Fold), Harmonics (even to odd balance,
-   used by Harmonic), Mix, Auto gain, Quality (oversampling). **Harmonic** adds chosen harmonics instead of clipping:
-   Chebyshev shapers T2..T5 on the level-normalised signal, the even ones (T2, T4: warm, octave-like) weighed against
-   the odd ones (T3, T5: buzzy, fifth-like) by the Harmonics knob, amount set by Drive. The **Drive lane** (new,
-   per note, its own colour) adds `v x 24 dB` on top of the knob, so single notes can be pushed harder.
+   D2); a Divide or Chop piece with Restart sample here starts a new attack. After a note's end, after Stop and after a
+   jump, the voice keeps sounding for Release with every lane held at its last value, so a note can ring past its end.
+   Voice stealing still uses its 5 ms fade, and "all notes off" silences every tail. Live keys use the same envelope
+   (the live template's Volume curve multiplies on top).
+2. **Drive (saturation) with a Drive lane.** A per-voice stage right after the source (the sum of the voice's heads)
+   and before hollow, formant and Tone, so the Tone lane can tame it. Knobs: Drive (dB), **Character** (Soft, Tape,
+   **Harmonic**, Hard, Fold), Harmonics (even to odd balance, used by Harmonic), Mix, Auto gain, Quality
+   (oversampling). **Harmonic** adds chosen harmonics instead of clipping: Chebyshev shapers T2..T5 on the
+   level-normalised signal, the even ones (T2, T4: warm, octave-like) weighed against the odd ones (T3, T5: buzzy,
+   fifth-like) by the Harmonics knob, amount set by Drive. The **Drive lane** (new, per note, its own colour) adds
+   `v x 24 dB` on top of the knob, so single notes can be pushed harder.
 3. **Pan lane.** Per note, 0..1, default 0.5 = centre, equal-power balance of the voice's stereo output (a stereo
    sound keeps its width and is moved, not collapsed). Per-note panning is the one thing a Cubase insert cannot do.
 4. **Tone resonance and filter type.** Resonance (0..1) and Type (Low-pass, Band-pass, High-pass) on the filter the
-   Tone lane drives. Tone 1.0 stays "open" in every type: Low-pass cutoff `60 x 2^(v x 8.3)` Hz as now; High-pass
-   cutoff `60 x 2^((1 - v) x 8.3)` Hz (so 1.0 passes everything and lowering it thins the sound); Band-pass centre
-   follows the Low-pass mapping, with its width set by Resonance. Resonance is capped below self-oscillation and the
-   M2 peak and NaN guards stay in place.
+   Tone lane drives. Tone 1.0 is "open" in every type, at any Resonance: Low-pass cutoff `60 x 2^(v x 8.3)` Hz as now;
+   High-pass cutoff `7.5 x 2^((1 - v) x 11.3)` Hz (so 1.0 passes everything and lowering it thins the sound); Band-pass
+   centre follows the Low-pass mapping and opens into the Low-pass over the top tenth of the lane, with its width set by
+   Resonance. Resonance stops at a Q of 11.3 (21 dB), below self-oscillation, and the M2 peak and NaN guards stay.
+5. **The Shape tab**, right after Sample in the tab row: Envelope (with a picture of its curve), Drive and Filter, all 12
+   controls on one row in the default window.
 
 **New lanes** (appended after `refresh`, so every existing lane id, mode key and fixture is unchanged; the lane list
 was always meant to grow, risks 6.1):
 
 | id | mode key | name | default v | real value | group | colour (dark / light) |
 |---|---|---|---|---|---|---|
-| drive | 9 | Drive | 0 | + v x 24 dB on top of the Drive knob | tone | `#FF3B3B` / `#C81E1E` |
-| pan | 0 | Pan | 0.5 | (v - 0.5) x 2 = -1 left .. +1 right, equal power | level | `#A9B8D0` / `#5D6B82` |
+| drive | 9 | Drive | 0 | + v x 24 dB on top of the Drive knob | tone | `#FF3A2A` / `#B81D12` |
+| pan | 0 | Pan | 0.5 | (v - 0.5) x 2 = -1 left .. +1 right, equal power | level | `#9FB4E0` / `#4D648C` |
 
 Both are full lanes: nodes, Shapes, Pattern, Random, copy and paste, Divide's Slice and Repeat, and mod-wheel targets
-(wheel targets are plugin state, 2.2, so no frozen list changes). The light colours meet M2's 3:1 contrast test.
+(wheel targets are plugin state, 2.2, so no frozen list changes). The colours are two theme tokens the prototype does not
+have; they meet M2's 3:1 contrast test and stay apart from the error red and the dimmed text.
 
 **New parameters** (indices 50 on, after `bypass`; added to `docs/parameters.json` and the code in the same commit,
 because `Tests/plugin/test_params.cpp` checks the layout against the JSON; `tools/fixtures/params.js` marks them
-plugin-only, since the prototype's `defaultInst()` has no such fields):
+plugin-only, since the prototype's `defaultInst()` has no such fields). `log` is a true logarithmic range,
+`min x (max / min)^n` for the host's 0..1 value n; the JSON says it as `"scale": "log"` with `skewCentre` null:
 
 | # | id | name | type | range | default | unit | smooth |
 |---|---|---|---|---|---|---|---|
-| 50 | ampAttack | Attack | float | 0.5 .. 10000, skew centre 50 | 8 | ms | none (read at note start) |
-| 51 | ampDecay | Decay | float | 1 .. 10000, skew centre 300 | 300 | ms | none |
-| 52 | ampSustain | Sustain | float | 0 .. 1 | 1 | % | control |
-| 53 | ampRelease | Release | float | 1 .. 20000, skew centre 400 | 60 | ms | none (read at release) |
-| 54 | driveAmount | Drive | float | 0 .. 36 | 0 | dB | control |
-| 55 | driveChar | Character | choice | Soft, Tape, Harmonic, Hard, Fold | Soft | | none |
-| 56 | driveHarm | Harmonics | float | 0 (even) .. 1 (odd) | 0.5 | % | control |
-| 57 | driveMix | Drive Mix | float | 0 .. 1 | 1 | % | control |
-| 58 | driveAutoGain | Auto Gain | bool | | on | | none |
-| 59 | driveQuality | Drive Quality | choice | Off, 2x, 4x | 2x | | none (latency-free polyphase; reported 0 latency) |
-| 60 | toneRes | Resonance | float | 0 .. 1 | 0 | % | control |
+| 50 | ampAttack | Attack | float | 0.5 .. 10000, log | 8 | ms | none (read at note start) |
+| 51 | ampDecay | Decay | float | 1 .. 10000, log | 300 | ms | none (read at note start) |
+| 52 | ampSustain | Sustain | float | 0 .. 1 | 1 | % | ramp20ms |
+| 53 | ampRelease | Release | float | 1 .. 20000, log | 60 | ms | none (read at release) |
+| 54 | driveAmount | Drive | float | 0 .. 36 | 0 | dB | ramp20ms |
+| 55 | driveChar | Drive Character | choice | Soft, Tape, Harmonic, Hard, Fold | Soft | | none |
+| 56 | driveHarm | Drive Harmonics | float | 0 (even) .. 1 (odd) | 0.5 | % | ramp20ms |
+| 57 | driveMix | Drive Mix | float | 0 .. 1 | 1 | % | ramp20ms |
+| 58 | driveAutoGain | Drive Auto Gain | bool | | On | | none |
+| 59 | driveQuality | Drive Quality | choice | Off, 2x, 4x | 2x | | none (reported latency 0) |
+| 60 | toneRes | Filter Resonance | float | 0 .. 1 | 0 | % | ramp20ms |
 | 61 | toneType | Filter Type | choice | Low-pass, Band-pass, High-pass | Low-pass | | none |
 
-**Files.** `engine/AmpEnvelope`, `engine/Drive` (shapers, Chebyshev table, oversampler), the Tone filter's resonance
-and types, the voice chain order (source -> drive -> tone -> hollow -> pan -> amp envelope x Volume lane),
-`model` lane registry (drive, pan), `ui/theme.json` lane colours, roll modes 9 and 0, the Sample tab or a new
-**Shape** tab with the envelope, Drive and Filter knobs, `docs/parameters.json`, `tools/fixtures/params.js`,
-`Tests/engine/test_envelope.cpp`, `test_drive.cpp`, `test_pan.cpp`, `test_filter_types.cpp`.
+**Files.** `engine/AmpEnvelope`, `engine/ToneFilter`, `engine/Drive` (curves, half-band oversampler, tables), the voice
+chain (heads -> drive -> hollow -> formant -> tone -> gain x envelope -> pan), `engine/SampleData` (the level tables),
+`core/Lanes` (drive, pan), two tokens in `ui/Theme`, roll modes 9 and 0, `ui/tabs/ShapeTab` and `EnvelopePicture`,
+`docs/parameters.json`, `tools/fixtures/params.js`, `tools/shaping/` (the reference code) and its golden fixtures,
+`Tests/engine/test_envelope.cpp`, `test_tails.cpp`, `test_drive.cpp`, `test_pan.cpp`, `test_filter_types.cpp`,
+`Tests/ui/test_shape_tab.cpp`.
 
 | Test | Pass criterion |
 |---|---|
-| parity | with every new parameter and lane at its default: every `engine/renders.json` case and every M0-M8.5 test passes unchanged (bit for bit where it was) |
-| envelope | Attack 100 ms: level reaches 0.99 of target within 100 ms +- 1 ms; Sustain 0.5 after Decay holds 0.5 within 1e-3; Release 2 s rings 2 s past the note end (> -60 dB at 1.9 s, silent by 2.1 s); a slide chain shows no second attack; a restarted Divide piece does |
+| parity | with every new parameter and lane at its default: every `engine/renders.json` case, every fixture and every stored render hash (M8's and M8.5's own states) passes unchanged, bit for bit where it was |
+| reference | the C++ envelope, filter, pan and Drive match golden fixtures made by `tools/shaping`, each within the tolerance its spec names |
+| envelope | Attack 100 ms: the level reaches 1.0 at 100 ms +- 1 ms; Sustain 0.5 after Decay holds 0.5 within 1e-3; Release 2 s rings 2 s past the note end (> -60 dB at 1.9 s, silent by 2.1 s); a slide chain shows no second attack; a restarted Divide piece does; every pass of a chain that closes on itself sounds the same |
+| tails | the numbered engine tests of `docs/shaping/shape-spec.md` (Stop, a jump, stealing, thinned heads, snapshots, tail length, a divided note's first piece), each within its limit |
 | drive bypass | Drive 0 with a flat Drive lane: output bit for bit with the stage removed |
-| drive aliasing | a 5 kHz sine at 48 kHz, Drive 24 dB, Hard: at Quality 4x at most -60 dB of energy off the harmonic lines; Off is printed only |
+| drive aliasing | the Drive stage alone, a 5 kHz sine at 48 kHz at its reference level, Drive 24 dB, Hard: at Quality 4x at most -60 dB of energy off the harmonic lines; 2x, Off, 36 dB and a saw are printed |
 | Harmonic | a 200 Hz sine, Character Harmonic: Harmonics 0 puts at least 20 dB more energy in the 2nd and 4th harmonics than the 3rd and 5th; Harmonics 1 the reverse |
-| auto gain | each Character at Drive 0, 12, 24, 36 dB on pink noise: RMS within 1.5 dB of the dry signal with Auto Gain on |
-| pan | lane 0 and 1 put the mono test tone at least 60 dB down in the far channel; 0.5 is bit for bit with M8; a stereo source keeps its inter-channel correlation within 0.01 |
-| filter | High-pass at Tone 1.0 within 0.1 dB of flat from 20 Hz to 20 kHz; Resonance 1 never self-oscillates (silence in = silence out after 1 s) and the peak guard holds |
-| CPU | 16 voices x 8 heads, Drive 4x on every voice at 96 kHz: printed against the M8 figure, gate faster than real time |
-| snapshots (artifact) | dark and light: modes 9 and 0 with drawn lanes; the Shape tab with all knobs |
+| auto gain | each Character at Drive 0, 12, 24, 36 and 60 dB on pink noise, at Quality Off, 2x and 4x and at Mix 50 % and 100 %: RMS within 1.5 dB of the dry signal with Auto Gain on; a single hit in a long Region and a drum loop within the limits of `docs/shaping/drive-spec.md` |
+| pan | at a fixed place: lane 0 and 1 put the mono test tone at least 60 dB down in the far channel; 0.5 is bit for bit with M8.5; a stereo source keeps its inter-channel correlation within 0.01 |
+| filter | High-pass at Tone 1.0 within 0.1 dB of flat from 20 Hz to 20 kHz; Low-pass and Band-pass at Tone 1.0 are bit for bit today's at any Resonance; Resonance 1 never self-oscillates (silence in = silence out after 1 s), a Tone lane that jumps at Resonance 1 peaks at most 4 dB over the filter held still, and the peak guard holds |
+| host values | every parameter's default comes back from the host bit for bit, also with the last bit of the 0..1 value off by one |
+| state | M8 and M8.5 states load and play bit for bit, and saved again they load back to the same document; a state saved by this build saves again byte for byte; Drive and Pan lanes survive Undo, Copy and Paste, Divide, Rec, presets, kits and the bank |
+| CPU | the Drive stage alone, every Character and Quality at 48 and 96 kHz: printed; 16 voices x 8 heads, Drive 4x on every voice at 96 kHz: printed against the M8 figure, gate faster than real time |
+| snapshots (artifact) | dark and light: modes 9 and 0 with drawn lanes; the Shape tab with all knobs at 1100 x 680, 900 x 560 and 200 % |
 
 ### M9 Release
 
@@ -1515,7 +1534,7 @@ with 4 windows; recipes 3, 6 and 8 on Strand Demo (1 s each); Strand Demo with r
 snapshot. Every case is generated with process() split at each event sample, as `MidiRouter` does, and every
 transport start falls on a multiple of 32 samples, where the plugin's control grid (1.8) and the prototype's agree.
 
-### 5.4 Size budget (enforced by `--check`: total < 5 MB, any file < 1.2 MB)
+### 5.4 Size budget (enforced by `--check`: total < 8 MB since M8.5, any file < 1.2 MB)
 
 | Area | Measured (2026-11-08, after the review) |
 |---|---|
@@ -2034,6 +2053,88 @@ them; the model (M1) only for Divide and the Bank.
    already give per-note wobble.
 5. The defaults reproduce today's sound exactly, so M0-M8.5 never change.
 
+**Order (the architect, 2026-12-23, after a design round with its own reference code and two reviews).** One chain on
+branch `m86-shaping`, each part fast-forwarding main when CI is green: S1 (the filter, and the groundwork every new
+parameter needs: the logarithmic range, exact defaults from the host, Sound presets, kits and the prototype import; the
+Shape tab with its Filter group) -> S2 (the amp envelope with its long tails; the tab's Envelope group and picture) -> S3
+(Drive by its knobs: the stage in the voice, the level tables, the tab's Drive group) -> S4 (the lanes Drive and Pan:
+modes 9 and 0, the pan stage, the state; the checklist's M8.6 section, the README notes and the summary). Beside S1 and
+S2, on branch `m86-drive`: D (`engine/Drive` and its tests, new files only), so its cost on Windows is known before
+anything depends on it. Then review and a fix pass. Each part writes its section in `docs/NOTES-M8.6.md` (S1, D, S2, S3,
+S4, Fix) with a Progress list.
+
+**The design files.** `docs/shaping/`: `shape-spec.md` (envelope, tails, filter, pan), `drive-spec.md`, `ui-spec.md` (the
+Shape tab, the mode row, modes 9 and 0) and `code-map.md` (where today's code has to change). `tools/shaping/`:
+`shape-ref.js` and `drive-ref.js`, the code the C++ ports line by line, with `shape-check.js` and `drive-check.js`, which
+prove the specs' figures. A builder who finds a mistake in them fixes the reference, the spec and the C++ together and
+says so in NOTES-M8.6.
+
+**Ownership.** S1 owns `params/` (ids, layout, text, bridge), `core/Inst`, `engine/InstSmoother`, `engine/ToneFilter`,
+`tools/fixtures/params.js`, the new parameters' place in `state/PrototypeImport` and `state/PresetFiles`, `ui/tabs/ShapeTab`,
+`Tests/engine/test_filter_types.cpp` and `Tests/ui/test_shape_tab.cpp`. D owns `engine/Drive`, `Tests/engine/test_drive.cpp`
+and Drive's fixture. S2 owns `engine/AmpEnvelope`, the release, stealing and tail rules in `engine/Voice*` and `engine/Engine*`,
+the freeing of old snapshots, `getTailLengthSeconds`, `ui/tabs/EnvelopePicture`, `Tests/engine/test_envelope.cpp` and
+`test_tails.cpp`. S3 owns the stage's call in the voice, the level tables in `engine/SampleData`, the tab's Drive group and the
+CPU row. S4 owns `core/Lanes`, the lanes' way through compiler, state and roll (the list in `code-map.md`), the pan stage,
+`Tests/engine/test_pan.cpp`, the pictures and the checklist section. Each part adds its own parameters to
+`docs/parameters.json`, exactly as section 4's table has them, in the same commit as the code: that is the one edit
+builders make to that file.
+
+**The architect's decisions.**
+6. **The chain** is heads -> Drive -> hollow -> formant -> Tone -> gain x envelope -> pan. Hollow, formant and Tone keep
+   their order, because moving them would change every render.
+7. **The envelope's curves.** Attack is a straight line. Decay and Release are straight up to 60 ms and bend into a
+   natural fall by 600 ms: quick at first, then a soft tail. They end exactly at the set time. A release takes that time
+   from the level it starts at; out of an unfinished attack it joins the full curve at its height. Times are
+   `ms / 1000.0`, never `x 0.001`.
+8. **Long tails** (Release over 60 ms; up to 60 ms every rule below is off and the engine is as it was, bit for bit).
+   After Stop or a jump a tail plays on with the clock it had, so its lanes hold. The quietest tail is stolen first. A
+   tail's thinned heads do not come back, and a tail with nothing left to hear is done. `getTailLengthSeconds` is 0 up to
+   60 ms and Release above it. Old snapshots are freed by the set of versions in use, so a 20 s tail does not keep every
+   version made while notes are dragged.
+9. **Play inside a note.** An attack of 10 ms or less counts as finished, as today; a longer one is worked out for the
+   note's age in one step, with no extra ticks. A chain that closes on itself starts a new attack at each loop point,
+   from the level it has, and then decays, so every pass sounds the same; at Sustain 100 % that changes nothing.
+10. **Divided pieces.** 7.11 decision 7 holds: a restarted piece's attack and the release of the piece it cuts are each
+    at most a quarter of the piece. The last piece rings for the whole Release. Once Attack is over 8 ms the first piece
+    takes the same cap, so that it is not quieter than the others.
+11. **When Drive runs.** A note is driven when the total is over 0 at its start, or when any note of its slide chain has a
+    Drive lane above 0. Otherwise the stage is not called at all. If the knob rises under a sounding note the stage comes
+    in over 4 ms, and after 20 ms at 0 it goes out again over 4 ms. A note with a Drive lane passes the stage even where
+    the lane is 0: the same level, with peaks up to about 1.5 dB higher and 2.6 to 3.8 samples later.
+12. **How hard a sound is driven** depends on its own level inside the Region, taken as `sum x^2 / (1.2533 x sum |x|)` from
+    two running-sum tables. It equals the RMS on noise, and silence or a long decay does not move it, so a hit, a loop and
+    a pad are driven alike. (With the plain RMS a single hit lost 13 dB. The review found it.)
+13. **How Drive feels.** Gentle below 6 dB, clear at 12, heavy at 24, full at 36; the lane can add 24 more. A note cleans
+    up as it fades, as on a guitar amp. Auto Gain comes from fixed tables, so it never pumps. Aliasing is held down by
+    half-band oversampling and averaged curves (first-order antiderivatives); the arithmetic is plain double, the same on
+    every machine.
+14. **The filter.** Q goes from 0.7071 to 11.3, and the level drops a little with it, so loudness stays about the same.
+    Open is open: at Tone 1.0 no Resonance is heard in any type. Today's plain Low-pass keeps today's code; everything
+    else runs on a state-variable filter whose settings glide across each tick. A change of type fades over 20 ms.
+15. **Pan** is exactly 1 and 1 at the centre and exactly silent on the far side at the ends, and a jump from side to side
+    takes 5 ms. It is the last stage of the voice.
+16. **Values from the host.** Attack, Decay and Release have a logarithmic range: they span up to 1 : 20,000, and a skewed
+    range would put everything under 1 ms in the bottom quarter of a Cubase automation lane. A host value equal to the
+    default's own 0..1 value, or one last bit beside it, gives the default exactly.
+17. **Names in Cubase** say what they belong to (Drive Character, Drive Mix, Filter Type, Filter Resonance). The tab uses the
+    short words.
+18. **Presets and imports.** A Sound preset holds the 12 Shape parameters. A built-in preset, a preset file or a prototype
+    save that does not name them sets their defaults, so a preset always sounds as it was made. Kits do this already.
+19. **State.** Parameters and lanes are stored by id, so M8 and M8.5 projects open with the defaults, and an older build
+    keeps what it does not know. UIST's copy choice stores bits 10 and 11 the other way round (set = left out), so its
+    default and every old project's bytes stay as they are.
+20. **Earlier tests.** Saving an older state again writes the new parameters and lanes, so the byte check in
+    `test_bank_state` becomes "loads back to the same document". The prototype's lane list must equal the first 10 lanes; 10
+    is Drive (default 0) and 11 is Pan (default 0.5), checked in one shared helper.
+21. **Keys 9 and 0** in the top row pick Drive and Pan. The number pad's 9 and 0 stay as they are, because its 0 is
+    Cubase's Stop.
+22. **The screen** follows `ui-spec.md`: ten modes on one row at 1100 px, with Nodes moved to the selection row; in the Pan
+    lane up is right and down is left; a control that cannot be heard right now is dimmed and says why (Resonance while
+    every Tone line is open, Harmonics unless Character is Harmonic); the envelope's picture is drawn by the engine's own
+    curve function.
+23. **A mod wheel on Pan** is centred exactly at 64 (below: `cc / 128`, above: `0.5 + (cc - 64) / 126`).
+
 ---
 
 ## 8. Deviations
@@ -2109,6 +2210,7 @@ them; the model (M1) only for Divide and the Bank.
 | 30 | Only Chop caps the note count | every edit capped at 4096 notes and 32 MiB encoded, refused with a toast (section 3) | StrandLock must never save a project it cannot load | identical below the caps |
 | 31 | The rate "1bar" is 4 beats | the same, and the UI reads it "4 beats" when beatsPerBar is not 4 (2.1) | 3/4 and 6/8 songs | identical |
 | 32 | `plan()`'s fixed wait list size | 512 (head, voice) pairs (1.2) | 64 voices x 8 heads | identical |
+| 33 | A tick that rounding puts on the loop point can count as the old pass or the new one, so Scatter can jump twice there, depending on where Play began | a tick within 1e-9 beat of the loop end is beat 0 (M8.5's fix pass) | the same song from every Play position | identical except at such a tick |
 
 ### 8.3 From the research (critique / risks), and why
 
