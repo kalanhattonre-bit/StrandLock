@@ -505,7 +505,11 @@ namespace sl::engine
         // M8.5: the song's clock follows the host, and the pattern a trigger holds has its own beat
         const ClockMove moved = song.move (t, sr, k);
         if (active < 0)
+        {
+            if (moved.kind == ClockMove::Kind::started)
+                gridOrigin = k;   // 8.2 #21, for the keys played live
             return;
+        }
         if (moved.kind == ClockMove::Kind::stopped)
         {
             endPattern();   // the host stopped: a pattern stops with it, whether or not its note-off comes

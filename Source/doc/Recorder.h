@@ -118,6 +118,8 @@ namespace sl::doc
             double start = 0.0;
             double into = 0.0;    // beats it sounded before start (it carried on over the loop end or a jump)
             bool pedal = false;   // the key is up; the sustain pedal holds the note
+            std::int64_t since = -1;   // the engine's sample this start is on: a jump or an end there has nothing before it
+            bool carried = false;      // it came over the loop end or a jump
             std::vector<Sample> samples;
         };
 

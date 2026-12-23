@@ -487,3 +487,57 @@ SL_TEST ("doc", processorFootprint)
     const std::size_t size = sizeof (StrandLockProcessor);
     check (size <= 128u * 1024u, fmt ("sizeof (StrandLockProcessor) = %d bytes (at most 128 KB, so five fit in 1 MB with room)", (int) size));
 }
+
+SL_TEST ("doc", snapshotsShareTheirBudget)
+{
+    section ("SnapshotPublisher with the bank: 16 heavy patterns share one 256 MB budget; only what changed is compiled again (M8.5)");
+
+    auto out = doc::makeSnapshotExchanges (false);
+    doc::SnapshotPublisher pub (out);
+    doc::BankVersion bank;
+    for (auto& c : bank.clips)
+        c = std::make_shared<const model::Clip> (everyLaneMoving (10, 1000));   // 102 MB alone at res 256
+    const auto play = [&] (bool triggered, int selected, std::uint64_t change)
+    {
+        bank.play.triggered = triggered;
+        bank.play.locked = triggered;
+        bank.play.zoneStart = triggered ? 112 : 0;
+        bank.play.selected = selected;
+        bank.clipVersion = bank.change = change;
+        pub.submit (bank);
+        pub.waitForNewest (120000);
+        return pub.stats();
+    };
+    const auto mb = [] (std::size_t b) { return (double) b / 1048576.0; };
+    const auto sumOf = [&out]
+    {
+        std::size_t total = 0;
+        for (const auto& e : out)
+            total += e->current() != nullptr ? doc::snapshotTableBytes (*e->current()) : 0;
+        return total;
+    };
+
+    const auto follow = play (false, 4, 1);
+    bool others = true;
+    for (std::size_t i = 0; i < follow.slotRes.size(); ++i)
+        others = others && (follow.slotRes[i] == (i == 4 ? 256 : 16)) && out[i]->current() != nullptr && out[i]->current()->notes.size() == 10;
+    check (others && follow.compiled == 16 && follow.bankTableBytes == sumOf() && sumOf() <= doc::kSnapshotBudgetBytes && ! follow.tooDetailed,
+           fmt ("Follow song: the selected pattern at res %d as if it were alone, the others at %d; %.0f MB in all", follow.slotRes[4], follow.slotRes[0], mb (sumOf())));
+
+    const auto triggered = play (true, 4, 2);
+    const bool even = std::all_of (triggered.slotRes.begin(), triggered.slotRes.end(), [] (int res) { return res == 32; });
+    check (even && sumOf() <= doc::kSnapshotBudgetBytes, fmt ("Triggered: every pattern at res %d; %.0f MB in all", triggered.slotRes[0], mb (sumOf())));
+
+    const auto moved = play (true, 9, 3);
+    const auto now = pub.playSettings();
+    check (moved.compiled == triggered.compiled && now.triggered && now.locked && now.zoneStart == 112 && now.selected == 9,
+           fmt ("another slot selected on Triggered: nothing is compiled again (%d), and the audio thread reads slot 10, Triggered, Locked, zone 112",
+                (int) (moved.compiled - triggered.compiled)));
+
+    bank.clips[7] = std::make_shared<const model::Clip> (clipOf (3, 1));
+    const auto edited = play (true, 9, 4);
+    check (edited.compiled == moved.compiled + 1 && out[7]->current()->notes.size() == 3, "an edit of the eighth pattern compiles that one alone");
+    bank.clips[7] = nullptr;
+    const auto cleared = play (true, 9, 5);
+    check (cleared.compiled == edited.compiled + 1 && out[7]->current()->notes.empty(), "a cleared slot gets an empty snapshot");
+}

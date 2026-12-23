@@ -118,23 +118,23 @@ namespace sl::engine
 
         void setTransport (const Transport& t) noexcept
         {
-            moving ([this, &t] { engine.setTransport (t); });
+            moving ([this, &t] { engine.setTransport (t); }, kJitter);
         }
 
         /** M8.5: Play on Triggered or Follow song, and the selected pattern. */
         void setBankPlay (bool triggered, int selected) noexcept
         {
-            moving ([this, triggered, selected] { engine.setBankPlay (triggered, selected); });
+            moving ([this, triggered, selected] { engine.setBankPlay (triggered, selected); }, kSameBeat);
         }
 
         void triggerPattern (int slot, double beat) noexcept
         {
-            moving ([this, slot, beat] { engine.triggerPattern (slot, beat); });
+            moving ([this, slot, beat] { engine.triggerPattern (slot, beat); }, kSameBeat);
         }
 
         void releasePattern (int slot) noexcept
         {
-            moving ([this, slot] { engine.releasePattern (slot); });
+            moving ([this, slot] { engine.releasePattern (slot); }, kSameBeat);
         }
 
         void noteOn (double p, double velocity) noexcept
@@ -155,7 +155,7 @@ namespace sl::engine
         {
             if (running)
                 push (RecKind::allOff, beatNow());
-            moving ([this] { engine.allNotesOff(); });   // on Triggered the pattern's clock ends with its trigger
+            moving ([this] { engine.allNotesOff(); }, kSameBeat);   // on Triggered the pattern's clock ends with its trigger
         }
 
         void setController (Ctrl controller, double value) noexcept
@@ -189,9 +189,13 @@ namespace sl::engine
     private:
         double beatNow() const noexcept { return aheadOfLoop ? 0.0 : engine.clipBeat(); }
 
+        /** How far the clip's beat may be from where it was without a jump: the host's position by the engine's own rule, and
+            a trigger, which changes from one clock to another, not at all. */
+        static constexpr double kJitter = 0.1, kSameBeat = 1e-6;
+
         /** A call that may start, stop or move the clip's clock, and what Rec has to know of it. */
         template <class Change>
-        void moving (Change&& change) noexcept
+        void moving (Change&& change, double tolerance) noexcept
         {
             if (! on)
             {
@@ -216,7 +220,7 @@ namespace sl::engine
             double d = now - was;
             if (engine.clipLoops())
                 d -= length * std::round (d / length);
-            if (std::abs (d) > 0.1)
+            if (std::abs (d) > tolerance)
             {
                 aheadOfLoop = false;
                 push (RecKind::jump, wasShown, now);

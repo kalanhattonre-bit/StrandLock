@@ -289,6 +289,7 @@ namespace sl::doc
                 h.key = e.note;
                 h.velocity = e.velocity;
                 h.start = e.beat;
+                h.since = e.sample;
                 h.samples.push_back (sampleOf (e, e.beat));
                 held.push_back (std::move (h));
                 break;
@@ -306,7 +307,8 @@ namespace sl::doc
                     }
                     const Held old = std::move (held[i]);
                     held.erase (held.begin() + static_cast<std::ptrdiff_t> (i));
-                    write (old, e.beat, false);
+                    if (! (old.carried && old.since == e.sample))   // (M8.5: let go where a trigger starts: it ended there)
+                        write (old, e.beat, false);
                 }
                 break;
 
@@ -366,10 +368,17 @@ namespace sl::doc
     {
         // The clip went round, or the position jumped: that pass is one step. A note still sounding is written up to here
         // and carries on from the new place.
+        // M8.5: a trigger's note-off and the next one's note-on on the same sample are two jumps with nothing between them, and
+        // a key can go down on a trigger's own sample.
         for (auto& h : held)
         {
-            write (h, endBeat, true);
-            h.into += std::max (0.0, endBeat - h.start);
+            if (h.since != e.sample)
+            {
+                write (h, endBeat, true);
+                h.into += std::max (0.0, endBeat - h.start);
+            }
+            h.since = e.sample;
+            h.carried = true;
             h.start = startBeat;
             h.samples.clear();
             h.samples.push_back (sampleOf (e, startBeat));
