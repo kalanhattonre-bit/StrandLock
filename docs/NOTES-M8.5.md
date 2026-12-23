@@ -301,3 +301,39 @@ uninterrupted render still has the 60 ms tails of notes that ended just before P
 - Plan 1.1's tree gets `host/PatternTriggers` and `engine/Clock.cpp`.
 - A bank that does not fit 256 MB at the coarsest resolution (about 800,000 beats of notes with all 10 lanes drawn) is not
   refused at edit time. A cap in `ClipDocument` over all patterns would need the slot commands to know it too.
+
+## P4: the pattern strip and the checklist
+
+### Progress
+
+- Done, not yet proven by CI: `ui/bank/PatternStrip`, `ui/bank/TriggerClip`, their place in `MainView`, the light from the editor's
+  timer, `Tests/ui/test_pattern_strip.cpp` with the `m85_strip_*` pictures, and the checklist's M8.5 section.
+- In progress: run 51361658259 (d0b1842) is the first build of all this. Read it, fix what is red, and look at every
+  `m85_strip_*` picture and at the older pictures, because the roll is 52 px lower now.
+- Next: check the checklist's words against the build; "For the README (M9)"; the M8.5 summary with the printed figures; a
+  picture of the banner for patterns that do not fit together (P3's hand-off, optional); then rebase, a green run and the
+  fast-forward of main.
+
+### Where things are
+
+- `ui/bank/PatternStrip`: the 16 slots, their menu (in the roll's menu panel), the name box, the three controls. It only calls the
+  processor's bank functions. `MainView::syncRollControls` refreshes it; `PluginEditor::takeDisplayFrame` hands it the light.
+- `ui/bank/TriggerClip`: the MIDI file of a drag. It goes into "StrandLock patterns" among the temporary files.
+- `MainView::resized`: the strip's 52 px, and when it gives way.
+
+### Decisions
+
+- **No drag-out code existed.** M7 built only drops into the window. The handle uses JUCE's own file drag
+  (`performExternalDragDropOfFiles`). The clip has no tempo and no time signature, so Cubase keeps the project's.
+- **StrandLock's window does not take the clip it drags out.** Else a drag let go there would ask for a sound.
+- **The strip gives way on a short window:** before an open tab would fold, and before a drawer leaves the roll less than 110 px.
+  Decision 6 of M5 did the same with the inspector's line.
+- **An empty slot has no handle and never lights,** because its trigger plays nothing. The engine still counts it as held.
+- **A right-click selects nothing.** A click on the handle without a drag selects the slot.
+- **On Follow song the trigger notes, Start and the zone box are faint.** They still work.
+- **The trigger zone box** lists every C first, then all other notes by octave.
+- **The 900 x 560 roll picture test** asked for 150 px of notes. It is 110 px now, because the strip has its room above the roll.
+
+### For the architect
+
+- Plan 1.1's tree gets `ui/bank/PatternStrip` and `ui/bank/TriggerClip`.

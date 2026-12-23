@@ -12,7 +12,8 @@ Preview, the Macros and Note settings tabs): its steps are in **M6: the Sample t
 songs: it listens to them and suggests parts, roots and keys, handles songs longer than 10 minutes, keeps the sound
 with the project, and plays Tape far up without the harsh edge: its steps are in **M7: long songs**. The M8 build is
 about playing live: Rec, the mod wheels, the live template, presets, and notes that hold on over the loop end: its steps
-are in **M8: playing live** at the end. Please go through them and send back your answers and the text from the
+are in **M8: playing live**. The M8.5 build is about patterns that Cubase plays with single trigger notes, Divide, and kits: its
+steps are in **M8.5: patterns and Divide** at the end. Please go through them and send back your answers and the text from the
 **Copy report** button.
 
 ## Getting the test build
@@ -820,3 +821,96 @@ What is new, and where it is:
 
 13. **Copy report.** Open the **Diagnostics** tab and press **Copy report**. Paste the text into your reply. Please also
     say how Rec felt: was anything late, missing or in the wrong place?
+
+## M8.5: patterns and Divide
+
+With this build you make your phrases inside StrandLock and arrange them in Cubase with single trigger notes. It also cuts
+a note into up to 128 pieces, and saves the whole instrument in one file. The steps above still apply; this part is about
+the new things. Send back your answers and the text from **Copy report**. A screenshot helps whenever something looks wrong.
+
+What is new, and where it is:
+- **The pattern strip**, right above the roll. Its first row is the 16 slots, one for each pattern. A slot shows its name (or
+  its number), a round light, its trigger note (C-2 for the first one) and, when it has notes, a **handle**: six small dots at
+  its lower right. A click on a slot shows its pattern in the roll. A right-click opens its menu: **Rename...**,
+  **Duplicate to next empty slot**, **Copy**, **Paste** and **Clear**.
+- **The strip's second row**: **PLAY** (**Follow song** or **Triggered**), **START** (**From the note** or
+  **Locked to the song**) and **TRIGGER NOTES FROM** with its box. At the right it says which pattern is in the roll.
+- **Divide**: the mouse wheel over a selected note in **1 Build**, and **Divide...** in the **Tools** drawer.
+- **Kits**, in the row under the mode bar beside **Clip presets**.
+- **Keys** on: your computer keyboard now plays notes.
+
+On a small window the pattern strip hides while a tab or a drawer needs its room. Close the tab (**Hide**) or the drawer, or make
+the window taller, and it is back.
+
+1. **Install the new build** the same way as before (Getting the test build, at the top). Open an older project first: it
+   should sound as it did, with your notes in slot 1 and **PLAY** on **Follow song**. Then add StrandLock to a new Instrument
+   track.
+
+2. **Divide with the wheel.** In **1 Build** draw a note four beats long and click it once, so it is selected. Keep the mouse on
+   it and turn the wheel up: a small badge says ÷2, ÷3, ÷4 ..., and thin lines show where the cuts will be. Hold Shift
+   while you turn it: it goes 2, 3, 4, 6, 8, 12, 16 ... up to 128. Click to divide. One **Undo** joins it again. Turn the
+   wheel again, then move the mouse off the note: nothing should change. Play the note divided into 16, 64 and 128: is
+   it a clean stutter, with no clicks?
+
+3. **Divide by typing.** With **Keys** off, turn the wheel over the selected note, double-click the number on the badge, type 7
+   and press Enter. Then turn **Keys** on, turn the wheel again and just type 12 and Enter: does that work too? Now the
+   third way: open **Tools**, click **Divide...**, type a number in the box **INTO ... PIECES** and click **Divide**.
+
+4. **Slice against Repeat.** Draw a curve on a note (**2 Pitch** or **5 Tone**), go back to **1 Build** and divide it by 8 with
+   **Slice**: the pieces together draw the same curve. Undo, choose **Repeat** (on the badge or in the **Tools** drawer) and divide
+   again: every piece plays the whole curve, quickly. Which one do you reach for first? StrandLock keeps the one you used last.
+
+5. **Make three patterns.** Click slot 1 and make a short phrase. Right-click it, choose **Rename...**, type a name and press
+   Enter. Choose **Duplicate to next empty slot** in the same menu: slot 2 now holds a copy. Click slot 2 and change it.
+   Click slot 3 (it is empty) and draw something new there. Is it clear which slot you are in? Does **Undo** take you back to
+   the slot where you made the change?
+
+6. **Play them from Cubase.** Click **Triggered**. Draw three notes on the Cubase track: C-2 for slot 1, C#-2 for slot 2 and D-2
+   for slot 3, one after the other, each as long as you want its pattern to play. Press Play. Does each note start its pattern
+   at once and stop it at its end? Does the light in the slot follow? Now move and copy the notes in Cubase, as you would
+   arrange a song. Then change one note in slot 1 in StrandLock and play again: every C-2 should have the change.
+
+7. **Trigger notes close together.** Put two trigger notes right behind each other with no gap: is the change clean? Let one
+   overlap the next a little: the later one should take over. Make one trigger note longer than its pattern: the pattern
+   should go round. Press Stop in the middle of a trigger note: does everything go quiet? Turn Cubase's cycle on with a trigger
+   note that is longer than the cycle, or that crosses its end: what do you hear at the loop point?
+
+8. **The low keys.** With the song stopped and **Triggered** on, hold a note from C-2 to D#-1 on your keyboard (you may need its
+   octave button; or change **TRIGGER NOTES FROM** to C1 for this step, then C1 plays slot 1). Its pattern should play while
+   you hold the key. Notes above those 16 play the sound as before. Change the box back to C-2 when you are done.
+
+9. **From the note, or Locked to the song.** Use a pattern of 4 bars and a trigger note that starts in the middle of a bar.
+   With **From the note** the pattern starts at its own bar 1, right there. With **Locked to the song** it joins in where it
+   would be if it had played since bar 1. Which one do you want for your music?
+
+10. **Play in the middle of a trigger note.** This is the one only you can test, so please say exactly what you hear. Make
+    a trigger note 8 bars long. In Cubase open **Edit > Preferences > MIDI > Chase Events** and see that **Note** is ticked. Put the
+    cursor in bar 3 and press Play.
+    - With **Locked to the song**: does the pattern play at once, and is it in step with the song?
+    - With **From the note**: it should start from its own bar 1 at the cursor.
+    - Now take the tick off **Note** in **Chase Events** and do both again. Is it silent until the next trigger note? Put the tick
+      back.
+
+11. **Drag a pattern onto a track.** Take slot 1 by its handle (the six dots; the mouse becomes a hand) and drag it onto the
+    MIDI or Instrument track in Cubase. Does Cubase take it? You should get one part with one note, C-2, as long as the
+    pattern. Does your project's tempo stay as it was? If Cubase shows a "no" sign or nothing arrives, say so: then the next
+    build hides the handle, and you draw the trigger notes as in step 6.
+
+12. **Save a kit.** Load a sound file of your own, make a few patterns, open **Kits** and click
+    **Save the whole instrument as my kit...**. Type a name and click **Save**. Now move the sound file to another folder in
+    Windows Explorer. In a new project add StrandLock, open **Kits** and pick your kit: the sound, every setting and all
+    patterns should be there, with nothing asked. Click **Undo** once: is the instrument as it was before the kit?
+
+13. **Play from the computer keyboard.** Turn **Keys** on and click the StrandLock window. The keys A to K play notes, with W, E,
+    T, Y and U as the black ones. Z and X move them down and up an octave. Hold one key, press a few others, let go: does
+    any note hang? Space should still start and stop Cubase. Turn **Keys** off: every key goes to Cubase again.
+
+14. **A note past the clip end.** On the **Slides** tab see that **Hold over the loop end** is on. Drag the right end dot of the
+    last note past the end of the clip. A faint copy shows at the start of the clip what plays on there. Press Play with
+    Cubase's cycle on over the clip: does the note go on through the loop point?
+
+15. **Play it back, save and reopen.** Arrange half a minute with trigger notes. Save the project, close it and open it
+    again. Are the patterns, their names, the trigger notes and the two switches as you left them? Does it play the same?
+
+16. **Copy report.** Open the **Diagnostics** tab and press **Copy report**. Paste the text into your reply. Please also say what
+    felt slow or in the way when you worked with patterns.
