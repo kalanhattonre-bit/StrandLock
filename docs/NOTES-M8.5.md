@@ -418,8 +418,8 @@ parts on branch `m85-patterns`, each merged to main when its CI run was green. I
 
 - Done: every finding of the three reviewers was read in the code. All of them were real. The fixes and their tests are written.
 - Done: run 51406698516. All new checks passed but one, the Scatter case of the Locked row. It had found a real fault (below).
-- In progress: CI on branch `m85-fixes` with that fixed.
-- Next: the figures below, then main.
+- Done: run 51412828167 has that fixed. The changed picture (`m85_strip_naming_light`) was looked at.
+- Last: the commit with these lines gets its own run, then main is fast-forwarded to it.
 
 ### What changed
 
@@ -451,6 +451,19 @@ parts on branch `m85-patterns`, each merged to main when its CI run was green. I
 - `engine/divideBy128` plays Voice 5 semitones under the sound's key too (TU-2). At the key itself Voice passes a sine through.
 - `engine/lockedJoinsTheSong` has 4 more cases (TU-3): Scatter, Reverse, a Refresh that counts from the note, and a Travel path.
 - `engine/anotherSlotJoinsTheSong`, `engine/divideHeldOverTheLoop`, `engine/chopSixteenths`, `model/dividePastTheLoopEnd` are new.
+
+### Figures (run 51406698516, Windows; Linux has the same but for the times)
+
+| Test | Got |
+|---|---|
+| `state/bankBigTruncation` | 2.18 MB, 16 patterns of 64 notes with every lane drawn: the whole load takes 26.66 to 28.42 ms on Windows and 28.33 to 30.29 ms on Linux (target 50 ms, gate 250 ms); the slowest cut 2.58 ms; 90 of 90 cuts inside `CLPS` keep the first pattern alone |
+| `state/bankTruncation` | 3076 of 3076 cut states keep the first pattern alone |
+| `engine/divideBy128` | Voice 5 semitones lower: 128 onsets, peak 0.716, the step at the edges 1.023 times the largest inside (1.5 allowed); with fades of one sample 2.625 times |
+| `engine/chopSixteenths` | a 1/16 piece lasts 1504 samples into the next one, in M8 2880; 0 samples differ outside those tails |
+| `engine/anotherSlotJoinsTheSong` | the new pattern sounds 32 samples after the change; from 0.1 s on 0 difference from playing it all along |
+| `engine/lockedJoinsTheSong` | Reverse, Refresh and the Travel path: 0 difference on Tape, playheads and envelopes 0 off on Cloud; Scatter failed here (0.133) and passes with the fix above |
+
+So a full bank needs no load target of its own.
 
 ### For the architect
 
