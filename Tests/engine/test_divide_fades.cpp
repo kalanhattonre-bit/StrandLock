@@ -209,7 +209,8 @@ SL_TEST ("engine", divideLeavesOtherNotesAlone)
     two.notes.push_back (std::make_shared<const model::Note> (model::mkNote (kKey - 5.0, 0.0, 0.5, "other")));
     two.notes.push_back (std::make_shared<const model::Note> (model::mkNote (kKey - 5.0, 0.5, 0.5, "after")));
     int marks = 0, beside = 0;
-    for (const core::NoteSnap& x : model::compileSnapshot (model::divide (two, "q", 32).clip)->notes)
+    const auto mixed = model::compileSnapshot (model::divide (two, "q", 32).clip);
+    for (const core::NoteSnap& x : mixed->notes)
         if (x.p < kKey - 1.0)
         {
             ++beside;
