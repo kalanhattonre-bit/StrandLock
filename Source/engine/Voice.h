@@ -229,6 +229,12 @@ namespace sl::engine
         /** The last part tick (ffAdvance (kNow - kk)) and the chase's end state; the voice sounds again. */
         void chaseEnd (std::int64_t kNow) noexcept;
 
+        /** M8.5: the end of a chase into a triggered pattern (after chaseCaughtUp): chaseEnd, ffChain and startAt in one, but the
+            voice keeps the 32-sample grid it would have had, had it played from its note's start. So it takes every value, and
+            ends, on the very sample it would have. (startAt begins a new grid at kNow, as the prototype does, and the note's end
+            then moves by up to 31 samples: Follow song keeps that.) */
+        void chaseJoin (std::int64_t kNow) noexcept;
+
         /** ffAdvance (n): every head moves n samples at its speed (and its Spread offset at its slew). */
         void ffAdvance (double n) noexcept;
 
@@ -287,6 +293,7 @@ namespace sl::engine
 
         double vibPh = 0, refPh = 0, refIdx = 0, jIdx = 0;
         bool refInit = false, jInit = false;
+        double vibBefore = 0, refBefore = 0;    // the two phases before the last tick moved them (chaseJoin runs that tick again)
 
         Biquad hL, hR, fL, fR, lL, lR;          // hollow cut, formant EQ, tone low-pass
         double g0 = 0, g1 = 0, dg = 0;          // the voice gain at the tick's start and end, per-sample step

@@ -252,6 +252,8 @@ namespace sl::engine
         // Vibrato Sync (8.2 #12): Free is the prototype's vibRate; a rate plays (bpm / 60) / rateBeats Hz at the clock's
         // tempo (the host's, or the Preview clock's: HostSync passes it either way)
         const double vibHz = core::vibratoHz (I, C.bpm);
+        vibBefore = vibPh;
+        refBefore = refPh;
         vibPh += vibHz * kCtrl / sr;
         vibPh -= std::floor (vibPh);
         const double vib = lv[L_VIB] * std::sin (kTau * vibPh);

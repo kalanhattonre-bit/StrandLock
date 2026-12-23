@@ -93,6 +93,8 @@ namespace sl::engine
         refInit = false;
         jIdx = 0;
         jInit = false;
+        vibBefore = 0;
+        refBefore = 0;
 
         hL.init();
         hR.init();

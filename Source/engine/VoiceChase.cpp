@@ -72,6 +72,20 @@ namespace sl::engine
         chasing = false;
     }
 
+    void Voice::chaseJoin (std::int64_t kNow) noexcept
+    {
+        const auto into = static_cast<int> (kNow - chaseK);   // 0 .. 31
+        chaseFinishState();
+        // the tick at chaseK once more, now with its gains and filters: nothing has moved since, and the phases go back first
+        vibPh = vibBefore;
+        refPh = refBefore;
+        tick (chaseK, false);
+        ffAdvance (static_cast<double> (into));
+        ph = into;
+        pre = into == 0;   // render skips a tick that has just run
+        ffChain (kNow);    // a chained note that starts inside this tick takes over, as Engine::startClip hands over
+    }
+
     std::int64_t Voice::chase (std::int64_t kNow) noexcept
     {
         std::int64_t ticks = chaseBegin (kNow);

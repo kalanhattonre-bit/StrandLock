@@ -496,6 +496,13 @@ namespace sl::engine
                     ticks += v->chaseRun (kNow, remaining - ticks);
                 remaining -= ticks;
                 st.chaseTicks += ticks;
+                if (v->chaseCaughtUp (kNow) && triggered)
+                {   // M8.5: a pattern Locked to the song goes on as if it had played from its start
+                    admitVoice (slot);
+                    v->chaseJoin (kNow);
+                    plan();
+                    continue;
+                }
                 if (v->chaseCaughtUp (kNow))
                 {   // the whole chase fitted: exactly the JS chase (kNow), ffChain (kNow), addVoice (v, kNow)
                     v->chaseEnd (kNow);
@@ -547,9 +554,16 @@ namespace sl::engine
         // caught up with the current sample: the last part tick, the chain's hand-overs, then the voice starts here
         // with its 10 ms chase fade-in (it is already in the voice list, admitted at the chase moment)
         Voice& v = voiceAt (slot);
-        v.chaseEnd (kNow);
-        v.ffChain (kNow);
-        v.startAt (kNow);
+        if (triggered)
+        {
+            v.chaseJoin (kNow);   // M8.5
+        }
+        else
+        {
+            v.chaseEnd (kNow);
+            v.ffChain (kNow);
+            v.startAt (kNow);
+        }
         plan();
     }
 }
