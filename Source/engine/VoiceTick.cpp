@@ -186,6 +186,10 @@ namespace sl::engine
                 t = shape->l > 0 ? clampJs (keyBeats / shape->l, 0, 1) : 1;
             keyBeats += (kCtrl / sr) * (C.bpm / 60);
         }
+        // M8.5 fix pass: a tick on the loop point is beat 0 of the pass. Rounding could make it the clip's length less a hair,
+        // by where Play began: Scatter and a Refresh locked to the beat then stepped there and once more 32 samples later.
+        if (C.loop && (clip || C.playing) && beat > C.Lb - 1e-9)
+            beat = 0;
 
         // lanes: table (drawing + generators) or defaults, then wheels (live voices), offsets and macros
         double* lv = lanes;

@@ -417,7 +417,8 @@ parts on branch `m85-patterns`, each merged to main when its CI run was green. I
 ### Progress
 
 - Done: every finding of the three reviewers was read in the code. All of them were real. The fixes and their tests are written.
-- In progress: CI on branch `m85-fixes`.
+- Done: run 51406698516. All new checks passed but one, the Scatter case of the Locked row. It had found a real fault (below).
+- In progress: CI on branch `m85-fixes` with that fixed.
 - Next: the figures below, then main.
 
 ### What changed
@@ -437,6 +438,10 @@ parts on branch `m85-patterns`, each merged to main when its CI run was green. I
   one's notes under way are chased, as when Play is turned back to Follow song. The clock also moves to the new pattern's own
   offset and loop passes at that moment (`Engine::rejoin`). An offset 0.1 beat or less apart was not taken up before. An edit
   of the same pattern is as in M8: the voices follow it. When the two patterns are copies, the change is a short crossfade.
+- **Scatter at the loop point** (found by TU-3's new case). A Scatter note on the first beat of a pass could jump twice, 32
+  samples apart. Whether it did hung on rounding, and so on where Play began: 4743 of 25516 random Play positions. The beat came
+  out as 8 less 1e-15 instead of 0, which is another step for Scatter. A Refresh locked to the beat has the same rule. A tick
+  within 1e-9 beat of the loop point is beat 0 now (`Voice::tick`). The prototype has this fault too.
 - **The name box says which pattern it names** (TU-5): "PATTERN 4" beside the box. The slots it covers are hidden while it is open.
 
 ### What the tests do now
@@ -456,6 +461,7 @@ parts on branch `m85-patterns`, each merged to main when its CI run was green. I
   of a 1/16 piece is 31 ms where it was 60 ms, and outside the tails the render is M8's bit for bit. The checklist asks Kalan
   which he likes better. If he wants M8's tails, the cap could hold only where a quarter of a piece is under 8 ms, but then a
   Divide changes its sound abruptly at 32 ms pieces.
+- **Scatter at the loop point** (above) is a small change from the prototype: plan 8.2 could list it.
 - **Plan 4's "piece k runs from s + l k / N"** holds for the model. In the roll, pieces past the end of a held note are one
   loop earlier.
 - **The roll at 900 x 560 is lower** (TU-4). The pattern strip takes 52 px, so M5's picture test asks for 110 px of notes where it
