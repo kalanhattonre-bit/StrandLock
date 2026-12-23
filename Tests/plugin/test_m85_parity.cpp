@@ -23,11 +23,12 @@ namespace
     using namespace sl;
     using namespace sl::test;
 
-    // [state][rate]: 48000, 96000. The two platforms' maths libraries round differently, so each has its own.
+    // [state][rate]: 48000, 96000. The two platforms' maths libraries round differently in Tape and Cloud, so
+    // each platform has its own.
    #if JUCE_WINDOWS
-    constexpr const char* kPlayed[4][2] = { { "@W00", "@W01" }, { "@W10", "@W11" }, { "@W20", "@W21" }, { "@W30", "@W31" } };
+    constexpr const char* kPlayed[4][2] = { { "ae1b883a", "ce5684ef" }, { "13537604", "3845f323" }, { "1f292a16", "a1809836" }, { "555c2f3d", "b82ce8e2" } };
    #else
-    constexpr const char* kPlayed[4][2] = { { "@L00", "@L01" }, { "@L10", "@L11" }, { "@L20", "@L21" }, { "@L30", "@L31" } };
+    constexpr const char* kPlayed[4][2] = { { "68f93897", "6ab85e34" }, { "13537604", "3845f323" }, { "66f908b4", "450bda1d" }, { "555c2f3d", "b82ce8e2" } };
    #endif
 
     void loadBlob (StrandLockProcessor& p, const std::string& bytes)
