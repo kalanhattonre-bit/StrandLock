@@ -22,7 +22,7 @@ parameter or plan 2.2 state) on every run, `--check` included, so a prototype ch
 follow fails CI. Any module may export `check()` returning problem strings.
 
 `--check` exits 1 when any file differs from what the prototype makes today, when a committed fixture is no longer
-generated (stale), when a module's `check()` reports a problem, or when the size budget is broken (total under 5 MB,
+generated (stale), when a module's `check()` reports a problem, or when the size budget is broken (total under 8 MB,
 every file under 1.2 MB). It reads committed
 files with CRLF turned into LF, so a Windows checkout passes. It is meant for the Linux CI job (plan 1.11).
 

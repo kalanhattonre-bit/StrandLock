@@ -154,9 +154,15 @@ namespace sl::engine
                     const core::NoteSnap* nx = wraps && ! C.ties() ? nullptr : snapshotNote (snap, rn.chain.nextIndex);
                     const double Un = nx != nullptr ? nx->s + static_cast<double> (wraps ? m + 1 : m) * C.Lb : 0;
                     if (nx != nullptr && (wraps || nx->s > X.s) && Un <= Uend + 4.5 && u < Un + 0.05)
+                    {
                         bridging = true;
+                    }
                     else
+                    {
+                        if (X.releaseMax > 0 && ! released)
+                            rStep = fadeStep (kReleaseSeconds, X.releaseMax);   // M8.5: a restarted piece cuts this note
                         release();
+                    }
                 }
                 else if (u < U - 1e-6 - reanchorSlack)
                 {

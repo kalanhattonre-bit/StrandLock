@@ -19,7 +19,7 @@ const FIRST = ['model', 'sounds', 'support', 'engine', 'analysis', 'ui', 'state'
 const FOUND = fs.readdirSync(path.join(__dirname, 'fixtures')).filter(n => /.js$/.test(n) && n !== 'common.js').map(n => n.slice(0, -3));
 const AREAS = FIRST.filter(a => FOUND.includes(a)).concat(FOUND.filter(a => !FIRST.includes(a)).sort());
 const NODE_MAJOR = 24;   // the Node major the committed fixtures were made with (plan 1.11: CI runs setup-node 24)
-const BUDGET_TOTAL = 5000000, BUDGET_FILE = 1200000;   // bytes: total < 5 MB, any file < 1.2 MB (plan 5.4)
+const BUDGET_TOTAL = 8000000, BUDGET_FILE = 1200000;   // bytes: total < 8 MB (5 MB until M8.5, plan 7.11 decision 15), any file < 1.2 MB (plan 5.4)
 
 function parseArgs(argv) {
   const o = { only: null, check: false, out: path.join(C.ROOT, 'Tests', 'fixtures'), quiet: false };
@@ -83,7 +83,7 @@ function main() {
   }
   const all = !o.only;
   if (!o.quiet) console.log('total'.padEnd(41) + String(total).padStart(11) + ' bytes (' + (total / 1e6).toFixed(2) + ' MB' + (all ? '' : ', these areas only') + ')');
-  if (all && total >= BUDGET_TOTAL) { console.log('OVER the 5 MB total budget'); bad++; }
+  if (all && total >= BUDGET_TOTAL) { console.log('OVER the 8 MB total budget'); bad++; }
   const problems = runChecks(areas);
   for (const p of problems) console.log('CHECK ' + p);
   if (problems.length) bad++;

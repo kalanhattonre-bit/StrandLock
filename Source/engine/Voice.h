@@ -140,6 +140,10 @@ namespace sl::engine
         void release() noexcept;
         void steal() noexcept;
 
+        /** M8.5 (7.11 decision 7): the envelope step of a fade that takes seconds, or beats when that is shorter (0 = no
+            limit in beats), at the tempo of the moment. */
+        double fadeStep (double seconds, double beats) const noexcept;
+
         /** The first control tick at the voice's own start sample, then render skips its first tick (the JS
             addVoice: v.tick (k0, false); v.pre = true; the engine plans right after). */
         void startAt (std::int64_t k0) noexcept

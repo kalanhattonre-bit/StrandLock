@@ -162,6 +162,8 @@ namespace sl::engine
                                       ? &snapshot->notes[static_cast<std::size_t> (noteIndex)]
                                       : &liveNote;
         setNote (X);
+        if (X->attackMax > 0)
+            aStep = fadeStep (kAttackSeconds, X->attackMax);   // M8.5: a restarted piece
         seedHeads();
     }
 
@@ -312,6 +314,15 @@ namespace sl::engine
         released = true;
         if (st != EnvStage::steal)
             st = EnvStage::release;
+    }
+
+    double Voice::fadeStep (double seconds, double beats) const noexcept
+    {
+        const double own = 1 / (seconds * ctx->sr);
+        const double samples = beats > 0 && ctx->clock->db > 0 ? beats / ctx->clock->db : 0;
+        if (! (samples > 0))
+            return own;
+        return jsMax (own, jsMin (1, 1 / samples));   // a fade is one sample at least
     }
 
     void Voice::steal() noexcept

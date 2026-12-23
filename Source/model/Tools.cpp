@@ -39,6 +39,37 @@ namespace sl::model
         {
             return editNotes (clip, ids, [&] (Note& n, const Note&) { n.lane (lane) = fn (n.lane (lane), n); });
         }
+
+        /** What Chop's piece k of K (from s to e beats) takes from note n besides its lanes and its Start: the id, the
+            random key, the link and Restart sample here. Divide makes its pieces with it too. */
+        std::shared_ptr<Note> pieceOf (const Note& n, double k, double K, double s, double e, IdSet& taken)
+        {
+            auto c = std::make_shared<Note> (cloneNote (n));
+            if (k > 0.0)
+            {
+                c->id = uniqueId (taken, "chop:" + n.id, k);
+                // a 'Different' random line keeps the original note's values (Y7: random stays until Re-roll)
+                for (auto& g : c->gen)
+                    if (g.has_value() && g->perNote == PerNote::different && g->key.empty())
+                        g->key = n.id;
+            }
+            c->s = s;
+            c->l = e - s;
+            c->glideTo = k == K - 1.0 ? n.glideTo : std::string();
+            if (k > 0.0)
+                c->sample.restart = true;
+            return c;
+        }
+
+        /** The piece's own part of every lane, from u0 to u1 of the note. */
+        void slicePiece (Note& piece, const Note& n, double u0, double u1)
+        {
+            for (int L = 0; L < core::kNumLanes; ++L)
+            {
+                const auto lane = static_cast<core::LaneId> (L);
+                piece.lane (lane) = sliceNodes (noteLane (n, lane), u0, u1);
+            }
+        }
     }
 
     //==============================================================================================
@@ -214,26 +245,8 @@ namespace sl::model
                 const double e = k == K - 1.0 ? n.s + n.l : jsMin (n.s + n.l, s + step);
                 if (e - s < 1e-6)
                     continue;
-                auto c = std::make_shared<Note> (cloneNote (n));
-                if (k > 0.0)
-                {
-                    c->id = uniqueId (taken, "chop:" + n.id, k);
-                    // a 'Different' random line keeps the original note's values (Y7: random stays until Re-roll)
-                    for (auto& g : c->gen)
-                        if (g.has_value() && g->perNote == PerNote::different && g->key.empty())
-                            g->key = n.id;
-                }
-                c->s = s;
-                c->l = e - s;
-                const double u0 = (s - n.s) / n.l, u1 = (e - n.s) / n.l;
-                for (int L = 0; L < core::kNumLanes; ++L)
-                {
-                    const auto lane = static_cast<core::LaneId> (L);
-                    c->lane (lane) = sliceNodes (noteLane (n, lane), u0, u1);
-                }
-                c->glideTo = k == K - 1.0 ? n.glideTo : std::string();
-                if (k > 0.0)
-                    c->sample.restart = true;
+                auto c = pieceOf (n, k, K, s, e, taken);
+                slicePiece (*c, n, (s - n.s) / n.l, (e - n.s) / n.l);
                 if (dStart != 0.0 && ! std::isnan (dStart))
                 {
                     const StartSpec& st = n.sample.start;
@@ -243,6 +256,53 @@ namespace sl::model
                     c->sample.start.pos = pos - std::floor (pos + 1e-12);
                 }
                 out.push_back (std::move (c));
+            }
+        }
+        r.clip = withNotes (clip, std::move (out));
+        return r;
+    }
+
+    EditResult divide (const Clip& clip, const Ids& ids, int count, DivideCurves curves, int maxNotes)
+    {
+        const int N = std::clamp (count, 1, kMaxDivide);
+        const std::vector<NotePtr> sel = selected (clip, ids);
+
+        EditResult r;
+        r.clip = clip;
+        r.count = static_cast<double> (clip.notes.size()) + static_cast<double> (sel.size()) * (N - 1);
+        if (N == 1 || sel.empty())
+            return r;   // every note is its own only piece
+        if (r.count > static_cast<double> (std::min (maxNotes, kMaxClipNotes)))
+        {
+            r.refused = true;
+            return r;
+        }
+
+        IdSet set, taken;
+        for (const NotePtr& n : sel)
+            set.insert (n->id);
+        for (const NotePtr& n : clip.notes)
+            taken.insert (n->id);
+
+        std::vector<NotePtr> out;
+        out.reserve (static_cast<std::size_t> (r.count));
+        for (const NotePtr& np : clip.notes)
+        {
+            if (set.count (np->id) == 0)
+            {
+                out.push_back (np);
+                continue;
+            }
+            const Note& n = *np;
+            // The edges by multiplication, never a running sum (7.11). The last one is the note's own end, whatever
+            // l * N / N rounds to.
+            auto edge = [&n, N] (int k) { return k >= N ? n.s + n.l : n.s + n.l * k / N; };
+            for (int k = 0; k < N; ++k)
+            {
+                auto c = pieceOf (n, k, N, edge (k), edge (k + 1), taken);
+                if (curves == DivideCurves::slice)
+                    slicePiece (*c, n, static_cast<double> (k) / N, static_cast<double> (k + 1) / N);
+                out.push_back (std::move (c));   // repeat: the whole line, as the copy holds it
             }
         }
         r.clip = withNotes (clip, std::move (out));

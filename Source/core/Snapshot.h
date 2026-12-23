@@ -83,6 +83,8 @@ namespace sl::core
         double jumpBeats = 0.0;           // NaN = follow inst.jump
         bool restart = false;
         StartSnap start;
+        double attackMax = 0.0;           // M8.5 (7.11 decision 7): a restarted piece fades in over at most this many beats, and
+        double releaseMax = 0.0;          // the note it cuts fades out over at most this many; 0 = the engine's own times
         double glide = 0.0;               // the note's own glide length (beats), NaN = follow inst.glideTime
         GlideSnap glides[3];              // one per Auto Slide mode: [0] off, [1] legato, [2] always
         ChainSnap chains[3];

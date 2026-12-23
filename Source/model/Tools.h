@@ -75,6 +75,24 @@ namespace sl::model
     EditResult chop (const Clip& clip, const Ids& ids, core::RateId rate, ChopStart stepStart = {}, int maxNotes = kMaxChopNotes);
 
     //==============================================================================================
+    // Divide (M8.5, PLUGIN-PLAN 7.11 decision 2)
+
+    inline constexpr int kMaxDivide = 128;   // the most pieces Divide makes of one note
+
+    /** What Divide does with a note's lines. slice: each piece gets its own part of every lane, as Chop. repeat: each
+        piece gets the whole line squeezed into it, with its patterns and randoms as they are. */
+    enum class DivideCurves : std::uint8_t { slice, repeat };
+
+    /** Every selected note cut into count equal pieces of its own length (count is held to 1..128). Piece k runs from
+        s + l k / N to s + l (k + 1) / N, each edge by its own multiplication, so the edges never drift and the last piece
+        ends exactly where the note ended. The pieces are Chop's: piece 0 keeps the id and the links into the note, the
+        note's own link moves to its last piece, the others get Chop's ids and Restart sample here, and their Different
+        randoms keep the original note's values. A count of 1 is the clip itself. Refused (the clip unchanged, with the
+        count) when the clip would hold more than maxNotes notes; maxNotes is at most kMaxClipNotes. */
+    EditResult divide (const Clip& clip, const Ids& ids, int count, DivideCurves curves = DivideCurves::slice,
+                       int maxNotes = kMaxClipNotes);
+
+    //==============================================================================================
     // Lane edits: Reverse, Flip, More / Less
 
     /** SLModel.reverseLane: the lane mirrored in time (reverseNodes) on every note in ids. */
