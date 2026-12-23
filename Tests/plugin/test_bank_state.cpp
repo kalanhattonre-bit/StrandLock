@@ -46,7 +46,7 @@ namespace
 
     // What the M8 build printed for the four states it saved (branch m85-m8-baseline, run 51316976263), on Windows and on
     // Linux.
-    constexpr const char* kM8Hashes[] = { "HASH_TAPE", "HASH_VOICE", "HASH_CLOUD", "HASH_LOCK" };
+    constexpr const char* kM8Hashes[] = { "f0838869", "4cb69220", "15201945", "018b8412" };
 
     /** splitmix64. */
     struct Rng

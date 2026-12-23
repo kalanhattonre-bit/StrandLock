@@ -196,7 +196,7 @@ namespace sl::ui
           deleteNotes (t, "Delete"),
           clearAll (t, kClearAll),
           clipPresets (t, "Clip presets", FlatButton::Icon::notes),
-          kits (t, "Kits"),
+          kits (t, "Kits", FlatButton::Icon::folder),
           freehandButton (t, "Freehand"),
           linkButton (t, slideIntoText()),
           multiButton (t, "Multi"),
