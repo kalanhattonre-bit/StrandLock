@@ -28,13 +28,13 @@ namespace
     /** Records every call, with the sample (samples rendered so far) it came at. */
     struct FakeEngine
     {
-        enum class Kind { transport, noteOn, noteOff, allOff, ctrl, process };
+        enum class Kind { transport, noteOn, noteOff, allOff, ctrl, trigger, release, process };
 
         struct Call
         {
             Kind kind = Kind::process;
             long long at = 0;          // samples rendered before the call
-            double a = 0.0, b = 0.0;   // noteOn p, vel; noteOff p; ctrl value; process n
+            double a = 0.0, b = 0.0;   // noteOn p, vel; noteOff p; ctrl value; trigger slot, beat; release slot; process n
             engine::Ctrl ctrl = engine::Ctrl::mod1;
             engine::Transport t;
         };
@@ -46,6 +46,8 @@ namespace
         void setTransport (const engine::Transport& t) { Call c; c.kind = Kind::transport; c.at = rendered; c.t = t; calls.push_back (c); }
         void noteOn (double p, double vel) { Call c; c.kind = Kind::noteOn; c.at = rendered; c.a = p; c.b = vel; calls.push_back (c); }
         void noteOff (double p) { Call c; c.kind = Kind::noteOff; c.at = rendered; c.a = p; calls.push_back (c); }
+        void triggerPattern (int slot, double beat) { Call c; c.kind = Kind::trigger; c.at = rendered; c.a = slot; c.b = beat; calls.push_back (c); }
+        void releasePattern (int slot) { Call c; c.kind = Kind::release; c.at = rendered; c.a = slot; calls.push_back (c); }
         void allNotesOff() { Call c; c.kind = Kind::allOff; c.at = rendered; calls.push_back (c); }
         void setController (engine::Ctrl ctrl, double v) { Call c; c.kind = Kind::ctrl; c.at = rendered; c.ctrl = ctrl; c.a = v; calls.push_back (c); }
         void process (float* L, float* R, int n)
@@ -98,12 +100,18 @@ namespace
     bool same (double a, double b) { return a == b || (std::isnan (a) && std::isnan (b)); }
 
     /** Plays one block of n samples through MidiRouter::renderBlock and checks the buffer holds every sample
-        exactly once, in order. */
+        exactly once, in order. With no triggers given the bank is on Follow song (M8.5), so every note is a key. */
     bool playBlock (FakeEngine& e, const host::BlockTransport& t, const juce::MidiBuffer& midi, int n, const host::MidiSettings& s = {})
     {
         std::vector<float> L ((std::size_t) n, -1.0f), R ((std::size_t) n, 1.0f);
         const long long start = e.rendered;
-        host::MidiRouter::renderBlock (e, t, midi, s, L.data(), R.data(), n);
+        host::PatternTriggers followSong;
+        followSong.set (host::TriggerSettings {});
+        followSong.beginBlock (t, n, 48000.0);
+        host::MidiSettings settings = s;
+        if (settings.triggers == nullptr)
+            settings.triggers = &followSong;
+        host::MidiRouter::renderBlock (e, t, midi, settings, L.data(), R.data(), n);
         bool ok = e.rendered == start + n;
         for (int i = 0; ok && i < n; ++i)
             ok = L[(std::size_t) i] == (float) (start + i);

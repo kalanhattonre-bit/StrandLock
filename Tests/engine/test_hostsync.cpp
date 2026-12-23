@@ -95,9 +95,16 @@ namespace
         double loopStart = 0, loopEnd = 0;
     };
 
+    /** M8.5 P3: set while the rows run again with a full bank of 16 patterns on Follow song (hostSyncWithABank). */
+    bool gFullBank = false;
+    int gBankRigs = 0;
+    constexpr int kBankSlot = 11;   // the selected one then
+
     /** A host: its play head, HostSync, MidiRouter and a real Engine, as in processBlock. */
     struct Rig
     {
+        host::PatternTriggers triggers;
+        std::unique_ptr<core::Snapshot> others;   // what the other 15 slots hold
         harness::FakePlayHead head;
         host::HostSync sync;
         std::unique_ptr<engine::Engine> e = std::make_unique<engine::Engine>();
@@ -113,6 +120,15 @@ namespace
             e->setInst (inst);
             sample = std::move (s);
             e->setSample (sample.get(), 1);
+            if (gFullBank)
+            {
+                ++gBankRigs;
+                others = compileClip (clipOf (1, { { 40, 0, 4 }, { 47, 0.5, 3 }, { 52, 1, 2 }, { 61, 3.25, 0.5 } }));
+                for (int slot = 0; slot < engine::kPatternSlots; ++slot)
+                    if (slot != kBankSlot)
+                        e->setPattern (slot, others.get(), 7);
+                e->setBankPlay (false, kBankSlot);
+            }
             if (clip != nullptr)
             {
                 snap = compileClip (*clip);
@@ -142,7 +158,14 @@ namespace
                 ++wraps;
                 wrapOffsets.push_back (t.wrapAt);
             }
-            host::MidiRouter::renderBlock (*e, t, midi, host::MidiSettings {}, L, R, n);
+            host::MidiSettings settings;
+            if (gFullBank)
+            {
+                triggers.set (host::TriggerSettings {});   // Follow song
+                triggers.beginBlock (t, n, kSr);
+                settings.triggers = &triggers;
+            }
+            host::MidiRouter::renderBlock (*e, t, midi, settings, L, R, n);
             midi.clear();
         }
     };
@@ -698,4 +721,21 @@ SL_TEST ("hostsync", stoppedProcessingThroughHostSync)
         check (onGrid, fmt ("%s: %zu jumps (%zu grid lines), each 0..32 samples after its grid line%s", playing ? "playing from beat 0.37" : "stopped",
                             jumps.size(), lines.size(), why.c_str()));
     }
+}
+
+SL_TEST ("hostsync", hostSyncWithABank)
+{
+    section ("M8.5, Follow song parity: every row above again, its clip the twelfth of a full bank of 16 patterns on Follow song");
+
+    gFullBank = true;
+    gBankRigs = 0;
+    slTest_noteStartsThroughHostSync();
+    slTest_jitterThroughHostSync();
+    slTest_cycleWrapInsideBlocks();
+    slTest_tempoAndCycleTogether();
+    slTest_preRollThroughHostSync();
+    slTest_tempoDriftThroughHostSync();
+    slTest_stoppedProcessingThroughHostSync();
+    gFullBank = false;
+    check (gBankRigs >= 7, fmt ("the 7 rows ran on %d engines that hold 16 patterns", gBankRigs));
 }
