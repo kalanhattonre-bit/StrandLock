@@ -2016,6 +2016,12 @@ them; the model (M1) only for Divide and the Bank.
     not, the next build hides it and the README shows how to draw trigger notes.
 13. M8's fix pass made a chain that goes round the clip for ever sound the same from every Play position; the Locked to
     the song row needs that, and P3 keeps its check green.
+14. **Where Locked is bit for bit.** After a chase, Tape matches the uninterrupted render bit for bit for plain notes, and
+    within 1e-5 with vibrato, spread or a tempo where frames round differently (M8's fix measured 4.3e-06). On Voice,
+    Cloud and Lock the grains start on their own phase after any chase, so there the row is met when, at each of the 10
+    positions, the envelope and the playheads are within the chase tests' tolerances of the uninterrupted render and no
+    sample step at the start of Play is larger than the largest step of the uninterrupted render.
+15. **The fixture budget** goes from 5 MB to 8 MB (M8 ended at 4.97 MB). P1 raises it where the tooling checks it.
 
 ### 7.12 M8.6: Kalan's decisions (2026-12-12)
 
