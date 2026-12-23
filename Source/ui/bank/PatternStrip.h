@@ -91,6 +91,10 @@ namespace sl::ui::bank
         juce::Rectangle<int> getLightArea (int slot) const;
         juce::Rectangle<int> getHandleArea (int slot) const;
 
+        /** Where a slot writes its trigger note, and in which font. */
+        juce::Rectangle<int> getNoteArea (int slot) const;
+        static juce::Font noteFont();
+
         FlatButton& getFollowSongButton() noexcept { return followSong; }
         FlatButton& getTriggeredButton() noexcept { return triggered; }
         FlatButton& getFromNoteButton() noexcept { return fromNote; }

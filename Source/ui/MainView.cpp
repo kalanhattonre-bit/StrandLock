@@ -1265,8 +1265,8 @@ namespace sl::ui
         const int stripHeight = strip.preferredHeight (getHeight(), area.getWidth());   // M7: a file's chips add their rows
         const bool diag = openTabIndex == diagTab && ! folded;
         const int withoutPatterns = area.getHeight() - kSelRowHeight - barHeight - kInspectorRowHeight - kTabsHeight - kHintHeight - stripHeight;
-        // M8.5: the pattern strip has its room above the roll. It gives way before a tab folds, and before a drawer leaves the
-        // roll less than its floor.
+        // M8.5: the pattern strip has its room above the roll. It gives way before a tab folds, before a drawer leaves the roll
+        // less than its floor, and when a question and a song's chips on a small window leave the roll hardly any room.
         bool patternsShown = patterns != nullptr && ! diag;
         int shared = withoutPatterns - (patternsShown ? bank::PatternStrip::height : 0);
         int paneHeight = 0;
@@ -1282,7 +1282,7 @@ namespace sl::ui
             autoFolded = paneHeight == 0;
         }
         const bool drawerShown = barHeight > roll::SelectionBar::lineHeight;
-        if (patternsShown && paneHeight == 0 && drawerShown && shared < rollFloor)
+        if (patternsShown && paneHeight == 0 && shared < (drawerShown ? rollFloor : rollLeast))
             patternsShown = false;
         if (! patternsShown)
             shared = withoutPatterns;

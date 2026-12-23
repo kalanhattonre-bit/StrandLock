@@ -7,14 +7,19 @@
 //   - patternStripSwitches: Play, Start and the zone write CLPS and change what Cubase's notes play.
 //   - patternStripHandle: the handle drags a MIDI clip of one note, its trigger note, as long as the pattern.
 //   - patternStripFits: 1100 x 680, 900 x 560 and 200 %; it gives way to a drawer or a tab on a short window.
+//   - patternStripTooDetailed: patterns that do not fit together say so in the banner, on Triggered only.
 //   - patternStripPictures and the m85_strip_* pictures.
 
 #include "plugin/SongRig.h"
 #include "support/Harness.h"
 
 #include "PluginEditor.h"
+#include "doc/SnapshotPublisher.h"
 #include "model/Bank.h"
+#include "model/ClipEdit.h"
+#include "model/Generators.h"
 #include "model/Presets.h"
+#include "model/Tools.h"
 #include "state/StateFormat.h"
 #include "support/Check.h"
 #include "support/TestRegistry.h"
@@ -651,6 +656,18 @@ SL_TEST ("ui", patternStripFits)
         auto& strip = r.strip();
         const auto wrong = misplaced (r);
         const auto roll = r.view().getRollArea();
+        // every trigger note is written whole, wherever the notes begin ("C#-2" was cut to "C#-" at 900 px once)
+        float widest = 0.0f;
+        for (int note = 0; note < 128; ++note)
+            widest = juce::jmax (widest, ui::Theme::textWidth (PatternStrip::noteFont(), cubaseName (note)));
+        int noteRoom = 1000;
+        for (int i = 0; i < model::kBankSlots; ++i)
+        {
+            const auto a = strip.getNoteArea (i);
+            const bool clear = strip.getSlot (i).getLocalBounds().contains (a) && ! a.intersects (strip.getHandleArea (i)) && ! a.intersects (strip.getLightArea (i));
+            noteRoom = juce::jmin (noteRoom, clear ? a.getWidth() : 0);
+        }
+        check (widest > 10.0f && widest <= (float) noteRoom, fmt ("%d x %d at %d %%: the longest note name is %.1f px wide and has %d px", s.width, s.height, s.percent, (double) widest, noteRoom));
         check (strip.isVisible() && wrong.isEmpty() && strip.getHeight() == PatternStrip::height && strip.getBottom() == roll.getY() && strip.getY() == r.view().getTabsArea().getBottom()
                    && strip.getWidth() == roll.getWidth() && roll.getHeight() >= MainView::rollFloor,
                fmt ("%d x %d at %d %%: the strip is %d x %d above a roll of %d px, slots %d px wide%s%s", s.width, s.height, s.percent, strip.getWidth(), strip.getHeight(), roll.getHeight(),
@@ -663,6 +680,34 @@ SL_TEST ("ui", patternStripFits)
         const float name = ui::Theme::textWidth (ui::Theme::px (11.0f, true), "Refrain");
         const int room = r.strip().getSlot (1).getWidth() - r.strip().getLightArea (1).getRight() - 5;
         check (name * 0.8f <= (float) room, fmt ("900 px: \"Refrain\" (%.1f px) fits in a slot (%d px)", (double) name, room));
+    }
+
+    // a long song on the smallest window: its question and its rows of chips leave the roll hardly any room
+    {
+        const auto file = songs::tempFolder ("pattern-strip").getChildFile ("long song.wav");
+        songs::writeWav16 (file, 1, 44100.0, 240 * 44100, [] (std::int64_t start, int count, float* const* o)
+        {
+            for (int i = 0; i < count; ++i)
+            {
+                const double t = (double) (start + i) / 44100.0;
+                o[0][i] = (float) ((0.2 + 0.15 * std::sin (0.27 * t)) * std::sin (2.0 * 3.141592653589793 * 110.0 * t));
+            }
+        });
+        Rig r (ThemeId::dark, 900, 560);
+        r.view().setFolded (true);
+        const bool before = r.strip().isVisible();
+        r.proc.loadSoundFile (file);
+        r.proc.waitForSounds (60000);
+        r.editor->refreshNow();
+        r.editor->refreshNow();
+        const bool staysSmall = r.strip().isVisible();
+        const int smallRoll = r.view().getRollArea().getHeight();
+        r.editor->setLogicalSize (900, 680);
+        r.editor->refreshNow();
+        const int tallRoll = r.view().getRollArea().getHeight();
+        check (before && ! staysSmall && smallRoll >= MainView::rollLeast && r.strip().isVisible() && tallRoll >= MainView::rollLeast,
+               fmt ("a long song with its question and chips: at 900 x 560 the strip %s and the roll has %d px; at 900 x 680 it %s, over %d px", staysSmall ? "stays" : "gives way", smallRoll,
+                    r.strip().isVisible() ? "is back" : "is not back", tallRoll));
     }
 
     // Diagnostics has the roll's room; a drawer or a tab on a short window
@@ -707,12 +752,60 @@ SL_TEST ("ui", patternStripFits)
     }
 }
 
+namespace
+{
+    /** Pattern 2 is a plain one. The 15 others have notes and moving lanes for more than 256 MB together, even at the coarsest. */
+    void fillTooDetailed (StrandLockProcessor& p)
+    {
+        auto heavy = model::newClip (64);
+        for (int i = 0; i < 15; ++i)
+            heavy.notes.push_back (std::make_shared<const model::Note> (model::mkNote (48 + i, i, 4096, "h" + std::to_string (i))));
+        for (int lane = 0; lane < core::kNumLanes; ++lane)
+            heavy = model::setGen (heavy, model::Ids::all(), static_cast<core::LaneId> (lane), model::makeGen (model::GenKind::pattern, model::GenPatch {}));
+        const auto clip = std::make_shared<const model::Clip> (std::move (heavy));
+        model::Bank b;
+        for (auto& s : b.slots)
+            s.clip = clip;
+        b.slots[1] = { "Refrain", std::make_shared<const model::Clip> (*model::loadClipPreset ("bloom")) };
+        p.getDocument().replaceBank (b, 1);
+    }
+
+    /** The banner is looked at on every eighth tick of the editor's timer. */
+    juce::String bannerNow (Rig& r)
+    {
+        r.proc.waitForSnapshot (120000);
+        for (int i = 0; i < 9; ++i)
+            r.editor->refreshNow();
+        return r.view().getBannerText();
+    }
+}
+
+SL_TEST ("ui", patternStripTooDetailed)
+{
+    section ("Patterns that do not fit together in the 256 MB of lane tables: on Triggered the banner says that some are silent, on Follow song it does not");
+
+    Rig r;
+    fillBank (r.proc, 1);
+    r.proc.setBankPlay (model::BankPlay::triggered);
+    const auto plain = bannerNow (r);
+    fillTooDetailed (r.proc);
+    const auto followSong = bannerNow (r);   // the bank that came in is on Follow song: the selected pattern plays
+    r.proc.setBankPlay (model::BankPlay::triggered);
+    const auto banner = bannerNow (r);
+    check (plain.isEmpty() && followSong.isEmpty() && banner.startsWith ("The patterns together are too detailed to play, so some of them are silent"),
+           fmt ("on Triggered: \"%s\"; nothing for a plain bank or on Follow song (\"%s\", \"%s\")", banner.toRawUTF8(), plain.toRawUTF8(), followSong.toRawUTF8()));
+    check (r.strip().isVisible() && r.view().getRollArea().getHeight() >= MainView::rollFloor, "the strip and the roll keep their room under the banner");
+    r.proc.clearPattern (15);
+    r.proc.clearPattern (14);
+    check (bannerNow (r).isEmpty(), "two patterns cleared: the rest fits, and the banner is gone");
+}
+
 //==================================================================================================
 // Pictures.
 
 namespace
 {
-    enum class Subject { playing, menu, naming, followSong };
+    enum class Subject { playing, menu, naming, followSong, tooDetailed };
 
     struct Picture
     {
@@ -738,7 +831,10 @@ namespace
     {
         Rig r (theme, width, height, percent);
         r.view().setFolded (true);
-        fillBank (r.proc, 1);
+        if (subject == Subject::tooDetailed)
+            fillTooDetailed (r.proc);
+        else
+            fillBank (r.proc, 1);
         if (subject != Subject::followSong)
             r.proc.setBankPlay (model::BankPlay::triggered);
         Picture out;
@@ -757,6 +853,11 @@ namespace
             out.shows = r.strip().getNameField().isBeingEdited() && out.shows;
             out.what = "slot 4's name box";
         }
+        else if (subject == Subject::tooDetailed)
+        {
+            out.shows = bannerNow (r).isNotEmpty() && out.shows;
+            out.what = "the banner for patterns that do not fit together";
+        }
         else
             out.what = subject == Subject::playing ? "pattern 3 plays from its trigger, pattern 2 is in the roll" : "Follow song: pattern 2 plays with the song";
         out.image = r.draw();
@@ -770,9 +871,9 @@ namespace
 
 SL_TEST ("ui", patternStripPictures)
 {
-    section ("M8.5 P4's pictures: the strip with a playing slot, dark and light; its menu and its name box; the narrow window; Follow song");
+    section ("M8.5 P4's pictures: the strip with a playing slot, dark and light; its menu and its name box; Follow song; the banner");
 
-    for (const auto subject : { Subject::playing, Subject::menu, Subject::naming, Subject::followSong })
+    for (const auto subject : { Subject::playing, Subject::menu, Subject::naming, Subject::followSong, Subject::tooDetailed })
         for (const auto theme : { ThemeId::dark, ThemeId::light })
         {
             const auto pic = shoot (subject, theme);
@@ -790,5 +891,10 @@ SL_SNAPSHOT (m85_strip_narrow_dark)      { return shoot (Subject::playing, Theme
 SL_SNAPSHOT (m85_strip_narrow_light)     { return shoot (Subject::playing, ThemeId::light, 900, 560).image; }
 SL_SNAPSHOT (m85_strip_menu_dark)        { return shoot (Subject::menu, ThemeId::dark).image; }
 SL_SNAPSHOT (m85_strip_menu_light)       { return shoot (Subject::menu, ThemeId::light).image; }
+// In Release only: JUCE's label asks for the keyboard when its text box opens, and asserts in Debug that it is on a screen. A
+// test's editor has no window. patternStripPictures and patternStripMenu check the box in Release.
+#if ! JUCE_DEBUG
 SL_SNAPSHOT (m85_strip_naming_light)     { return shoot (Subject::naming, ThemeId::light).image; }
+#endif
+SL_SNAPSHOT (m85_strip_banner_light)     { return shoot (Subject::tooDetailed, ThemeId::light).image; }
 SL_SNAPSHOT (m85_strip_follow_dark)      { return shoot (Subject::followSong, ThemeId::dark).image; }

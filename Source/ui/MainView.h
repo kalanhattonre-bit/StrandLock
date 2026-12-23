@@ -14,8 +14,9 @@
 // open drawer takes the inspector's line. The roll's zoom buttons sit at the right end of the tab row, so the ruler's bar
 // numbers run the whole width.
 //
-// The pattern strip (M8.5) keeps its room above the roll, but it gives way first: when an open tab would otherwise fold, or an
-// open drawer would leave the roll less than its floor, the strip is hidden until there is room again.
+// The pattern strip (M8.5) keeps its room above the roll, but it gives way first: when an open tab would otherwise fold, an open
+// drawer would leave the roll less than its floor, or a question and a song's chips leave it hardly any room, the strip is
+// hidden until there is room again.
 //
 // The editor scales this component as one piece (the UI Scale) and owns the theme, the Keys switch and the
 // drops; this view only shows them and reports clicks through its callbacks. With Keys on, the editor hands
@@ -154,6 +155,7 @@ namespace sl::ui
         /** The least the roll keeps (its ruler and scroll bar with it) under an open tab, or before a drawer takes the
             inspector's line. */
         static constexpr int rollFloor = 110;
+        static constexpr int rollLeast = 80;   // M8.5: with less than this the pattern strip gives its room to the roll
 
         /** Mode 1 .. 8; for mode 8 also the Sample sub-lane (0 Travel .. 3 Refresh). */
         void setMode (int mode, int subLane = -1);

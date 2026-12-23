@@ -21,6 +21,7 @@ namespace sl::ui::bank
         constexpr int kZoneWidth = 62, kNameWidth = 170;
         constexpr int kLineHeight = 13;                    // a slot's two lines: the name, then the note and the handle
         constexpr int kHandleWidth = 18;
+        constexpr int kNoteRoom = 26;                      // px the longest note name ("G#-2") needs
         constexpr int kDragStart = 4;                      // px the mouse moves on the handle before the drag starts
         constexpr float kFontPx = 11.0f, kNotePx = 9.5f;
         constexpr float kFaint = 0.55f;                    // what does nothing on Follow song
@@ -48,6 +49,14 @@ namespace sl::ui::bank
         juce::Rectangle<int> handle() const
         {
             return { getWidth() - kHandleWidth, kLineHeight, kHandleWidth, juce::jmax (0, getHeight() - kLineHeight) };
+        }
+
+        /** The trigger note's place: under the name, or from the light's left edge where the slot is too narrow for that. */
+        juce::Rectangle<int> noteArea() const
+        {
+            const int under = light().getRight() + 3;
+            const int x = handle().getX() - under >= kNoteRoom ? under : light().getX();
+            return { x, kLineHeight - 1, juce::jmax (0, handle().getX() - x), juce::jmax (0, getHeight() - kLineHeight) };
         }
 
         bool onHandle (juce::Point<int> p) const { return strip.isSlotUsed (index) && handle().contains (p); }
@@ -95,9 +104,8 @@ namespace sl::ui::bank
             g.setFont (Theme::px (kFontPx, s.used));
             g.drawFittedText (s.name, juce::Rectangle<int> (left, 1, juce::jmax (0, getWidth() - left - 2), kLineHeight), juce::Justification::centredLeft, 1, 0.8f);
             g.setColour (T (Tok::dim).withMultipliedAlpha (strip.triggeredShown ? 1.0f : kFaint));
-            g.setFont (Theme::px (kNotePx));
-            g.drawText (s.note, juce::Rectangle<int> (left, kLineHeight - 1, juce::jmax (0, handle().getX() - left), getHeight() - kLineHeight),
-                        juce::Justification::centredLeft, false);
+            g.setFont (noteFont());
+            g.drawText (s.note, noteArea(), juce::Justification::centredLeft, false);
 
             // the handle: two rows of dots
             if (s.used)
@@ -283,6 +291,16 @@ namespace sl::ui::bank
     juce::Rectangle<int> PatternStrip::getHandleArea (int slot) const
     {
         return slots[at (slot)]->handle();
+    }
+
+    juce::Rectangle<int> PatternStrip::getNoteArea (int slot) const
+    {
+        return slots[at (slot)]->noteArea();
+    }
+
+    juce::Font PatternStrip::noteFont()
+    {
+        return Theme::px (kNotePx);
     }
 
     juce::String PatternStrip::title (int slot) const

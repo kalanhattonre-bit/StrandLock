@@ -839,8 +839,8 @@ What is new, and where it is:
 - **Kits**, in the row under the mode bar beside **Clip presets**.
 - **Keys** on: your computer keyboard now plays notes.
 
-On a small window the pattern strip hides while a tab or a drawer needs its room. Close the tab (**Hide**) or the drawer, or make
-the window taller, and it is back.
+On a small window the pattern strip hides while a tab, a drawer or a question about your sound needs its room. Close the tab
+(**Hide**) or the drawer, answer the question, or make the window taller, and it is back.
 
 1. **Install the new build** the same way as before (Getting the test build, at the top). Open an older project first: it
    should sound as it did, with your notes in slot 1 and **PLAY** on **Follow song**. Then add StrandLock to a new Instrument
@@ -854,7 +854,7 @@ the window taller, and it is back.
 
 3. **Divide by typing.** With **Keys** off, turn the wheel over the selected note, double-click the number on the badge, type 7
    and press Enter. Then turn **Keys** on, turn the wheel again and just type 12 and Enter: does that work too? Now the
-   third way: open **Tools**, click **Divide...**, type a number in the box **INTO ... PIECES** and click **Divide**.
+   third way: open **Tools**, click **Divide...**, type a number in the box between **INTO** and **pieces**, and click **Divide**.
 
 4. **Slice against Repeat.** Draw a curve on a note (**2 Pitch** or **5 Tone**), go back to **1 Build** and divide it by 8 with
    **Slice**: the pieces together draw the same curve. Undo, choose **Repeat** (on the badge or in the **Tools** drawer) and divide
