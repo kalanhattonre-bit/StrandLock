@@ -330,7 +330,7 @@ M8 makes StrandLock an instrument to play live, and keeps what is played. It was
 `m8-live`, each merged to main when its CI run was green.
 
 - **W1, notes that hold on, and Vibrato Sync.** A note that reaches the loop end holds on into the next time round, with
-  no gap and no new attack; "Hold over the loop end" on the Slides tab turns that off, and then all 73 prototype renders
+  no gap and no new attack (a whole-loop note plays its stretch of the sound again each time round, since the fix pass); "Hold over the loop end" on the Slides tab turns that off, and then all 73 prototype renders
   still match. The vibrato can follow the song's tempo at 21 rates; an 1/8 at 120 bpm measures 0.249999 s.
 - **W2, presets and the prototype's saves.** 8 sound presets change no note and 12 clip presets change no sound. "My
   presets" keeps a person's own; a saved sound holds its file, and plays bit for bit the same when the original file is
@@ -350,9 +350,11 @@ M8 makes StrandLock an instrument to play live, and keeps what is played. It was
 
 ### Progress
 
-- Done: all 13 findings read against the code; every one was real. The fixes and their tests are written.
-- In progress: the first CI run, then the changed pictures.
-- Next: the figures below, a green run, then main is fast-forwarded.
+- Done: all 12 findings read against the code; every one was real. The fixes and their tests are written.
+- Done: run 51200695707 compiled and passed all but 1 check, a mistake of the new Region preset test (its edges rounded to
+  another frame). Run 51205555007 is green: 2742 checks on Windows and 2733 on Linux, in 457 tests, with the sanitizers (1093 and
+  250 checks), the Debug allocation run and pluginval. The two changed pictures were looked at.
+- Last: the commit with these lines gets its own green run, then main is fast-forwarded to it.
 
 ### Decisions
 
@@ -375,3 +377,48 @@ M8 makes StrandLock an instrument to play live, and keeps what is played. It was
 - **An import another sound overtakes** (SPI-2) is not applied, and a toast says so. Applying it on top of the newer sound
   would change a sound the person has just picked.
 - **A toast moves clear of the preset's save box** (ETU-6): under it, or over it when there is no room.
+
+### The findings
+
+| Finding | Severity | What was done | The check |
+|---|---|---|---|
+| ETU-1 a chase of a chain that goes round for ever | medium | Fixed as ruled | `engine/tieLoopWholeLoopNote`, `tieLoopChaseLaterPasses`, `tieLoopPointIsClean` |
+| RW-1 auditions played the live template | medium | Fixed | `engine/liveTemplateLeavesAuditionsAlone` |
+| SPI-1 no import check could fail on the Region | medium | A fifth save, `prototype-v4-region.json` | `state/prototypeSavesImport`, `ui/pastedSavesImportTheSame` (5 of 5) |
+| ETU-2 a second voice during a chase | low | Fixed | `engine/tieLoopChaseHandsOverOnce` |
+| ETU-3 a note longer than the loop did not slide | low | Fixed, in the model and the engine | `engine/tieLoopNoteLongerThanTheLoop` |
+| ETU-4 the slide was not measured; a control could vanish | low | Both | `engine/tieLoopSlideIntoNextPass`, `tieLoopRendersStillPass` |
+| ETU-5 the checklist and the button under the fold | low | Steps 6 and 9 say to scroll | `ui/presetPictures` (`w2_paste_scrolled_dark`) |
+| ETU-6 the save box over a toast | low | Fixed | `ui/presetSaveBox` (900 x 560 and 1100 x 680) |
+| RW-2 a bend past 12 semitones | low | A toast | `rec/recSaysABendWasCut` |
+| RW-3 Rec with a tempo change and a cycle | low | Tests; no fault found | `rec/recTempoAndCycle` |
+| SPI-2 an import lost in silence | low | A toast | `state/importIsNeverLostInSilence` |
+| SPI-3 two preset paths with no check | low | Tests; no fault found | `songs/presetKeepsBigSounds`, `state/presetCarriesItsSample` |
+
+### Figures (run 51205555007; Windows, and the same checks pass on Linux)
+
+| What | Got |
+|---|---|
+| whole-loop note on Tape | envelope 1.000000, one voice; each pass 0.000000 off 1x from its own loop point; pass 2 is pass 1 bit for bit |
+| the loop point on a steady tone, 4 engines | the largest step at most 1.218 of the steady one (1.5), the peak at most 1.101 (1.12) |
+| Play at 6 places in passes 1 to 3, 6 clips | the playhead within 4.3e-06 of playing through (0.002); Tape's samples within 4.3e-06 (1e-4) |
+| the slide over the loop end | the slide inside a 2-bar clip, bit for bit; 1.2231 half-way, 1.4915 at its end (G3 is 1.4983) |
+| `engine/renders.json` | tie off: 73 of 73; tie on: the 67 it cannot reach are bit for bit |
+| auditions with a template | 8 of 8 bit for bit the audition with none |
+| Rec at a tempo change on the loop end | 5 notes, 2 steps, starts within 1e-9 beat, the clock 0.006 beat ahead or behind |
+| a Region preset with its file gone | within 1.40e-05 of what played before |
+
+### For the architect
+
+- 8.2 needs rows for: a closed chain takes its place again at each loop point (ETU-1); the 12-semitone toast (RW-2); an
+  audition without the live template (RW-1); a note longer than the loop slides at the end of that loop (ETU-3).
+- **M8.5's "Locked to the song" row asks for bit for bit after a chase.** On Tape that now holds for a whole-loop note. On
+  Voice, Cloud and Lock the grains start on their own phase after any chase, as the M3 row says (R12), so there the check
+  has to compare the playhead. After Play exactly on a loop point the grains start afresh too. With Vibrato or Spread on
+  Tape the samples are within 1e-4, not the same bits, because a chase starts its own grid of 32-sample ticks.
+- A joined line that goes round the clip starts its sound's place again at the loop point only. Inside the pass the place
+  carries from note to note as before.
+- A Region on a kept part can come out one frame (0.02 ms) longer than on the whole file, because its edges are fractions
+  rounded down to frames (100 s to 104 s of a 240 s file: 176,400 frames for 176,399). Nobody can hear it. It is M7's rule.
+- The fixtures are at 4.97 MB of the 5 MB limit (5.4), so the next milestone's fixtures need a higher limit.
+- Settled in the M8.5 plan, and not done here: the prototype's computer keys, and notes past the clip's end.
