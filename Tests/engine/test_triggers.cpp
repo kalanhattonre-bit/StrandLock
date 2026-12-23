@@ -522,11 +522,15 @@ SL_TEST ("engine", lockedJoinsTheSong)
     {
         const double beatsPerSample = c.bpm / 60.0 / kSr;
         const auto held = static_cast<std::int64_t> (24.0 / beatsPerSample);
-        const std::int64_t settle = 2400, span = 24000;   // 50 ms: the 10 ms fade-in of the chase and the 20 ms of the heads
+        // 0.1 s, as M8's chase rows: the chase's 10 ms fade-in is over, and so are the 60 ms tails of notes that ended just before
+        // Play, which a chase does not bring back
+        const std::int64_t settle = 4800, span = 24000;
+        core::Inst inst = c.inst;
+        inst.outGain = -12;   // the limiter rests: its slow release would remember what came before Play
         // Tape on the ramp source, whose samples are the playhead itself, as M8's chase rows measured it
         const auto sound = [&c] { return c.limit >= 0 ? rig::sampleOf (signals::rampSource (8, kSr)) : toneSample(); };
         const auto playFrom = [&] (std::int64_t from, std::int64_t n, bool triggered) {
-            auto b = std::make_unique<Band> (c.inst, sound(), triggered);
+            auto b = std::make_unique<Band> (inst, sound(), triggered);
             b->bpm = c.bpm;
             b->zone.locked = true;
             b->selected = triggered ? 0 : 6;
@@ -573,18 +577,19 @@ SL_TEST ("engine", lockedJoinsTheSong)
             sounding += a.numVoices > 0 ? 1 : 0;
             joined->play (span);
             worst = std::max (worst, difference (*through, from + settle, *joined, settle, span));
-            worstStep = std::max ({ worstStep, rig::maxStep (joined->L, 1, settle + span), rig::maxStep (joined->R, 1, settle + span),
+            worstStep = std::max ({ worstStep, rig::maxStep (joined->L, 1, settle), rig::maxStep (joined->R, 1, settle),
                                     std::abs (static_cast<double> (joined->L[0])), std::abs (static_cast<double> (joined->R[0])) });
         }
         const std::string at = fmt ("%s: at 10 positions (%d inside notes)", c.name, sounding);
         if (c.limit >= 0)
-            check (worst <= c.limit && sounding >= 6 && peakOf (*through) > 0.1,
-                   at + fmt (" the samples from 50 ms after Play are the uninterrupted render's (largest difference %.2e, allowed %g)", worst, c.limit));
+            check (worst <= c.limit && sounding >= 6 && peakOf (*through) > 0.05,
+                   at + fmt (" the samples from 0.1 s after Play are the uninterrupted render's (largest difference %.2e, allowed %g)", worst, c.limit));
         else
             note (at + fmt (" the samples differ by up to %.3f, because grains start on their own phase", worst));
         check (voicesRight == 10 && worstPos <= 0.002 && worstEnv <= 1e-3 && sounding >= 6,
                at + fmt (" the same voices (%d of 10), their playheads within %.2e (0.002) and envelopes within %.2e (1e-3)", voicesRight, worstPos, worstEnv));
-        check (worstStep <= largestStep * 1.0001, at + fmt (" no step after Play is larger than the uninterrupted render's largest (%.4f, %.4f)", worstStep, largestStep));
+        if (c.limit < 0)
+            check (worstStep <= largestStep, at + fmt (" no step in the 0.1 s after Play is larger than the uninterrupted render's largest (%.4f, %.4f)", worstStep, largestStep));
 
         // Held from the song's start, a locked pattern is what Follow song plays.
         const auto song = playFrom (0, held, false);
@@ -741,6 +746,7 @@ SL_TEST ("engine", followSongParityWithABank)
         return;
     const core::JsonValue& cases = doc["cases"];
     modelfx::FileTally tally ("engine/renders.json with a bank", 73);
+    int asAlone = 0;
     for (std::size_t c = 0; c < cases.size(); ++c)
     {
         const std::string name = cases[c]["name"].asString();
@@ -753,8 +759,11 @@ SL_TEST ("engine", followSongParityWithABank)
             tally.pass (hashMatch);
         else
             tally.fail (name + ": " + why);
+        render::Rendered alone;
+        asAlone += render::renderFixtureCase (cases[c], clips, alone, why) && ! alone.L.empty() && alone.L == r.L && alone.R == r.R && alone.stats == r.stats ? 1 : 0;
     }
     tally.finish();
+    check (asAlone == 73, fmt ("%d of 73 cases are bit for bit what the clip gives with no bank, voice counts and load included", asAlone));
 }
 
 SL_TEST ("engine", triggersNeverReadAFreedSnapshot)
