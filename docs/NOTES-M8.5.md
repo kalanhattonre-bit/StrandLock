@@ -306,13 +306,13 @@ uninterrupted render still has the 60 ms tails of notes that ended just before P
 
 ### Progress
 
-- Done, not yet proven by CI: `ui/bank/PatternStrip`, `ui/bank/TriggerClip`, their place in `MainView`, the light from the editor's
-  timer, `Tests/ui/test_pattern_strip.cpp` with the `m85_strip_*` pictures, and the checklist's M8.5 section.
-- In progress: run 51361658259 (d0b1842) is the first build of all this. Read it, fix what is red, and look at every
-  `m85_strip_*` picture and at the older pictures, because the roll is 52 px lower now.
-- Next: check the checklist's words against the build; "For the README (M9)"; the M8.5 summary with the printed figures; a
-  picture of the banner for patterns that do not fit together (P3's hand-off, optional); then rebase, a green run and the
-  fast-forward of main.
+- Done: `ui/bank/PatternStrip` and `ui/bank/TriggerClip`, their place in `MainView`, the light from the editor's timer,
+  `Tests/ui/test_pattern_strip.cpp` with the `m85_strip_*` pictures, the checklist's M8.5 section, the README list and the
+  summary below.
+- Done: run 51361844283 passed every test. It counted 2 JUCE assertions in the Debug pictures. Its pictures showed "C#-2"
+  cut to "C#-" in the narrow window, and a roll 66 px high under a question and two rows of chips. All three are fixed.
+- Done: run 51378673078 (876c5a3) is green in every job and step, and its pictures were looked at.
+- Last: the commit with these lines gets its own green run, then main is fast-forwarded to it.
 
 ### Where things are
 
@@ -326,14 +326,87 @@ uninterrupted render still has the 60 ms tails of notes that ended just before P
 - **No drag-out code existed.** M7 built only drops into the window. The handle uses JUCE's own file drag
   (`performExternalDragDropOfFiles`). The clip has no tempo and no time signature, so Cubase keeps the project's.
 - **StrandLock's window does not take the clip it drags out.** Else a drag let go there would ask for a sound.
-- **The strip gives way on a short window:** before an open tab would fold, and before a drawer leaves the roll less than 110 px.
-  Decision 6 of M5 did the same with the inspector's line.
+- **The strip gives way on a short window:** before an open tab would fold, before a drawer leaves the roll less than 110 px,
+  and when anything else (a question with a song's rows of chips) leaves it less than 80 px. Decision 6 of M5 did the same with
+  the inspector's line.
 - **An empty slot has no handle and never lights,** because its trigger plays nothing. The engine still counts it as held.
 - **A right-click selects nothing.** A click on the handle without a drag selects the slot.
 - **On Follow song the trigger notes, Start and the zone box are faint.** They still work.
 - **The trigger zone box** lists every C first, then all other notes by octave.
 - **The 900 x 560 roll picture test** asked for 150 px of notes. It is 110 px now, because the strip has its room above the roll.
+- **The picture of the name box is made in Release only.** JUCE's label asserts in Debug when its text box opens without a
+  window, and a test's editor has none. The Release tests check the box.
+
+### Figures (run 51378673078; Windows, and the same checks pass on Linux)
+
+| Row | Test | Got |
+|---|---|---|
+| selecting | `ui/patternStripSelects` | 16 of 16 clicks select their slot and show its pattern; 0 undo steps |
+| the menu | `ui/patternStripMenu` | Rename, Duplicate, Paste and Clear 1 step each, Copy 0; with 16 patterns Duplicate says "All 16 patterns are in use. Clear one first" |
+| the light | `ui/patternStripLight` | 4 of 4 triggers light their own slot alone, in the drawn picture too; a second trigger takes the light, a note-off puts it out; on Follow song the selected slot |
+| the labels | `ui/patternStripLabels` | 6 of 6 zones move all 16 names, 1 step each; the box offers 113 notes, C-2 to E7 |
+| the switches | `ui/patternStripSwitches` | Play, Start and the zone each write their byte of CLPS and change what the same Cubase note plays |
+| the handle | `ui/patternStripHandle` | 8 of 8 drags give one note at the trigger's pitch, as long as the pattern; 0 tempo or bar marks |
+| the room | `ui/patternStripFits` | slots 63 px wide at 1100 x 680 (100 and 200 %) and 50 px at 900 x 560 (100 and 75 %); the longest note name is 21.2 px of 28 at least; a tab and a drawer still open there; under a question and two rows of chips the roll has 117 px |
+| the banner | `ui/patternStripTooDetailed` | the banner on Triggered, none on Follow song, and none after two patterns are cleared |
+
+What no test can show: whether Cubase takes the dragged clip. The checklist asks Kalan (step 11).
 
 ### For the architect
 
 - Plan 1.1's tree gets `ui/bank/PatternStrip` and `ui/bank/TriggerClip`.
+- If Cubase does not take the drag, hide the handle (decision 12): `PatternStrip::Slot::onHandle` and the dots in its `paint`, and
+  the two texts that name it in `slotText`.
+- At 900 x 560 the roll shows about 110 px of notes under the strip. Kalan may want a switch that hides the strip.
+
+### For the README (M9)
+
+- **Patterns.** Build your phrases in StrandLock and arrange them in Cubase. There are 16 slots above the roll, one pattern in
+  each. Click a slot to work on its pattern. Right-click it to rename, duplicate, copy, paste or clear it. All patterns share
+  the sound, the Sample tab, the macros and the mod wheels.
+- **Trigger notes.** Set Play to Triggered. Then the notes C-2 to D#-1 on the Cubase track play patterns 1 to 16, each for as
+  long as its note. Move and copy those notes, and the music moves with them. Change a pattern once, and every copy changes.
+  All other notes play the sound as keys. If you need those low keys, pick another place in Trigger notes from.
+- **One pattern plays at a time.** A new trigger note takes over from the old one. A pattern shorter than its note goes round, or
+  plays once when its loop is off. How hard the trigger note is played makes no difference.
+- **Draw the trigger notes, or drag them.** Drag a slot by its six dots onto a track (only if Kalan's checklist says that Cubase
+  takes it; else show how to draw the notes).
+- **Start.** From the note: the pattern starts at its bar 1 where the trigger note is. Locked to the song: it keeps step with the
+  song's bars. To press Play in the middle of a trigger note, use Locked, and have Note ticked in Cubase under
+  Preferences > MIDI > Chase Events (to be confirmed by the checklist, step 10). With From the note, start before the trigger note.
+- **Preview** plays the pattern in the roll, and trigger notes wait while it runs.
+- **Divide.** Click a note in Build and turn the mouse wheel over it: up to 128 equal pieces of its own length. Hold Shift for
+  bigger steps. Click to divide. Or double-click the number and type it, or use Divide in the Tools drawer. Slice cuts the
+  curves along with the note; Repeat plays the whole curve in every piece.
+- **Kits.** Kits saves the whole instrument in one file: the sound with its audio, every setting and all 16 patterns. It loads on
+  any computer, also when the sound file has moved. Undo brings back what was there.
+- **Play from the computer keyboard.** With Keys on, A to K are the white keys and W, E, T, Y and U the black ones. Z and X change
+  the octave. Space still goes to Cubase.
+- **Notes past the clip end.** With Hold over the loop end on, drag a note's end past the end of the clip. It holds on into the next
+  time round, and a faint copy at the start shows what plays on there.
+
+## M8.5 summary
+
+M8.5 lets Kalan build phrases inside StrandLock and arrange them in Cubase with single trigger notes. It was built in four
+parts on branch `m85-patterns`, each merged to main when its CI run was green. It adds no parameters.
+
+- **P1, Divide.** A note is cut into 1 to 128 equal pieces by the wheel, by typing or from the Tools drawer. 65 notes at all 128
+  counts, with Slice and Repeat, made 1,073,150 pieces with no edge off by a single bit. A quarter note cut into 128 plays 128 clean
+  attacks on Tape and on Voice: the steps at the cuts are 1.021 times those inside the pieces, and 1.5 was allowed. The computer keys
+  play notes, and a note can be drawn past the clip end.
+- **P2, the bank and kits.** 16 patterns live in the project under one undo history. The 4 projects of the M8 build load and
+  play the same hashes and are saved again byte for byte. 10,000 damaged saves were read or refused with nothing out of range. A
+  kit whose sound file is deleted plays bit for bit the same.
+- **P3, trigger notes.** 42 of 42 triggers start on their exact sample. A trigger copied to another place plays the same samples.
+  On Locked, Play in the middle of a trigger note matches the uninterrupted render bit for bit on Tape from 0.1 s on; on Voice, Cloud and Lock the
+  envelopes and playheads are the same. 6000 triggers in a minute allocate nothing. With Follow song all 73 prototype renders
+  are unchanged.
+- **P4, the pattern strip.** The 16 slots with their names, trigger notes, lights, menu and drag handle, the Play and Start switches
+  and the trigger zone box, above the roll at every window size. The checklist has 16 steps for Kalan.
+- **Figures at the end** (run 51378673078): 3180 checks on Windows and 3171 on Linux, in
+  517 tests, all passing. The sanitizers (1210 and 372 checks), the Debug allocation run (52 checks), the Debug pictures (0 JUCE
+  assertions) and pluginval at strictness 10 pass.
+- **Not done, or open:** whether Cubase takes the dragged clip, and whether it sends a held trigger note when Play starts inside
+  it (both are in the checklist); a bank of about 800,000 beats of notes with every lane drawn has silent patterns and says so in
+  the banner; pieces of a divided note that start past the clip end do not play, and the toast says how many; each part's
+  "For the architect" list; Kalan's answers to the M8.5 checklist.
