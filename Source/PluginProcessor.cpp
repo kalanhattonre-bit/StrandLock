@@ -316,7 +316,10 @@ void StrandLockProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::
         zone.zoneStart = play.zoneStart;
         for (std::size_t s = 0; s < snapshots.size(); ++s)
             if (const auto* pattern = snapshots[s]->current())
+            {
                 zone.offsets[s] = pattern->offsetBeats;
+                zone.once[s] = pattern->loop ? 0.0 : (double) std::max (1, pattern->bars) * (double) std::max (1, pattern->beatsPerBar);
+            }
         patternTriggers.set (zone);
         patternTriggers.beginBlock (transport, n, eng.sampleRate());
     }

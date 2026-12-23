@@ -145,6 +145,7 @@ namespace
                 old.push_back (std::move (at));
             at = model::compileSnapshot (clip, 128);
             zone.offsets[static_cast<std::size_t> (slot)] = at->offsetBeats;
+            zone.once[static_cast<std::size_t> (slot)] = at->loop ? 0.0 : 4.0 * at->bars;
             e->setPattern (slot, at.get(), ++epoch);
         }
 
@@ -619,6 +620,27 @@ SL_TEST ("engine", lockedJoinsTheSong)
     early.on (300, 6);
     early.play (3 * kBeat);
     check (render::firstSounding (early.L, early.R, 0, 3 * kBeat) == 3 * kBeat / 2, "Locked, triggered before bar 1 of the pattern: its first note is on time, on beat 1.5");
+
+    // A pattern whose loop is off: the song's place in it, then once to its end. The trigger at song beat 9 is its beat 1; the one a
+    // sample before beat 16 is its bar 1; the one at beat 21 (its beat 1 again) is held over a cycle back to beat 16.
+    Band once (tapeInst(), dcSample());
+    auto single = threeNotes();
+    single.loop = false;
+    once.pattern (6, single);
+    once.zone.locked = true;
+    once.on (9 * kBeat, 6);
+    once.off (15 * kBeat, 6);
+    once.on (16 * kBeat - 1, 6);
+    once.off (21 * kBeat - 5000, 6);
+    once.on (21 * kBeat, 6);
+    once.loopEnd = 22.5;
+    once.loopStart = 16.0;
+    once.ppqAt = [] (std::int64_t k) { return static_cast<double> (k < 45 * kBeat / 2 ? k : k - 13 * kBeat / 2) / 24000.0; };
+    once.play (57 * kBeat / 2, 511);
+    const std::vector<std::int64_t> want { 39 * kBeat / 4, 16 * kBeat, 33 * kBeat / 2, 71 * kBeat / 4, 87 * kBeat / 4,
+                                           45 * kBeat / 2, 23 * kBeat, 97 * kBeat / 4 };
+    const auto got = starts (once);
+    check (got == want, fmt ("Locked with the loop off: from the song's place once to its end, and again after the host's cycle (%s; got %s)", listOf (want).c_str(), listOf (got).c_str()));
 }
 
 SL_TEST ("engine", triggersAndTheHost)

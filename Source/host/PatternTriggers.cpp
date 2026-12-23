@@ -24,10 +24,16 @@ namespace sl::host
         startsAt = endsAt = 0.0;
     }
 
-    double PatternTriggers::offsetOf (int slot) const noexcept
+    double PatternTriggers::lockedOrigin (int slot, double time) const noexcept
     {
-        const double offset = settings.offsets[static_cast<std::size_t> (slot)];
-        return std::isfinite (offset) ? offset : 0.0;
+        const auto i = static_cast<std::size_t> (slot);
+        const double offset = std::isfinite (settings.offsets[i]) ? settings.offsets[i] : 0.0, length = settings.once[i];
+        if (! (length > 0.0))
+            return offset;
+        // Whole lengths before this time. A trigger a hair before the pattern's bar 1 means that bar 1, not the end of the time
+        // before it: hosts round a note to a sample.
+        const double passes = std::floor ((time - offset + kJumpBeats) / length);
+        return passes > 0.0 ? offset + passes * length : offset;
     }
 
     void PatternTriggers::beginBlock (const BlockTransport& block, int n, double sampleRate) noexcept
@@ -41,10 +47,17 @@ namespace sl::host
         startsAt = nowOnHost ? block.songBeat : endsAt;
         if (held >= 0 && nowOnHost)
         {
+            const bool jumped = ! onHost || std::abs (startsAt - endsAt) > kJumpBeats;
             if (settings.locked)
-                patternOrigin = offsetOf (held);
-            else if (! onHost || std::abs (startsAt - endsAt) > kJumpBeats)
+            {
+                // a pattern that plays once stays in the pass it started in, or it would never end
+                if (jumped || ! (settings.once[static_cast<std::size_t> (held)] > 0.0))
+                    patternOrigin = lockedOrigin (held, startsAt);
+            }
+            else if (jumped)
+            {
                 patternOrigin += startsAt - endsAt;   // the pattern goes on over the jump
+            }
         }
         rolling = nowRolling;
         onHost = nowOnHost;
@@ -73,7 +86,8 @@ namespace sl::host
         const double now = timeAt (at);
         double beat = 0.0;
         if (settings.locked)
-            beat = onHost ? now - offsetOf (held) : std::isfinite (cursor) ? cursor - offsetOf (held) : 0.0;
+            if (const double place = onHost ? now : cursor; std::isfinite (place))
+                beat = place - lockedOrigin (held, place);
         patternOrigin = now - beat;
         return Start { held, beat };
     }
@@ -97,8 +111,8 @@ namespace sl::host
 
     double PatternTriggers::beatAtWrap() noexcept
     {
-        if (held >= 0 && ! settings.locked)
-            patternOrigin += wrapsTo - (startsAt + wrapAt * beatsPerSample);
+        if (held >= 0)
+            patternOrigin = settings.locked ? lockedOrigin (held, wrapsTo) : patternOrigin + wrapsTo - (startsAt + wrapAt * beatsPerSample);
         wrapped = true;
         return held < 0 ? std::numeric_limits<double>::quiet_NaN() : wrapsTo - patternOrigin;
     }

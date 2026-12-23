@@ -7,7 +7,8 @@
 // - One pattern plays at a time, and the newest trigger wins. The note-off of an older one does nothing. A note pressed twice and
 //   let go once is still down.
 // - The pattern's beat is the time minus its patternOrigin. Start From the note: the origin is the trigger's own moment, so the
-//   pattern starts at its bar 1. Locked to the song: the origin is the song's bar 1 plus the pattern's offsetBeats.
+//   pattern starts at its bar 1. Locked to the song: the origin is the song's bar 1 plus the pattern's offsetBeats. A pattern
+//   whose loop is off counts whole lengths from there: the trigger starts at the song's place in it, and it plays on to its end.
 // - The time is the host's position. While the host is stopped, or gives none, it is counted in samples from the trigger on:
 //   StrandLock can be played then too. Locked starts at the place where the song stands.
 // - From the note, the pattern goes on from its note-on whatever the song does while the note is held: at a cycle's end, or when
@@ -35,6 +36,7 @@ namespace sl::host
         bool locked = false;   // Start: Locked to the song
         int zoneStart = 0;     // the zone's first note: 0 .. 112
         std::array<double, engine::kPatternSlots> offsets {};   // each pattern's offsetBeats
+        std::array<double, engine::kPatternSlots> once {};      // the length in beats of a pattern whose loop is off; 0: it loops
     };
 
     class PatternTriggers
@@ -83,7 +85,7 @@ namespace sl::host
 
     private:
         double timeAt (int at) const noexcept;
-        double offsetOf (int slot) const noexcept;
+        double lockedOrigin (int slot, double time) const noexcept;
 
         /** A host position this far from where the last block ended is a jump (the engine's rule), and not jitter. */
         static constexpr double kJumpBeats = 0.1;

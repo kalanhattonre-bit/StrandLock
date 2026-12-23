@@ -238,6 +238,8 @@ The pictures `m85_kit_*` were looked at: the menu, the save box, Link only, dark
   of the old notes would jump to another place in their lanes.
 - **A pattern with its loop off ends at its length.** A note over the end is cut there, and a note after it never plays. On
   Follow song the prototype's rule stays: with the loop off such notes play.
+- **Locked with the loop off:** the trigger starts at the song's place in the pattern (the song's position modulo its length),
+  and it plays on from there once to its end. A trigger up to 0.1 beat before the pattern's bar 1 means that bar 1.
 - **The control grid starts again at each trigger,** so a trigger copied to another place plays the same samples.
 - **From the note, the pattern goes on whatever the song does** while its note is held: over a Cubase cycle, and when the
   position is moved. Plan 1.10's formula would leave it silent there, because the song is then before the trigger.
