@@ -1088,7 +1088,7 @@ namespace sl::ui::roll
             gestures->pointerUp();
         closeMenu();   // a press on the roll closes the menu and does what it does (sl-ui.js rollDown)
         const auto p = getGeometry().toRoll ((double) at.x, (double) at.y);
-        // M8.5: a click while the Divide badge shows divides (off the selected notes the preview goes, and the press goes on)
+        // M8.5: a click on a selected note while the Divide badge shows divides (off the notes and the badge the press goes on)
         if (divide->isOpen())
         {
             const bool taken = divide->press (p.x, p.y, isOnBadge (at));

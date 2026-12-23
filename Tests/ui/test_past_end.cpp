@@ -23,6 +23,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <functional>
 #include <memory>
 #include <string>
 #include <utility>
@@ -140,6 +141,22 @@ SL_TEST ("ui", pastEndDragged)
         check (start && near9 (left, 1.5) && near9 (rightward, 2.0),
                fmt ("its start dragged to 0 stops one loop before its end (%.2f, %.2f long); moved left it goes along (%.2f), right it stays (%.2f)",
                     longer->s, longer->l, left, rightward));
+    }
+    // its start dragged to the right stops inside the clip: past the end the note would never play again
+    {
+        int inside = 0, kept = 0;
+        std::string got;
+        for (const double to : { 4.0, 4.5, 4.9 })
+        {
+            PastRig rig (clipWith (true));
+            dragEdge (rig, "a", true, 5.0);   // 2 .. 5
+            dragEdge (rig, "a", false, to);
+            const auto n = noteIn (*rig.doc.current(), "a");
+            inside += n->s > 3.0 && n->s < 4.0 && RollGeometry::carriedBeats (*rig.doc.current(), *n) > 0.0 ? 1 : 0;
+            kept += near9 (n->s + n->l, 5.0) ? 1 : 0;
+            got += fmt (" %.3f", n->s);
+        }
+        check (inside == 3 && kept == 3, "its start dragged to beats 4, 4.5 and 4.9 of a 4-beat clip stays before the clip end, and its end stays put (starts:" + got + ")");
     }
     {
         PastRig rig (clipWith (true));
@@ -287,13 +304,39 @@ SL_TEST ("ui", pastEndInTheEditor)
         }
     check (changed > 0, fmt ("the ghost is drawn in the clip's first beat (%d of the sampled pixels changed)", changed));
 
-    // Divide keeps to the note's own length: the pieces past the end are said to be silent
-    const bool did = e.roll().getTools().divide (6);
-    int past = 0;
+    // Divide and Chop: the pieces past the clip end go round to its start, where the note itself sounded, so all of them play
+    const auto cutUp = [&e] (const std::function<void()>& cut)
+    {
+        const auto before = e.proc.getDocument().current();
+        cut();
+        std::vector<double> at;
+        for (const auto& n : e.proc.getDocument().current()->notes)
+            if (n->id == "a" || std::none_of (before->notes.begin(), before->notes.end(), [&n] (const auto& o) { return o->id == n->id; }))
+                at.push_back (n->s);
+        std::sort (at.begin(), at.end());
+        return at;
+    };
+    const auto are = [] (const std::vector<double>& got, const std::vector<double>& want)
+    { return got.size() == want.size() && std::equal (got.begin(), got.end(), want.begin(), near9); };
+
+    bool did = false;
+    const auto six = cutUp ([&] { did = e.roll().getTools().divide (6); });
+    const std::string said = e.editor->getView().getToastText().toStdString();
+    check (did && are (six, { 0.0, 0.5, 2.0, 2.5, 3.0, 3.5 }) && said == "Divided into 6 pieces. 2 play at the clip's start, where the note was held over",
+           fmt ("a note of 3 beats on beat 2 divided by 6: %d pieces, two of them at beats 0 and 0.5: \"%s\"", (int) six.size(), said.c_str()));
+    e.proc.undo();
+    e.editor->refreshNow();
+    const bool again = e.roll().getTools().divide (2);   // 2 .. 3.5, and one that crosses the end stays: 3.5 .. 5
+    bool crosses = false;
     for (const auto& n : e.proc.getDocument().current()->notes)
-        past += n->s >= 4.0 ? 1 : 0;
-    check (did && past == 2 && e.editor->getView().getToastText() == "Divided into 6 pieces. 2 start after the clip's end and will not play",
-           fmt ("a note of 3 beats on beat 2 divided by 6: %d pieces start past the end, and the toast says so", past));
+        crosses = crosses || (near9 (n->s, 3.5) && near9 (n->l, 1.5));
+    check (again && crosses && e.editor->getView().getToastText() == "Divided into 2 pieces", "divided by 2, the piece that crosses the end is held over it");
+    e.proc.undo();
+    e.editor->refreshNow();
+    e.roll().getTools().settings().chop.rate = core::RateId::r1_4;
+    const auto quarters = cutUp ([&] { e.roll().getTools().chop(); });
+    check (are (quarters, { 0.0, 2.0, 3.0 }) && e.editor->getView().getToastText().contains ("1 plays at the clip's start"),
+           fmt ("Chop does the same: at 1/4 it makes %d pieces, the third at beat 0", (int) quarters.size()));
 }
 
 namespace

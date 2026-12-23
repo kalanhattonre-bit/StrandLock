@@ -15,7 +15,7 @@ namespace sl::engine
         return x < 0 || ! loop || tie ? x : x - Lb * std::floor (x / Lb);
     }
 
-    ClockMove Clock::move (const Transport& t, double sampleRate, std::int64_t k) noexcept
+    ClockMove Clock::move (const Transport& t, double sampleRate, std::int64_t k, bool anew) noexcept
     {
         const double newBpm = clampJs (fin (t.bpm, bpm), 10, 999);
         const double beat = fin (t.beat, std::numeric_limits<double>::quiet_NaN());
@@ -53,7 +53,7 @@ namespace sl::engine
                 d = beat - curL;
                 if (t.loop)
                     d -= Lb * core::jsRound (d / Lb);
-                if (std::abs (d) > 0.1)
+                if (anew || std::abs (d) > 0.1)
                 {
                     setTempo();
                     anchorBeat = wrapped (beat);

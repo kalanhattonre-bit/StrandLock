@@ -401,6 +401,7 @@ namespace sl::ui::bank
         {
             naming = -1;
             nameField->setVisible (false);
+            showSlots();
         }
     }
 
@@ -470,8 +471,10 @@ namespace sl::ui::bank
         const auto& s = shown[at (slot)];
         naming = model::bankSlot (slot);
         nameField->setValue (s.named ? s.name : juce::String());
+        nameField->setCaption ("Pattern " + juce::String (naming + 1));   // the box hides the slot itself, and may be empty
         resized();
         nameField->setVisible (true);
+        showSlots();
         nameField->toFront (false);
         nameField->beginTyping();
     }
@@ -491,6 +494,14 @@ namespace sl::ui::bank
         nameField->finishEditing();   // commits what was typed
         naming = -1;
         nameField->setVisible (false);
+        showSlots();
+    }
+
+    void PatternStrip::showSlots()
+    {
+        // a slot half under the name box would show its number or its handle as if they were the box's
+        for (auto& s : slots)
+            s->setVisible (naming < 0 || ! s->getBounds().intersects (nameField->getBounds()));
     }
 
     bool PatternStrip::dragOut (int slot)
@@ -544,8 +555,11 @@ namespace sl::ui::bank
         if (naming >= 0)
         {
             const int h = roll::InspectorField::boxHeight;
-            const int from = juce::jlimit (kSide, juce::jmax (kSide, right - kNameWidth), slots[at (naming)]->getX());
-            nameField->setBounds (from, kTop + (kSlotHeight - h) / 2, kNameWidth, h);
+            const int width = nameField->preferredWidth();   // "Pattern 4" and the box
+            const int from = juce::jlimit (kSide, juce::jmax (kSide, right - width), slots[at (naming)]->getX());
+            nameField->setBounds (from, kTop + (kSlotHeight - h) / 2, width, h);
+            if (nameField->isVisible())
+                showSlots();
         }
     }
 

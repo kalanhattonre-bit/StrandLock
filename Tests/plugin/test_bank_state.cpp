@@ -4,7 +4,8 @@
 //   - clpsRoundTrip: seeded banks save and load byte for byte; an independent writer of section 3's table gives the same bytes.
 //   - bankForwardCompat, bankUnreadable: what a newer version adds is kept; a damaged CLPS or a blob that cannot be read is kept
 //     until a pattern changes, and selecting one is no change.
-//   - bankTruncation, bankCorruption: section 3's tests with CLPS there.
+//   - bankTruncation, bankBigTruncation, bankCorruption: section 3's tests with CLPS there. The second also times the load of a
+//     2 MB state with 16 patterns, all of which are compiled before the load returns.
 //   - bankCaps, bankByteCap: the two clip caps count the whole bank, for every tool, Rec, preset and import.
 //   - bankEditsStayInTheirSlot, bankUndoAcrossSlots, bankSlotCommands, bankLiveTemplate, bankRecAcrossSlots.
 
@@ -598,13 +599,13 @@ SL_TEST ("state", bankTruncation)
             const auto now = p.getDocument().state();
             const bool all = now.bank.slots[15].used() && now.selected == 7;
             whole += all ? 1 : 0;
-            cutClps += n > clpsAt && n < small.size() ? 1 : 0;
+            cutClps += all ? 0 : 1;
             keptFirst += ! all && now.selected == 0 && now.bank.slots[0].used() && ! now.bank.slots[1].used() && ! now.bank.slots[7].used() ? 1 : 0;
         }
     }
     check (illegal == 0, fmt ("%d prefixes, and each with its header fixed up: %d left a parameter or the bank out of range", cuts, illegal));
     check (unsound == 0 && unstable == 0, fmt ("each saves a container that reads (%d not), and that one saves the same bytes again (%d not)", unsound, unstable));
-    check (whole >= 1 && whole <= 4 && cutClps > 2000 && keptFirst == (int) (small.size() - clpsAt) + 1 - whole,
+    check (whole >= 1 && whole <= 4 && cutClps > 2000 && cutClps == (int) (small.size() - clpsAt) + 1 - whole && keptFirst == cutClps,
            fmt ("a cut CLPS loads none of its patterns, never half of them: %d of %d keep the first pattern alone", keptFirst, cutClps));
 
     // The payload itself, cut and with the chunk framed anew.
@@ -618,6 +619,101 @@ SL_TEST ("state", bankTruncation)
     }
     state::ClpsChunk out;
     check (read == 0 && state::decodeClps (clps.data(), clps.size(), out), fmt ("%d cut CLPS payloads are all refused (%d read), the whole one is read", (int) clps.size(), read));
+}
+
+SL_TEST ("state", bankBigTruncation)
+{
+    section ("Truncation with CLPS, the big half: 200 cuts of a 2 MB state with 16 patterns, and how long its load takes");
+
+    // 16 patterns of 64 notes, each with its ten lanes drawn with 8 nodes
+    Bytes big;
+    {
+        StrandLockProcessor p;
+        p.waitForSounds();
+        model::Bank b = model::bankOf (shared (model::newClip (4.0)));
+        for (int slot = 0; slot < kBankSlots; ++slot)
+        {
+            model::Clip c = model::newClip (4.0);
+            for (int i = 0; i < 64; ++i)
+            {
+                auto n = model::mkNote (40.0 + (i * 7 + slot) % 40, 0.25 * i, 1.0, "p" + std::to_string (slot) + "n" + std::to_string (i));
+                for (int lane = 0; lane < core::kNumLanes; ++lane)
+                {
+                    model::NodeList nodes;
+                    for (int k = 0; k < 8; ++k)
+                        nodes.push_back (model::mkNode (k / 7.0, 0.1 * ((k * 3 + i + lane + slot) % 10), model::NodeShape::linear));
+                    n.lane (static_cast<core::LaneId> (lane)) = nodes;
+                }
+                c.notes.push_back (std::make_shared<const model::Note> (std::move (n)));
+            }
+            b.slots[(std::size_t) slot] = { "Pattern " + std::to_string (slot + 1), shared (std::move (c)) };
+        }
+        b.play = 1;
+        p.getDocument().replaceBank (b, 5);
+        big = saveOf (p);
+    }
+    const auto parsed = state::parseContainer (big.data(), big.size());
+    const bool last = ! parsed.chunks.empty() && parsed.chunks.back().tag == state::kTagClps;
+    const std::size_t clpsAt = last ? (std::size_t) (parsed.chunks.back().raw - big.data()) : 0;
+    check (last && big.size() > 1900000 && big.size() < 2600000, fmt ("the state is %.2f MB, its CLPS from byte %d", (double) big.size() / 1048576.0, (int) clpsAt));
+    if (! last)
+        return;
+
+    const auto now = [] { return juce::Time::getMillisecondCounterHiRes(); };
+    StrandLockProcessor p;
+    p.waitForSounds();
+    Rng rng { 852 };
+    std::vector<std::size_t> cuts = { 0, 1, 15, 16, 17, clpsAt - 1, clpsAt, clpsAt + 1, clpsAt + 16, clpsAt + 17, big.size() - 1, big.size() };
+    while (cuts.size() < 200)
+        cuts.push_back ((std::size_t) rng.range (0, (int) big.size()));
+    int illegal = 0, unsound = 0, framed = 0, firstAlone = 0;
+    double slowestCut = 0.0;
+    for (std::size_t i = 0; i < cuts.size(); ++i)
+    {
+        const auto n = cuts[i];
+        Bytes cut (big.begin(), big.begin() + (std::ptrdiff_t) n);
+        const bool fixed = n >= state::kHeaderSize && (i % 2 == 0 || n == clpsAt + 17);
+        if (fixed)
+        {
+            put32 (cut, 8, (std::uint32_t) n);
+            put32 (cut, 12, state::crc32 (cut.data(), 12));
+        }
+        const double t0 = now();
+        loadInto (p, cut);
+        if (n < big.size())
+            slowestCut = std::max (slowestCut, now() - t0);
+        illegal += parametersLegal (p) && bankLegal (p) ? 0 : 1;
+        const auto again = saveOf (p);
+        unsound += again == cut || state::parseContainer (again.data(), again.size()).status == state::HeaderStatus::ok ? 0 : 1;
+        if (fixed && n >= clpsAt && n < big.size())
+        {
+            ++framed;
+            const auto bank = p.getDocument().bank();
+            int used = 0;
+            for (const auto& s : bank.slots)
+                used += s.used() ? 1 : 0;
+            firstAlone += used == 1 && bank.slots[0].used() && bank.slots[0].clip->notes.size() == 64 ? 1 : 0;
+        }
+    }
+    check (illegal == 0 && unsound == 0, fmt ("%d cuts, half of them with the header fixed up: %d left something out of range, %d saves do not read", (int) cuts.size(), illegal, unsound));
+    check (framed > 50 && firstAlone == framed, fmt ("a cut inside CLPS keeps the first pattern alone: %d of %d", firstAlone, framed));
+
+    double slowest = 0.0, quickest = 1e9;
+    int whole = 0;
+    for (int i = 0; i < 5; ++i)
+    {
+        const double t0 = now();
+        loadInto (p, big);
+        const double ms = now() - t0;
+        slowest = std::max (slowest, ms);
+        quickest = std::min (quickest, ms);
+        whole += p.getSelectedPattern() == 5 && p.getDocument().bank().slots[15].used() && saveOf (p) == big ? 1 : 0;
+    }
+    check (whole == 5, "the whole state loads all 16 patterns and saves the same bytes");
+    note (fmt ("the whole load, 16 patterns compiled: %.2f to %.2f ms in 5 loads; the slowest cut: %.2f ms (target 50 ms, gate 250 ms)", quickest, slowest, slowestCut));
+   #if ! defined (STRANDLOCK_SANITIZE)
+    check (std::max (slowest, slowestCut) <= 250.0, fmt ("no load is slower than 250 ms (%.2f ms)", std::max (slowest, slowestCut)));
+   #endif
 }
 
 SL_TEST ("state", bankCorruption)

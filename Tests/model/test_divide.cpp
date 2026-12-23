@@ -277,6 +277,42 @@ SL_TEST ("model", divideSelectionAndCaps)
     check (small.refused && small.clip.notes == clip.notes && sameBits (small.count, 11.0), "a smaller maxNotes is held too");
 }
 
+SL_TEST ("model", dividePastTheLoopEnd)
+{
+    section ("Divide: the pieces of a note held over the loop end that would start past it go round to the clip's start");
+
+    model::Clip clip = model::newClip (1.0);
+    clip.notes = { noteOf (60, 2, 3, "held"), noteOf (64, 5, 1, "outside"), noteOf (67, 0, 1, "other") };
+    clip.tieAcrossLoop = true;
+    int bad = 0, movedInAll = 0;
+    for (int N = 1; N <= 128; ++N)
+    {
+        const auto cut = model::divide (clip, { "held", "outside" }, N).clip;
+        int moved = -1, want = 0;
+        const auto out = model::wrapPieces (clip, cut, &moved);
+        bool right = out.notes.size() == cut.notes.size();
+        for (std::size_t i = 0; right && i < cut.notes.size(); ++i)
+        {
+            const auto &a = *cut.notes[i], &b = *out.notes[i];
+            const bool goes = i < (std::size_t) N && a.s >= 4.0;   // held's pieces come first; outside never played and stays out
+            want += goes ? 1 : 0;
+            right = a.id == b.id && sameBits (a.l, b.l) && sameBits (b.s, goes ? a.s - 4.0 : a.s) && a.glideTo == b.glideTo && a.sample.restart == b.sample.restart
+                 && (goes || cut.notes[i] == out.notes[i]);
+            for (int lane = 0; right && lane < core::kNumLanes; ++lane)
+                right = sameNodeBits (a.lane (static_cast<core::LaneId> (lane)), b.lane (static_cast<core::LaneId> (lane)));
+        }
+        bad += right && moved == want ? 0 : 1;
+        movedInAll += want;
+    }
+    check (bad == 0 && movedInAll > 2000, fmt ("a note from beat 2 to 5 of a 4-beat clip by 1 to 128: %d pieces one loop earlier, everything else as it was (%d counts wrong)", movedInAll, bad));
+
+    clip.tieAcrossLoop = false;
+    const auto cut = model::divide (clip, "held", 6).clip;
+    int moved = -1;
+    const auto off = model::wrapPieces (clip, cut, &moved);
+    check (moved == 0 && off.notes == cut.notes, "with Hold over the loop end off nothing moves");
+}
+
 SL_TEST ("model", divideShortFades)
 {
     section ("Divide: the compiled snapshot gives the pieces short fades, and no other note (7.11 decision 7)");
@@ -326,6 +362,13 @@ SL_TEST ("model", divideShortFades)
     over.tieAcrossLoop = false;
     const auto untied = model::compileSnapshot (over);
     check (capped (*tied) == 2 && capped (*untied) == 0, "a piece also cuts a note held over the loop end, only while the clip holds notes over it");
+
+    // a piece that ends exactly on the loop end, and the one that starts at the clip's start in the next pass
+    model::Clip round = model::newClip (1.0);
+    round.notes = { noteOf (60, 3.5, 0.5, "last"), restart (60, 0, 0.5, "first") };
+    const auto meets = model::compileSnapshot (round);
+    round.tieAcrossLoop = false;
+    check (capped (*meets) == 2 && capped (*model::compileSnapshot (round)) == 0, "and one that ends on the loop end is cut by a piece at the clip's start, while the clip ties");
 
     int presets = 0, presetNotes = 0, presetCapped = 0;
     for (const auto& p : model::clipPresets())

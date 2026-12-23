@@ -92,6 +92,12 @@ namespace sl::model
     EditResult divide (const Clip& clip, const Ids& ids, int count, DivideCurves curves = DivideCurves::slice,
                        int maxNotes = kMaxClipNotes);
 
+    /** Chop's and Divide's pieces of a note held over the loop end (F3). before: the clip the tool was used on; cut: what it
+        made. A piece that starts on the clip end or after it would never play, so it moves back by one loop: there it plays
+        in the next pass, where the note itself sounded. The piece that crosses the end stays, held over it. Notes that
+        started past the end already, and every clip that does not hold notes over it, stay as they are. moved: how many. */
+    Clip wrapPieces (const Clip& before, const Clip& cut, int* moved = nullptr);
+
     //==============================================================================================
     // Lane edits: Reverse, Flip, More / Less
 

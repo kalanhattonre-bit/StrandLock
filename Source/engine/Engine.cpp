@@ -313,8 +313,8 @@ namespace sl::engine
     void Engine::setBankPlay (bool nowTriggered, int nowSelected) noexcept
     {
         const int sel = nowSelected < 0 ? 0 : nowSelected >= kPatternSlots ? kPatternSlots - 1 : nowSelected;
-        const bool otherMode = nowTriggered != triggered;
-        const bool otherSelected = otherMode || sel != selected || slots[static_cast<std::size_t> (sel)].fresh;
+        const bool otherMode = nowTriggered != triggered, otherSlot = sel != selected;
+        const bool otherSelected = otherMode || otherSlot || slots[static_cast<std::size_t> (sel)].fresh;
         if (otherMode)
         {
             letClipGo();
@@ -339,6 +339,18 @@ namespace sl::engine
             if (triggered)
                 playNothing();
             pendingChase = clock.playing;
+            rejoin = false;
+            playStartK = k;
+            clearScanState();
+        }
+        else if (! triggered && otherSlot && clock.playing)
+        {
+            // Another pattern takes over in the middle of the song: the old one fades out, and the new one's notes that are
+            // under way are chased, as when Play is turned back to Follow song. The next setTransport puts the clock on
+            // the new pattern's own beat. (A new version of the same pattern is an edit: its voices follow, as in M8.)
+            letClipGo();
+            pendingChase = true;
+            rejoin = true;
             playStartK = k;
             clearScanState();
         }
@@ -527,7 +539,7 @@ namespace sl::engine
     {
         Clock& C = clock;
         const Clock before = C;
-        const ClockMove moved = C.move (t, sr, k);
+        const ClockMove moved = C.move (t, sr, k, std::exchange (rejoin, false));
         switch (moved.kind)
         {
             case ClockMove::Kind::none:

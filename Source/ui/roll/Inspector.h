@@ -42,6 +42,7 @@ namespace sl::ui::roll
         juce::String getValue() const;
 
         void setCaption (const juce::String& text);
+        const juce::String& getCaption() const noexcept { return caption; }
         void setTooltipText (const juce::String& text);
 
         /** The value box's width (the caption and the unit come on top). */

@@ -6,7 +6,10 @@
 //   under 1.5 x the largest step inside the pieces. The control: the same pieces with fades of one sample do click;
 // - the fades keep to a quarter of a piece: at most 2 voices at once where the engine's own 60 ms releases pile up 9;
 // - a restarted piece of a long note keeps the engine's own 8 ms attack, and a note that is no piece plays bit for bit
-//   what it plays with no short fades at all.
+//   what it plays with no short fades at all;
+// - chopSixteenths: Chop's pieces follow the same rule, so a 1/16 Chop has shorter tails than M8 gave it, and nothing else
+//   of it differs;
+// - divideHeldOverTheLoop: the pieces of a note held over the loop end sound wherever the note did.
 
 #include "engine/GrainRig.h"
 #include "engine/VoiceRig.h"
@@ -60,27 +63,32 @@ namespace
         return inst;
     }
 
-    model::Clip quarter()
+    model::Clip quarter (double key = kKey)
     {
         model::Clip c = model::newClip (1.0);
-        c.notes.push_back (std::make_shared<const model::Note> (model::mkNote (kKey, 0.0, 1.0, "q")));
+        c.notes.push_back (std::make_shared<const model::Note> (model::mkNote (key, 0.0, 1.0, "q")));
         return c;
     }
 
     struct Heard
     {
         std::vector<float> x;
-        int voices = 0;   // the most at once
+        int voices = 0;              // the most at once
+        std::int64_t together = 0;   // samples with 2 voices or more, counted by 32
     };
 
-    /** Plays a snapshot from beat 0 at 120 bpm for 1.25 beats. */
-    Heard play (std::unique_ptr<core::Snapshot> snap, const core::Inst& inst, std::unique_ptr<engine::SampleData> sample)
+    /** Plays a snapshot from beat 0 at 120 bpm, for 1.25 beats unless told otherwise. */
+    Heard play (std::unique_ptr<core::Snapshot> snap, const core::Inst& inst, std::unique_ptr<engine::SampleData> sample, std::int64_t samples = kBeat + kBeat / 4)
     {
         grains::Play p (kSr, inst, std::move (sample));
         p.snapshot (std::move (snap));
         p.play (120.0, 0.0, true);
         Heard out;
-        p.render (kBeat + kBeat / 4, 32, [&] (std::int64_t) { out.voices = std::max (out.voices, static_cast<int> (p.display().numVoices)); });
+        p.render (samples, 32, [&] (std::int64_t) {
+            const int now = static_cast<int> (p.display().numVoices);
+            out.voices = std::max (out.voices, now);
+            out.together += now >= 2 ? 32 : 0;
+        });
         out.x = std::move (p.L);
         return out;
     }
@@ -150,17 +158,26 @@ SL_TEST ("engine", divideBy128)
 
     constexpr int N = 128;
     constexpr double piece = static_cast<double> (kBeat) / N;   // 187.5 samples
-    const auto divided = model::divide (quarter(), model::Ids::all(), N);
-    check (! divided.refused && divided.clip.notes.size() == N, "128 pieces");
 
-    for (const core::Engine engine : { core::Engine::tape, core::Engine::voice })
+    // Voice at the sound's own key passes a steady sine through unchanged, so there it could not fail where Tape does not:
+    // it plays a fourth lower as well.
+    struct Case
     {
-        const char* const name = engine == core::Engine::tape ? "Tape" : "Voice";
-        const core::Inst inst = instFor (engine);
+        const char* name;
+        core::Engine engine;
+        double key;
+    };
+    for (const Case& c : { Case { "Tape", core::Engine::tape, kKey }, Case { "Voice", core::Engine::voice, kKey },
+                           Case { "Voice, 5 semitones under the sound's key", core::Engine::voice, kKey - 5.0 } })
+    {
+        const char* const name = c.name;
+        const core::Inst inst = instFor (c.engine);
+        const auto divided = model::divide (quarter (c.key), model::Ids::all(), N);
+        check (! divided.refused && divided.clip.notes.size() == N, fmt ("%s: 128 pieces", name));
 
         const Heard dying = play (model::compileSnapshot (divided.clip), inst, sine (1.0, 0.0015));
         const int heard = onsets (dying.x, N, piece);
-        const Heard whole = play (model::compileSnapshot (quarter()), inst, sine (1.0, 0.0015));
+        const Heard whole = play (model::compileSnapshot (quarter (c.key)), inst, sine (1.0, 0.0015));
         const int control = onsets (whole.x, N, piece);
         check (heard == N && control < 8, fmt ("%s: %d piece onsets (128); the note left whole has %d", name, heard, control));
 
@@ -183,6 +200,69 @@ SL_TEST ("engine", divideBy128)
         check (steady.voices <= 2 && before.voices >= 8,
                fmt ("%s: at most %d voices at once (2); with the engine's own times %d", name, steady.voices, before.voices));
     }
+}
+
+SL_TEST ("engine", chopSixteenths)
+{
+    section ("Chop at 1/16 against M8: the pieces are Divide's, so their tails are a quarter of a piece (31 ms) where M8's were 60 ms; the rest is the same");
+
+    const auto chopped = model::chop (quarter(), model::Ids::all(), core::RateId::r1_16);
+    check (! chopped.refused && chopped.clip.notes.size() == 4, "a quarter note chopped at 1/16: 4 pieces");
+    constexpr std::int64_t piece = kBeat / 4, m8Tail = 2880;   // 125 ms; M8's release
+    for (const core::Engine engine : { core::Engine::tape, core::Engine::voice })
+    {
+        const char* const name = engine == core::Engine::tape ? "Tape" : "Voice";
+        core::Inst inst = instFor (engine);
+        inst.outGain = -12.0;   // the limiter rests: it would remember the longer tails
+        auto m8 = model::compileSnapshot (chopped.clip);
+        setFades (*m8, 0.0);
+        const Heard now = play (model::compileSnapshot (chopped.clip), inst, sine (1.0, 0.0)), before = play (std::move (m8), inst, sine (1.0, 0.0));
+
+        // the 3 edges where one piece cuts another: how long both sound
+        const double tail = static_cast<double> (now.together) / 3.0, was = static_cast<double> (before.together) / 3.0;
+        check (tail >= 1440.0 && tail <= 1600.0 && was >= 2820.0 && was <= 2980.0,
+               fmt ("%s: a piece lasts %.0f samples into the next one (1500: a quarter of it); in M8 %.0f (2880)", name, tail, was));
+
+        std::int64_t apart = 0, inTails = 0;
+        for (std::int64_t i = 0; i < static_cast<std::int64_t> (now.x.size()); ++i)
+        {
+            const auto at = static_cast<std::size_t> (i);
+            const bool differs = std::abs (static_cast<double> (now.x[at]) - before.x[at]) > 0.0;
+            const bool tailHere = i >= piece && i < 4 * piece && i % piece < m8Tail + 96;
+            apart += differs && ! tailHere ? 1 : 0;
+            inTails += differs && tailHere ? 1 : 0;
+        }
+        check (apart == 0 && inTails > 1000 && peakOf (now.x) > 0.05,
+               fmt ("%s: outside those tails it is M8's render bit for bit (%d samples differ; %d in the tails)", name, static_cast<int> (apart), static_cast<int> (inTails)));
+    }
+}
+
+SL_TEST ("engine", divideHeldOverTheLoop)
+{
+    section ("Divide, heard: a note held over the loop end sounds in the same places when it is divided");
+
+    model::Clip clip = model::newClip (1.0);
+    clip.tieAcrossLoop = true;
+    clip.notes.push_back (std::make_shared<const model::Note> (model::mkNote (kKey, 2.0, 3.0, "held")));   // beats 2 to 5 of a 4-beat clip
+    const model::Clip cut = model::divide (clip, model::Ids::all(), 6).clip;
+    const core::Inst inst = instFor (core::Engine::tape);
+    const auto beats = [&inst] (const model::Clip& c)   // which half beats of two passes sound
+    {
+        const Heard h = play (model::compileSnapshot (c), inst, sine (4.0, 0.0), 8 * kBeat);
+        std::string out;
+        for (int half = 0; half < 16; ++half)
+        {
+            double loud = 0.0;
+            for (std::int64_t i = half * kBeat / 2 + 6000; i < half * kBeat / 2 + 8000; ++i)
+                loud = std::max (loud, std::abs (static_cast<double> (h.x[static_cast<std::size_t> (i)])));
+            out += loud > 0.05 ? 'x' : '.';
+        }
+        return out;
+    };
+    const std::string whole = beats (clip), pieces = beats (model::wrapPieces (clip, cut)), lost = beats (cut);
+    check (whole == "....xxxxxx..xxxx", "the whole note: beats 2 to 4, and on to beat 1 of the next pass (" + whole + ")");
+    check (pieces.substr (8) == whole.substr (8) && pieces.substr (4, 4) == "xxxx", "its 6 pieces: the same from the first loop on (" + pieces + ")");
+    check (lost.substr (8, 2) == "..", "control: left past the clip end, two of the pieces are silent (" + lost + ")");
 }
 
 SL_TEST ("engine", divideLeavesOtherNotesAlone)

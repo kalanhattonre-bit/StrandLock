@@ -705,9 +705,11 @@ namespace sl::ui::roll
                 const model::Note* n0 = noteIn (*d.clip0, d.id);
                 if (n0 == nullptr)
                     break;
-                // a note held over the clip end is one loop long at most
+                // a note held over the clip end is one loop long at most, and it still starts inside the clip: a note that
+                // starts on the clip end or after it never plays
                 const double first = RollGeometry::holdsOver (*d.clip0) ? std::max (0.0, d.endBeat - total()) : 0.0;
-                const double ns = clampD (snapR (b), first, d.endBeat - minLen());
+                const double last = std::min (d.endBeat, total()) - minLen();
+                const double ns = clampD (snapR (b), first, first > 0.0 ? std::max (first, last) : last);
                 model::NotePatch patch;
                 patch.s = ns;
                 patch.l = d.endBeat - ns;

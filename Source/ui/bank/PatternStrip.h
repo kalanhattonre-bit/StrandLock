@@ -127,6 +127,7 @@ namespace sl::ui::bank
         void hint (const juce::String& text);
         void commitName (const juce::String& typed);
         void changed();
+        void showSlots();   // all of them, but for those the name box covers
 
         const Theme& theme;
         StrandLockProcessor& processor;

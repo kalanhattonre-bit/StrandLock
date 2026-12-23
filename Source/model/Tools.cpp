@@ -309,6 +309,40 @@ namespace sl::model
         return r;
     }
 
+    Clip wrapPieces (const Clip& before, const Clip& cut, int* moved)
+    {
+        if (moved != nullptr)
+            *moved = 0;
+        if (! (before.loop && before.tieAcrossLoop))
+            return cut;
+        const double T = static_cast<double> (before.bars) * static_cast<double> (before.beatsPerBar);
+        IdSet old;
+        for (const NotePtr& n : before.notes)
+            old.insert (n->id);
+
+        std::vector<NotePtr> out;
+        out.reserve (cut.notes.size());
+        int count = 0;
+        double from = -1.0;   // where the note starts whose pieces come now: its first piece keeps its id and its start
+        for (const NotePtr& np : cut.notes)
+        {
+            if (old.count (np->id) != 0)
+                from = np->s;
+            else if (from >= 0.0 && from < T && np->s >= T && np->s < from + T)
+            {
+                auto c = std::make_shared<Note> (cloneNote (*np));
+                c->s = np->s - T;   // exact: s lies between T and 2 T
+                out.push_back (std::move (c));
+                ++count;
+                continue;
+            }
+            out.push_back (np);
+        }
+        if (moved != nullptr)
+            *moved = count;
+        return count == 0 ? cut : withNotes (cut, std::move (out));
+    }
+
     //==============================================================================================
     Clip reverseLane (const Clip& clip, const Ids& ids, core::LaneId lane)
     {

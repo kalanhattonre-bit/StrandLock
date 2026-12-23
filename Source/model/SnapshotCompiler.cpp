@@ -121,7 +121,8 @@ namespace sl::model
     namespace
     {
         /** M8.5 (PLUGIN-PLAN 7.11 decision 7): the short fades of pieces. A piece is a note with Restart sample here that
-            starts where another note ends (or, while the clip ties, where one that goes over the loop end does), at the same pitch, or at any pitch
+            starts where another note ends (while the clip ties, also where one that reaches the loop end or goes over it ends
+            in the next pass), at the same pitch, or at any pitch
             when that note has Restart as well (a piece moved to another row is still a piece). The piece fades in, and the
             note it cuts fades out, over at most a quarter of the piece. Every other note keeps 0: the engine's own times.
             Notes are at least 1e-3 beats long here (normalizeNote), so a very short piece may end up to that much after
@@ -140,13 +141,13 @@ namespace sl::model
                 double end = 0.0, start = 0.0;
                 std::size_t index = 0;
             };
-            std::vector<Span> spans;   // every note by where it ends; one that goes over the loop end also as the next pass has it
+            std::vector<Span> spans;   // every note by where it ends; one that reaches the loop end also as the next pass has it
             spans.reserve (notes.size());
             for (std::size_t i = 0; i < notes.size(); ++i)
             {
                 const double s = notes[i].s, e = s + notes[i].l;
                 spans.push_back ({ e, s, i });
-                if (loopBeats > 0.0 && s < loopBeats && e > loopBeats + early)
+                if (loopBeats > 0.0 && s < loopBeats && e > loopBeats - early)
                     spans.push_back ({ e - loopBeats, s - loopBeats, i });
             }
             std::sort (spans.begin(), spans.end(), [] (const Span& a, const Span& b) { return a.end != b.end ? a.end < b.end : a.index < b.index; });

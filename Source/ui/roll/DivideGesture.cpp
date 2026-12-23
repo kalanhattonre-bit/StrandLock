@@ -89,7 +89,10 @@ namespace sl::ui::roll
     {
         if (! move (x, y, onBadge))
             return false;
-        commit();
+        if (isOverSelected (x, y))
+            commit();
+        else
+            cancel();   // beside the badge, where the preview only waits for the pointer: nothing changes
         return true;
     }
 

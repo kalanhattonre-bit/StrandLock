@@ -42,6 +42,14 @@ namespace sl::ui::roll
 
         std::string laneName (core::LaneId l) { return core::laneInfo (l).name; }
 
+        /** What Chop and Divide say of the pieces model::wrapPieces moved. */
+        std::string wrappedText (int pieces)
+        {
+            if (pieces < 1)
+                return {};
+            return ". " + std::to_string (pieces) + (pieces == 1 ? " plays" : " play") + " at the clip's start, where the note was held over";
+        }
+
         const char* connectName (model::ConnectMode m) noexcept
         {
             switch (m)
@@ -517,6 +525,8 @@ namespace sl::ui::roll
                    4000);
             return;
         }
+        int wrapped = 0;
+        r.clip = model::wrapPieces (*before, r.clip, &wrapped);
         // the pieces made join the selection
         std::unordered_set<std::string> old;
         for (const auto& n : before->notes)
@@ -531,7 +541,7 @@ namespace sl::ui::roll
         auto all = sel;
         all.insert (all.end(), made.begin(), made.end());
         host.doc.setSelection (std::move (all), primary);
-        toast ("Chopped into " + nNotes ((int) (sel.size() + made.size())));
+        toast ("Chopped into " + nNotes ((int) (sel.size() + made.size())) + wrappedText (wrapped), wrapped > 0 ? 4000 : 2400);
     }
 
     //==============================================================================================
@@ -572,8 +582,11 @@ namespace sl::ui::roll
         if (by == 1)
             return false;   // one piece is the note itself
         auto r = model::divide (*before, sel, by, divideCurves());
+        int wrapped = 0;
+        if (! r.refused)
+            r.clip = model::wrapPieces (*before, r.clip, &wrapped);
 
-        // the pieces made join the selection; those past the clip end (of a note held over it) play nothing there
+        // the pieces made join the selection; those past the clip end (of a note that no loop holds over it) play nothing there
         std::unordered_set<std::string> old;
         for (const auto& n : before->notes)
             old.insert (n->id);
@@ -596,7 +609,7 @@ namespace sl::ui::roll
         if (silent > 0)
             toast (text + ". " + std::to_string (silent) + (silent == 1 ? " starts" : " start") + " after the clip's end and will not play", 4000);
         else
-            toast (text);
+            toast (text + wrappedText (wrapped), wrapped > 0 ? 4000 : 2400);
         return true;
     }
 

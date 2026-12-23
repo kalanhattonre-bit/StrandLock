@@ -410,3 +410,52 @@ parts on branch `m85-patterns`, each merged to main when its CI run was green. I
   it (both are in the checklist); a bank of about 800,000 beats of notes with every lane drawn has silent patterns and says so in
   the banner; pieces of a divided note that start past the clip end do not play, and the toast says how many; each part's
   "For the architect" list; Kalan's answers to the M8.5 checklist.
+
+## Fix: the fixes after the review
+
+### Progress
+
+- Done: every finding of the three reviewers was read in the code. All of them were real. The fixes and their tests are written.
+- In progress: CI on branch `m85-fixes`.
+- Next: the figures below, then main.
+
+### What changed
+
+- **A note's start can no longer be dragged past the clip end** (DRK-1). With a note held over the end, its start dot went as far
+  as the note's end. Past the clip end the note never played again. It stops inside the clip now.
+- **The pieces of a note held over the clip end all play** (DRK-3). Those that would start past the end move back by one loop
+  (`model::wrapPieces`). There the note itself sounded. The piece that crosses the end stays, held over it. The toast says "2 play
+  at the clip's start, where the note was held over". Chop had the same gap and does the same now. `model::divide` and
+  `model::chop` themselves are as the plan has them; the tools wrap what they made. The first time through the clip these
+  pieces play too, where the whole note had not begun yet.
+- **A piece that ends exactly on the loop end** gets its short fade as well, when a piece starts at the clip's start. Wrapped pieces
+  often meet there.
+- **A click beside the Divide badge divides nothing** (DRK-4). The 26 px around the badge only keep the preview open while the
+  pointer travels. A click there closes the preview and is used up.
+- **Another slot selected while the song plays joins at once** (TU-1). On Follow song the old pattern fades out in 60 ms, and the new
+  one's notes under way are chased, as when Play is turned back to Follow song. The clock also moves to the new pattern's own
+  offset and loop passes at that moment (`Engine::rejoin`). An offset 0.1 beat or less apart was not taken up before. An edit
+  of the same pattern is as in M8: the voices follow it. When the two patterns are copies, the change is a short crossfade.
+- **The name box says which pattern it names** (TU-5): "PATTERN 4" beside the box. The slots it covers are hidden while it is open.
+
+### What the tests do now
+
+- `state/bankBigTruncation` (BSK-1): 200 cuts of a 2 MB state with 16 patterns, and the time of the whole load.
+- `state/bankTruncation` prints a figure that adds up, and checks it (BSK-2).
+- `engine/divideBy128` plays Voice 5 semitones under the sound's key too (TU-2). At the key itself Voice passes a sine through.
+- `engine/lockedJoinsTheSong` has 4 more cases (TU-3): Scatter, Reverse, a Refresh that counts from the note, and a Travel path.
+- `engine/anotherSlotJoinsTheSong`, `engine/divideHeldOverTheLoop`, `engine/chopSixteenths`, `model/dividePastTheLoopEnd` are new.
+
+### For the architect
+
+- **Chop's short pieces have shorter tails than in M8** (DRK-2). The rule stays as P1 built it, because the plan's own words are "every
+  restarted piece" and "Slice matches Chop", and a clip does not say which tool made a piece. But it touches the row "renders
+  bit for bit with the M8 build": an M8 project with Chop pieces under 240 ms (1/16 at 120 bpm, not 1/8), or a hand-made line
+  of short notes that all have Restart sample here, now sounds a little drier. `engine/chopSixteenths` pins how much: the tail
+  of a 1/16 piece is 31 ms where it was 60 ms, and outside the tails the render is M8's bit for bit. The checklist asks Kalan
+  which he likes better. If he wants M8's tails, the cap could hold only where a quarter of a piece is under 8 ms, but then a
+  Divide changes its sound abruptly at 32 ms pieces.
+- **Plan 4's "piece k runs from s + l k / N"** holds for the model. In the roll, pieces past the end of a held note are one
+  loop earlier.
+- **The roll at 900 x 560 is lower** (TU-4). The pattern strip takes 52 px, so M5's picture test asks for 110 px of notes where it
+  asked for 150. Kalan could have a switch that hides the strip. It is his call; the plan could record the 110 px until then.

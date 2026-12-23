@@ -322,17 +322,39 @@ SL_TEST ("ui", patternStripMenu)
 
     // Rename
     auto& field = strip.getNameField();
+    const auto namesOnlyOne = [&strip, &field] (int slot)
+    {
+        // the box says which pattern it names, and no slot shows beside it cut in half
+        int hidden = 0, cut = 0;
+        for (int i = 0; i < model::kBankSlots; ++i)
+        {
+            hidden += strip.getSlot (i).isVisible() ? 0 : 1;
+            cut += strip.getSlot (i).isVisible() && strip.getSlot (i).getBounds().intersects (field.getBounds()) ? 1 : 0;
+        }
+        return field.getCaption() == "Pattern " + juce::String (slot + 1) && ! strip.getSlot (slot).isVisible() && hidden < 8 && cut == 0;
+    };
+    const auto allShow = [&strip]
+    {
+        int shown = 0;
+        for (int i = 0; i < model::kBankSlots; ++i)
+            shown += strip.getSlot (i).isVisible() ? 1 : 0;
+        return shown == model::kBankSlots;
+    };
     r.choose (2, kRename);
+    const bool three = namesOnlyOne (2);
     const bool opened = field.isVisible() && field.isBeingEdited() && field.getValue() == "Bridge" && r.view().isTyping() && strip.getLocalBounds().contains (field.getBounds());
     field.type ("  Middle eight ");
     check (opened && one ("Rename pattern 3") && strip.getSlotName (2) == "Middle eight" && ! field.isVisible() && ! r.view().isTyping(),
            fmt ("Rename opens a box on the slot; Enter keeps \"%s\" as one step \"%s\"", strip.getSlotName (2).toRawUTF8(), r.undoName().c_str()));
+    const bool backAgain = allShow();
     r.choose (15, kRename);
+    const bool sixteen = namesOnlyOne (15);
     field.beginTyping();
     const bool atTheEnd = strip.getLocalBounds().contains (field.getBounds());
     field.type (field.getValue());
     r.editor->refreshNow();
     check (atTheEnd && r.steps() == steps && ! field.isVisible(), "the last slot's box stays inside the strip; the same name again is no step");
+    check (three && sixteen && backAgain && allShow(), "the box says which pattern it names (\"Pattern 3\", \"Pattern 16\"), and the slots it covers are hidden until it goes");
     r.choose (0, kRename);
     if (auto* box = field.getTextEditor())
         box->setText ("Verse 2", false);

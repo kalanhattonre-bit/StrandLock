@@ -843,12 +843,13 @@ On a small window the pattern strip hides while a tab, a drawer or a question ab
 (**Hide**) or the drawer, answer the question, or make the window taller, and it is back.
 
 1. **Install the new build** the same way as before (Getting the test build, at the top). Open an older project first: it
-   should sound as it did, with your notes in slot 1 and **PLAY** on **Follow song**. Then add StrandLock to a new Instrument
-   track.
+   should sound as it did, with your notes in slot 1 and **PLAY** on **Follow song**. One thing is different on purpose: the
+   short pieces **Chop** made (about 1/8 and shorter at 120 bpm) now end sooner, so they blur less into each other. If you
+   chopped notes in an older project, do you like that better or worse? Then add StrandLock to a new Instrument track.
 
 2. **Divide with the wheel.** In **1 Build** draw a note four beats long and click it once, so it is selected. Keep the mouse on
    it and turn the wheel up: a small badge says ÷2, ÷3, ÷4 ..., and thin lines show where the cuts will be. Hold Shift
-   while you turn it: it goes 2, 3, 4, 6, 8, 12, 16 ... up to 128. Click to divide. One **Undo** joins it again. Turn the
+   while you turn it: it goes 2, 3, 4, 6, 8, 12, 16 ... up to 128. Click on the note to divide. One **Undo** joins it again. Turn the
    wheel again, then move the mouse off the note: nothing should change. Play the note divided into 16, 64 and 128: is
    it a clean stutter, with no clicks?
 

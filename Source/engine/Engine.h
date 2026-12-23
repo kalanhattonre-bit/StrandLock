@@ -471,6 +471,7 @@ namespace sl::engine
 
         // transport (JS pendingChase, playStartK) and the plugin's control grid origin (8.2 #21)
         bool pendingChase = false;
+        bool rejoin = false;             // M8.5: another slot was selected while the song plays: the next setTransport is a jump
         std::int64_t playStartK = 0;
         std::int64_t gridOrigin = 0;
 

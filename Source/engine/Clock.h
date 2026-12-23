@@ -97,7 +97,8 @@ namespace sl::engine
         double wrapped (double beat) const noexcept;
 
         /** The clock half of setTransport at sample k. Starting: anchored at the beat. Playing: a beat more than 0.1 beat off is a
-            jump; a tempo or loop change re-anchors to the host. Stopped: the free clock. */
-        ClockMove move (const Transport& transport, double sampleRate, std::int64_t k) noexcept;
+            jump; a tempo or loop change re-anchors to the host. Stopped: the free clock. anew: another pattern has just been
+            taken up, with its own length, offset and tie, so any beat of the host counts as a jump. */
+        ClockMove move (const Transport& transport, double sampleRate, std::int64_t k, bool anew = false) noexcept;
     };
 }

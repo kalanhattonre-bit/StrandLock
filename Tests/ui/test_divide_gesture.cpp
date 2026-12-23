@@ -222,7 +222,11 @@ SL_TEST ("ui", divideCommitAndCancel)
     const bool onUnselected = ! r.divide.press (c.x, c.y) && ! r.divide.isOpen();
     r.wheel ("a", 5.0);
     const bool onBadge = r.divide.move (b.x, b.y + 60.0, true) && r.divide.count() == 6;   // the view says: on the badge
-    r.divide.cancel();
+    // a click there, beside the badge and on no selected note: the preview goes, the click is used up, nothing is divided
+    const bool beside = r.divide.press (b.x, b.y + 60.0, true) && ! r.divide.isOpen() && rig.steps == 0 && rig.doc.current() == clip0;
+    r.wheel ("a", 5.0);
+    const bool besideOther = r.divide.press (c.x, c.y, true) && ! r.divide.isOpen() && rig.steps == 0;
+    check (beside && besideOther, "a click beside the badge, on empty roll or on an unselected note, divides nothing");
     r.wheel ("a", 1.0);
     r.wheel ("a", -1.0);
     const bool oneOpen = r.divide.isOpen() && r.divide.count() == 1;

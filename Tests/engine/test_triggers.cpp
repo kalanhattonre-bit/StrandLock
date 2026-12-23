@@ -9,6 +9,7 @@
 // - A trigger copied anywhere plays the same samples; its velocity does nothing.
 // - The zone's edges are keys; on Follow song the whole zone is keys.
 // - Locked to the song: Play inside a held trigger joins the uninterrupted render.
+// - Follow song: another slot selected while the song plays joins it where it is, on its own offset and loop passes.
 // - The host's cycle, a moved position and Stop.
 // - Follow song: every engine/renders.json case, the clip the sixth of 16 patterns. (The host-sync rows run again with a bank
 //   in test_hostsync.cpp.)
@@ -504,6 +505,22 @@ SL_TEST ("engine", lockedJoinsTheSong)
     auto busy = tapeInst();
     busy.heads = 3;
     busy.spread = 0.5;
+    auto scatter = tapeInst();
+    scatter.motion = core::Motion::scatter;
+    auto backwards = tapeInst();
+    backwards.motion = core::Motion::backward;
+    auto stutter = tapeInst();
+    stutter.refresh.mode = core::RefreshMode::sync;
+    stutter.refresh.lockToBeat = false;   // it counts from the note's start, so a chase has to count along
+    stutter.refresh.skip = 0.3;
+    model::Clip path = plain;
+    for (auto& n : path.notes)
+    {
+        model::Note w = *n;
+        w.sample.travel = model::TravelKind::path;
+        w.lane (core::LaneId::travel) = { model::mkNode (0.0, 0.1), model::mkNode (1.0, 0.7) };
+        n = std::make_shared<const model::Note> (w);
+    }
 
     struct Case
     {
@@ -516,6 +533,10 @@ SL_TEST ("engine", lockedJoinsTheSong)
     const Case cases[] = { { "Tape", plain, tapeInst(), 120, 0 },
                            { "Tape, 3 heads, Spread and Vibrato", wobbly, busy, 120, 1e-5 },
                            { "Tape at 133 bpm", plain, tapeInst(), 133, 1e-5 },
+                           { "Tape, Scatter", plain, scatter, 120, 1e-5 },
+                           { "Tape, Reverse", plain, backwards, 120, 1e-5 },
+                           { "Tape, Refresh at 1/16 from the note", plain, stutter, 120, 1e-5 },
+                           { "Cloud on a Travel path", path, instOf (core::Engine::cloud), 120, -1 },
                            { "Voice", plain, instOf (core::Engine::voice), 120, -1 },
                            { "Cloud", plain, instOf (core::Engine::cloud), 120, -1 },
                            { "Lock", plain, instOf (core::Engine::cloud, true), 120, -1 } };
@@ -673,6 +694,84 @@ SL_TEST ("engine", lockedJoinsTheSong)
                                            45 * kBeat / 2, 23 * kBeat, 97 * kBeat / 4 };
     const auto got = starts (once);
     check (got == want, fmt ("Locked with the loop off: from the song's place once to its end, and again after the host's cycle (%s; got %s)", listOf (want).c_str(), listOf (got).c_str()));
+}
+
+SL_TEST ("engine", anotherSlotJoinsTheSong)
+{
+    section ("Follow song: another slot selected while the song plays is chased, so notes under way sound at once, as at a Play there");
+
+    // the change comes at a block's start; 480 samples divide the beat
+    const auto select = [] (Band& b, std::int64_t at, std::int64_t n) -> Band& {
+        b.before = [&b, at] (std::int64_t k) { b.selected = k >= at ? 1 : 0; };
+        return b.play (n, 480);
+    };
+    const std::int64_t at = 6 * kBeat;
+    {
+        Band b (tapeInst(), dcSample(), false);
+        b.pattern (0, clipOf (4, { noteOf (60, 0, 1, "short") }));
+        b.pattern (1, clipOf (4, { noteOf (60, 0, 16, "pad") }));
+        select (b, at, 9 * kBeat);
+        const auto first = render::firstSounding (b.L, b.R, at - 480, 9 * kBeat);
+        check (silent (b, 2 * kBeat, at) && first >= at && first <= at + 2400,
+               fmt ("two 4-bar patterns, the second a note of 16 beats, selected on beat 6: it sounds %d samples later (at most 2400, 50 ms)", static_cast<int> (first - at)));
+    }
+    {
+        auto inst = tapeInst();
+        inst.outGain = -12;
+        const auto band = [&inst] {
+            auto b = std::make_unique<Band> (inst, rig::sampleOf (signals::rampSource (8, kSr)), false);
+            b->pattern (0, clipOf (4, { noteOf (60, 0, 16, "same"), noteOf (67, 5, 3, "old") }));
+            b->pattern (1, clipOf (4, { noteOf (48, 0, 16, "same"), noteOf (72, 4, 4, "new") }));
+            return b;
+        };
+        const auto joined = band(), straight = band();
+        select (*joined, at, 8 * kBeat);
+        straight->selected = 1;
+        straight->play (8 * kBeat, 480);
+        const double d = difference (*joined, at + 4800, *straight, at + 4800, kBeat);
+        check (d <= 1e-5 && peakOf (*straight) > 0.05,
+               fmt ("from 0.1 s on it is the render of that pattern played from the song's start (largest difference %.2e, allowed 1e-5)", d));
+        check (difference (*joined, 0, *straight, 0, at) > 1e-3, "control: before the change it was the other pattern");
+    }
+    {
+        // 0.05 beat of offset is too little for the clock to see as a jump: the new pattern still plays on its own beat
+        Band b (tapeInst(), dcSample(), false);
+        b.pattern (0, clipOf (4, { noteOf (60, 0, 1, "short") }));
+        model::Clip late = clipOf (4, { noteOf (60, 8, 1, "a") });
+        late.offsetBeats = 0.05;
+        b.pattern (1, late);
+        select (b, at, 10 * kBeat);
+        const auto first = render::firstSounding (b.L, b.R, at, 10 * kBeat);
+        check (std::abs (static_cast<double> (first) - 8.05 * kBeat) <= 1.0,
+               fmt ("a pattern 0.05 beat later than the one before starts its note on its own beat (sample %d, wanted %d)", static_cast<int> (first), static_cast<int> (8.05 * kBeat)));
+    }
+    {
+        // the song starts on beat 16.5, in the second pass; the note held over the loop end belongs to the first
+        Band b (tapeInst(), dcSample(), false);
+        b.pattern (0, clipOf (4, {}, true, false));
+        b.pattern (1, clipOf (4, { noteOf (60, 14, 4, "over") }));
+        b.ppqAt = [] (std::int64_t k) { return 16.5 + static_cast<double> (k) / 24000.0; };
+        select (b, kBeat / 2, 3 * kBeat);
+        check (silent (b, 0, kBeat / 2) && ! silent (b, kBeat / 2 + 2400, kBeat) && silent (b, 3 * kBeat / 2 + kRelease + 64, 3 * kBeat),
+               "a note the new pattern holds over the loop end sounds too, until its end");
+    }
+    {
+        // a new version of the same pattern is an edit: nothing starts again
+        const auto band = [] {
+            auto b = std::make_unique<Band> (tapeInst(), toneSample(), false);
+            b->pattern (0, clipOf (4, { noteOf (64, 0, 16, "pad") }));
+            return b;
+        };
+        const auto edited = band(), plain = band();
+        edited->before = [&edited, at] (std::int64_t k) {
+            if (k == at)
+                edited->pattern (0, clipOf (4, { noteOf (64, 0, 16, "pad"), noteOf (72, 9, 1, "added") }));
+        };
+        edited->play (10 * kBeat, 480);
+        plain->play (10 * kBeat, 480);
+        check (same (difference (*edited, 0, *plain, 0, 9 * kBeat)) && difference (*edited, 9 * kBeat, *plain, 9 * kBeat, kBeat) > 1e-3,
+               "an edit of the selected pattern while it plays changes no sample before the note it adds");
+    }
 }
 
 SL_TEST ("engine", triggersAndTheHost)

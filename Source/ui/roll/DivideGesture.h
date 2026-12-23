@@ -55,8 +55,9 @@ namespace sl::ui::roll
             is open. */
         bool move (double x, double y, bool onBadge = false);
 
-        /** A left press: true when it was the preview's (over a selected note or its badge's surroundings: it divides). Off
-            them the preview goes, and the press does what it always does. */
+        /** A left press: true when it was the preview's. Over a selected note it divides; beside the badge, off the selected
+            notes, the preview goes and nothing else happens. Anywhere else the preview goes, and the press does what it
+            always does. */
         bool press (double x, double y, bool onBadge = false);
 
         // The keys while the badge shows (Keys on): digits type N, Backspace takes the last one away.
