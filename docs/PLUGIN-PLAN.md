@@ -1394,7 +1394,7 @@ chain (heads -> drive -> hollow -> formant -> tone -> gain x envelope -> pan), `
 |---|---|
 | parity | with every new parameter and lane at its default: every `engine/renders.json` case, every fixture and every stored render hash (M8's and M8.5's own states) passes unchanged, bit for bit where it was |
 | reference | the C++ envelope, filter, pan and Drive match golden fixtures made by `tools/shaping`, each within the tolerance its spec names |
-| envelope | Attack 100 ms: the level reaches 1.0 at 100 ms +- 1 ms; Sustain 0.5 after Decay holds 0.5 within 1e-3; Release 2 s rings 2 s past the note end (> -60 dB at 1.9 s, silent by 2.1 s); a slide chain shows no second attack; a restarted Divide piece does; every pass of a chain that closes on itself sounds the same |
+| envelope | Attack 100 ms: the level reaches 1.0 at 100 ms +- 1 ms; Sustain 0.5 after Decay holds 0.5 within 1e-3; Release 2 s rings 2 s past the note end (> -60 dB at 1.9 s, silent by 2.1 s); a slide chain shows no second attack; a restarted Divide piece does; every pass of a chain that closes on itself sounds the same from the second pass on (the first attack starts from silence) |
 | tails | the numbered engine tests of `docs/shaping/shape-spec.md` (Stop, a jump, stealing, thinned heads, snapshots, tail length, a divided note's first piece), each within its limit |
 | drive bypass | Drive 0 with a flat Drive lane: output bit for bit with the stage removed |
 | drive aliasing | the Drive stage alone, a 5 kHz sine at 48 kHz at its reference level, Drive 24 dB, Hard: at Quality 4x at most -60 dB of energy off the harmonic lines; 2x, Off, 36 dB and a saw are printed |
@@ -2089,15 +2089,17 @@ builders make to that file.
    `ms / 1000.0`, never `x 0.001`.
 8. **Long tails** (Release over 60 ms; up to 60 ms every rule below is off and the engine is as it was, bit for bit).
    After Stop or a jump a tail plays on with the clock it had, so its lanes hold. The quietest tail is stolen first. A
-   tail's thinned heads do not come back, and a tail with nothing left to hear is done. `getTailLengthSeconds` is 0 up to
+   tail's thinned heads do not come back, and a tail with nothing left to hear is done. An edit does not move a note that is
+   already ringing out. `getTailLengthSeconds` is 0 up to
    60 ms and Release above it. Old snapshots are freed by the set of versions in use, so a 20 s tail does not keep every
    version made while notes are dragged.
 9. **Play inside a note.** An attack of 10 ms or less counts as finished, as today; a longer one is worked out for the
    note's age in one step, with no extra ticks. A chain that closes on itself starts a new attack at each loop point,
-   from the level it has, and then decays, so every pass sounds the same; at Sustain 100 % that changes nothing.
+   from the level it has and over the attack's own time, and then decays, so every pass from the second on sounds the
+   same; at Sustain 100 % that changes nothing.
 10. **Divided pieces.** 7.11 decision 7 holds: a restarted piece's attack and the release of the piece it cuts are each
     at most a quarter of the piece. The last piece rings for the whole Release. Once Attack is over 8 ms the first piece
-    takes the same cap, so that it is not quieter than the others.
+    takes the same cap (when the piece that cuts it is at least as long), so that it is not quieter than the others.
 11. **When Drive runs.** A note is driven when the total is over 0 at its start, or when any note of its slide chain has a
     Drive lane above 0. Otherwise the stage is not called at all. If the knob rises under a sounding note the stage comes
     in over 4 ms, and after 20 ms at 0 it goes out again over 4 ms. A note with a Drive lane passes the stage even where

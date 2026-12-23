@@ -42,10 +42,29 @@ function fadeStep(ms, sr, pieceSamples) {
   if (!(pieceSamples > 0)) return own;
   return Math.max(own, Math.min(1, 1 / pieceSamples));
 }
+/** The first piece of a divided note has no attackMax, though every later piece has one. So when the note that cuts it is at
+    least as long as it is (pieces are equal), its attack keeps to the same quarter piece. In ms; l, attackMax and releaseMax in
+    beats, db = beats per sample. Attack up to 8 ms: never touched. */
+function firstPieceAttack(ms, l, attackMax, releaseMax, db, sr) {
+  if (!(ms > 8) || attackMax > 0 || !(releaseMax > 0) || releaseMax < 0.25 * l - 1e-3) return ms;
+  return Math.min(ms, Math.max(8, 0.25 * l / db / sr * 1000));
+}
 /** The length the bend is taken from: the knob's own ms while the step is the knob's own, else what the piece allows. */
 function effMs(ms, sr, step) { return step === 1 / ((ms / 1000.0) * sr) ? ms : 1000 / (step * sr); }
 
 const ATTACK = 1, DECAY = 2, SUSTAIN = 3, RELEASE = 4, STEAL = 5;
+
+/** The whole samples an attack with this step takes. */
+function attackSamples(aStep) { return Math.max(1, Math.ceil(1 / aStep - 1e-9)); }
+
+/** Where a chase into a chain that closes on itself counts from. mF = the closing steps since bar 1 (doChase's mF, 0 = the first
+    pass), passSamples = Lb / db. A new attack begins at a closing step only when the attack before it is over, so with an
+    attack longer than a pass one envelope covers N passes. back = the passes from the envelope's start to this one;
+    again = it began at a closing step; N as given. In the ordinary case (Attack shorter than the pass) N = 1 and back = 0. */
+function closingChase(mF, na, passSamples) {
+  const N = Math.max(1, Math.ceil(na / passSamples - 1e-6));
+  return { N, back: mF % N, again: mF >= N };
+}
 
 class AmpEnvelope {
   /** Voice::initCommon + initClip. p = { attack, decay } in ms, read once here. */
@@ -55,6 +74,10 @@ class AmpEnvelope {
     this.attackMs = effMs(p.attack, sr, this.aStep);
     this.dec = makeFall(fadeStep(p.decay, sr, 0), p.decay);
     this.sStep = 1 / (kStealSeconds * sr);
+    this.na = attackSamples(this.aStep);
+    this.aLeft = this.na;            // samples of the attack still to come
+    this.again = false;              // true: an attack begun at a closing step (retake)
+    this.fresh = false;
     this.st = ATTACK;
     this.e = 0;          // the level before the chase fade; in release and steal: the level itself
     this.y = 1;          // how much of the decay is left, 1..0. Kept apart from Sustain, so Sustain may move at any time
@@ -64,14 +87,41 @@ class AmpEnvelope {
     this.done = false;
   }
 
-  /** Voice::chaseFinishState. age = kNow - envStartK in samples: O(1), whatever the note's length. */
-  chase(age) {
+  /** Voice::retakePlace: the closing step of a chain that goes round for ever. A new attack from the level the envelope has,
+      in the Attack's own time, then the decay. An attack that is still under way goes on as it is. p = the knobs now, s = the
+      Sustain now. At Sustain 1 the level is 1, the step is 0, and nothing changes. */
+  retake(p, s) {
+    if (this.st === RELEASE || this.st === STEAL) return;
+    if (this.st === ATTACK && this.aLeft > 0) return;
+    if (this.fresh) { this.e = s + (1 - s) * this.y; this.fresh = false; }   // chased to this very sample
+    if (this.st === ATTACK) this.e = 1;                // its samples are over; only rounding kept it under 1
+    this.aStep = fadeStep(p.attack, this.sr, 0);       // a closing chain has no pieces in it: no attackMax
+    this.attackMs = p.attack;
+    this.na = attackSamples(this.aStep);
+    this.dec = makeFall(fadeStep(p.decay, this.sr, 0), p.decay);
+    this.aStep = (1 - this.e) / this.na;
+    this.aLeft = this.na; this.again = true;
+    this.y = 1;
+    this.st = ATTACK;
+  }
+
+  /** Voice::chaseFinishState. age = the samples since the envelope began: kNow - startK, or for a chain that closes on itself
+      since the closing step closingChase gives. closing (that chain, again = true): { len: the samples from the closing step
+      before that one's envelope to it, s: the Sustain now }. O(1), whatever the note's length. */
+  chase(age, closing) {
     this.fade = 0; this.fStep = 1 / (kChaseFadeSeconds * this.sr);
-    const na = Math.ceil(1 / this.aStep - 1e-9);   // samples the attack takes
+    const na = this.na;
+    let from = 0;
+    if (closing) {                                     // the level every new attack begins from
+      from = closing.s + (1 - closing.s) * fallAt(this.dec, Math.max(0, closing.len - na));
+      this.aStep = (1 - from) / na;
+      this.again = true;
+    }
     if (this.attackMs > kChaseSkipAttackMs && age < na) {
-      this.st = ATTACK; this.e = Math.min(1, age * this.aStep);
+      this.st = ATTACK; this.e = Math.min(1, from + age * this.aStep); this.aLeft = na - age;
       return;
     }
+    this.aLeft = 0;
     const n = Math.max(0, age - na);
     this.y = fallAt(this.dec, n);
     this.st = this.y > 0 ? DECAY : SUSTAIN;
@@ -101,8 +151,9 @@ class AmpEnvelope {
     this.fresh = false;
     for (let j = 0; j < n; ++j) {
       if (st === ATTACK) {
-        e += this.aStep;
-        if (e >= 1) { e = 1; st = DECAY; y = 1; }
+        e += this.aStep; --this.aLeft;
+        if (this.again ? this.aLeft <= 0 : e >= 1) { e = 1; st = DECAY; y = 1; }
+        else if (e > 1) e = 1;                         // rounding, only in an attack begun at a closing step
       } else if (st === RELEASE) {
         e = e * this.rr + this.rc;
         if (e <= 0) { e = 0; this.done = true; }
@@ -196,6 +247,13 @@ class ToneCore {
     this.p0 = svfSet([], type, sr, v, res); this.p1 = this.p0.slice();
     this.biquad = isPlain(type, v, res);   // today's filter plays; else the state-variable one
   }
+  /** Voice::retakePlace in the middle of a tick (ph > 0), before its new tick (): the line ends where it has got to. Not for the
+      plain form: it does not glide, and its settings belong to c. */
+  cut(ph) {
+    if (this.biquad || !(ph > 0)) return;
+    for (let i = 0; i < 5; ++i) this.p1[i] = this.p0[i] + (this.p1[i] - this.p0[i]) * ph / kCtrl;
+    this.landed = false;                               // it may not be on the plain settings yet: one more tick of gliding
+  }
   tick(v, res) {
     const plain = isPlain(this.type, v, res);
     const t = this.p0; this.p0 = this.p1; this.p1 = svfSet(t, this.type, this.sr, v, res);
@@ -236,6 +294,8 @@ class ToneCore {
 
 class ToneFilter {
   init(sr) { this.sr = sr; this.now = null; this.old = null; this.xLeft = 0; this.xLen = Math.round(kTypeFadeSeconds * sr); }
+  /** Voice::retakePlace, before its new tick (). The old filter of a type change stands still already; its fade goes on. */
+  cut(ph) { if (this.now !== null) this.now.cut(ph); }
   /** Once per tick, where Voice::tick calls lL.setLow. The voice's first tick starts at its settings. */
   tick(type, v, res) {
     if (this.now === null) { this.now = new ToneCore(); this.now.start(type, this.sr, v, res); return; }
@@ -273,6 +333,8 @@ function panGains(v) {
 }
 class Pan {
   init(sr) { this.first = true; this.a = [1, 1]; this.b = [1, 1]; this.max = Math.SQRT2 * kCtrl / (kPanSlewSeconds * sr); this.on = false; }
+  /** Voice::retakePlace, before its new tick (): the line ends where it has got to. */
+  cut(ph) { if (ph > 0 && !this.first) this.b = [0, 1].map((i) => this.a[i] + (this.b[i] - this.a[i]) * ph / kCtrl); }
   tick(v) {
     const g = panGains(v);
     if (this.first) { this.a = g; this.b = g.slice(); this.first = false; }
@@ -289,5 +351,38 @@ class Pan {
   }
 }
 
-module.exports = { kCtrl, bend, makeFall, fallAt, fadeStep, AmpEnvelope, ATTACK, DECAY, SUSTAIN, RELEASE, STEAL,
+/** A mod wheel on Pan (Voice::tick, where E.wheel replaces the lane, and Recorder.cpp's wheelValue): w = d2 / 127 as MidiRouter
+    sends it. CC 64 is exactly the centre, 0 and 127 the two sides. */
+function wheelPan(w) { const cc = w * 127; return cc <= 64 ? cc / 128 : 0.5 + (cc - 64) / 126; }
+
+//================================================================================================ The logarithmic range
+// Attack, Decay, Release: NormalisableRange<float> (min, max, from0to1, to0to1), interval 0. JUCE clamps the 0..1 value before
+// from0to1 and after to0to1, and FloatParameter's convert functions clamp the plain value to min .. max (snapToLegalValue).
+// Floats go in and come out (Math.fround = static_cast<float>); inside they count in double, so the last bit of a maths
+// library's powf or logf plays no part. std::log and core::jsExp.
+const flt = Math.fround;
+function logFrom0to1(min, max, p) {
+  if (p <= 0) return min;
+  if (p >= 1) return max;
+  const v = flt(min * Math.exp(p * Math.log(max / min)));
+  return v < min ? min : v > max ? max : v;
+}
+function logTo0to1(min, max, v) {
+  if (v <= min) return 0;
+  if (v >= max) return 1;
+  return flt(Math.log(v / min) / Math.log(max / min));
+}
+/** std::nextafter (x, up ? 2.0f : -1.0f) for x in 0..1. */
+function nextFloat(x, up) {
+  const f = new Float32Array([x]), i = new Int32Array(f.buffer);
+  if (x === 0) i[0] = up ? 1 : (1 << 31) | 1; else i[0] += up ? 1 : -1;
+  return f[0];
+}
+/** FloatParameter::setValue: the default's own 0..1 value, or one float step beside it, means the default itself. d01 =
+    convertTo0to1 (defaultPlain), from = convertFrom0to1. For every float parameter. */
+function plainFromHost(x, d01, defaultPlain, from) {
+  return x === d01 || x === nextFloat(d01, false) || x === nextFloat(d01, true) ? defaultPlain : from(x);
+}
+
+module.exports = { wheelPan, logFrom0to1, logTo0to1, nextFloat, plainFromHost, attackSamples, closingChase, firstPieceAttack, kCtrl, bend, makeFall, fallAt, fadeStep, AmpEnvelope, ATTACK, DECAY, SUSTAIN, RELEASE, STEAL,
   LOW, BAND, HIGH, closed, resNow, resQ, toneHz, setLow, svfSet, isPlain, ToneCore, ToneFilter, panGains, Pan, clamp };

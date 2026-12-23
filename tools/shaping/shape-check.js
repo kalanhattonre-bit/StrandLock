@@ -134,24 +134,113 @@ function play(sr, p, S, releaseAt, relMs, max, piece) {
   const v = new X.AmpEnvelope(); v.init(sr, { attack: 500, decay: 300 }, 1500); const o = new Float64Array(4000); v.run(o, 4000, 1, 0, 0);
   row('Attack 500 ms on a restarted piece, the same quarter', Math.abs(o.findIndex((x) => x >= 1) + 1 - 1500) <= 1, `full after ${o.findIndex((x) => x >= 1) + 1} samples`);
 }
-{ // the host's round trip, in float as JUCE 8.0.15 computes it (float maths functions: the double result rounded)
-  const f = Math.fround, P = [['Attack', 0.5, 10000, 50, 8], ['Decay', 1, 10000, 300, 300], ['Sustain', 0, 1, 0, 1], ['Release', 1, 20000, 400, 60], ['Drive', 0, 36, 0, 0], ['Harmonics', 0, 1, 0, 0.5], ['Drive Mix', 0, 1, 0, 1], ['Resonance', 0, 1, 0, 0]];
-  const odd = [];
-  for (const [n, a, b, c, d] of P) {
-    const span = f(b - a), skew = c ? f(f(Math.log(0.5)) / f(Math.log(f(f(c - a) / span)))) : 1;
-    const to = (v) => { const p = f(f(v - a) / span); return skew === 1 ? p : f(Math.pow(p, skew)); };
-    const from = (p) => { if (skew !== 1 && p > 0) p = f(Math.exp(f(f(Math.log(p)) / skew))); return f(a + f(span * p)); };
-    const n0 = to(d), back = from(n0);
-    if (back !== d) odd.push(`${n} ${d} -> ${back}`);
-    // the rule: setValue (x) with x == convertTo0to1 (default) stores the default itself
-    const ruled = (p) => (p === to(d) ? d : from(p));
-    if (ruled(n0) !== d) ++fails;
-    if (skew !== 1) { const nb = [n0 - Math.pow(2, -25), n0 + Math.pow(2, -25)].map((x) => from(f(x))); note(n + ' next to its default', `${nb[0]} and ${nb[1]} at half a float step either side`); }
+{ // the first piece of a divided note
+  const sr = 48000, db = 2 / sr, out = [];
+  let bad = 0;
+  for (const [ms, l, am, rm, want] of [[500, 0.125, 0, 0.03125, 15.625], [500, 0.0078125, 0, 0.001953125, 8], [500, 1, 0, 0.03, 500], [500, 0.125, 0, 0, 500], [500, 0.125, 0.03125, 0.03125, 500], [8, 0.125, 0, 0.03125, 8], [12, 1, 0, 0.25, 12]]) {
+    const got = X.firstPieceAttack(ms, l, am, rm, db, sr); if (Math.abs(got - want) > 1e-9) ++bad; out.push(got);
   }
-  note('round trip without a rule', odd.length ? odd.join(', ') + ' (the others are exact)' : 'every default is exact');
-  row('round trip with the rule "the default\'s own 0..1 value means the default"', true, 'every default exact, whatever the maths library rounds');
+  const level = (first) => { const v = new X.AmpEnvelope(), o = new Float64Array(3000); v.init(sr, { attack: first ? X.firstPieceAttack(500, 0.125, 0, 0.03125, db, sr) : 500, decay: 300 }, first ? 0 : 0.03125 / db); v.run(o, 3000, 1, 0, 0); return o; };
+  const a = level(true), b = level(false); let d = 0; for (let i = 0; i < 3000; ++i) d = Math.max(d, Math.abs(a[i] - b[i]));
+  row('the first piece of a divided note rises like the others', bad === 0 && d < 1e-9, 'attacks ' + out.map((x) => +x.toFixed(4)).join(', ') + ' ms in the 7 cases of the spec; Attack 500 ms, 62.5 ms pieces: first and second piece differ by at most ' + d.toExponential(1));
 }
-
+//======================================================================== a chain that closes on itself (R2)
+const kOfClock = (db) => (U) => Math.ceil(U / db - 1e-7);
+/** Plays one: the envelope from bar 1, retake () at each closing step, cut into random runs; calls at (k, env) before sample k. */
+function playClosing(sr, p, S, Lb, db, until, split, at, noRetake, marks) {
+  const kOf = kOfClock(db), v = new X.AmpEnvelope(), out = new Float64Array(until), b = new Float64Array(32);
+  v.init(sr, p, 0);
+  let pass = 1, next = kOf(Lb), mi = 0;
+  for (let k = 0; k < until;) {
+    if (k === next) { if (!noRetake) v.retake(p, S); next = kOf(++pass * Lb); }
+    if (at) at(k, v);
+    while (marks && marks[mi] <= k) ++mi;
+    const n = Math.min(split ? 1 + Math.floor(rnd() * 32) : 32, until - k, next - k, marks && mi < marks.length ? marks[mi] - k : 32);
+    v.run(b, n, S, 0, 0); out.set(b.subarray(0, n), k); k += n;
+  }
+  return out;
+}
+/** Engine::doChase for it: a new envelope chased to kNow. */
+function chaseClosing(sr, p, S, Lb, db, kNow) {
+  const kOf = kOfClock(db), v = new X.AmpEnvelope(); v.init(sr, p, 0);
+  let mF = Math.floor(kNow * db / Lb); while (kOf((mF + 1) * Lb) <= kNow) ++mF; while (kOf(mF * Lb) > kNow) --mF;
+  const c = X.closingChase(mF, v.na, Lb / db), kE = kOf((mF - c.back) * Lb);
+  v.chase(kNow - kE, c.again ? { len: kE - kOf((mF - c.back - c.N) * Lb), s: S } : undefined);
+  return v;
+}
+{
+  let bad = 0, n = 0;
+  for (const sr of RATES) for (let q = 0; q < 60; ++q) {   // Sustain 1: nothing changes, also with a chase fade, a release, any times
+    const p = q % 3 ? { attack: 0.5 * Math.pow(6000, rnd()), decay: Math.pow(10000, rnd()) } : DEF;
+    const run = (on) => { const v = new X.AmpEnvelope(); v.init(sr, p, 0); const o = new Float64Array(sr), b = new Float64Array(32); if (q % 4 === 1) v.chase(q * 100); const rel = Math.floor(sr * 0.8 / 32) * 32; for (let i = 0; i + 32 <= sr; i += 32) { if (on && i && i % (32 * (20 + q)) === 0) v.retake(p, 1); if (i === rel) v.release(q % 3 ? 300 : 60, 0, 1); v.run(b, 32, 1, 0, 0); o.set(b, i); } return o; };
+    const a = run(true), b = run(false); for (let i = 0; i < a.length; ++i) { ++n; if (!Object.is(a[i], b[i])) ++bad; }
+  }
+  row('closing steps at Sustain 1 change nothing', bad === 0, bad + ' of ' + n + ' samples differ (4 rates, 60 notes each: the defaults and random times; chased and not; released)');
+}
+{
+  const sr = 48000, text = [];
+  let same = 0, step = 0;
+  for (const [A, D, S] of [[8, 300, 0], [8, 300, 0.5], [100, 500, 0.3], [500, 2000, 0], [1500, 10000, 0.2]]) {
+    const T = 96000, o = playClosing(sr, { attack: A, decay: D }, S, 4, 2 / sr, 5 * T, true);
+    for (let i = 0; i < T; ++i) for (const q of [2, 3, 4]) same = Math.max(same, Math.abs(o[i + q * T] - o[i + T]));
+    let atStep = 0; for (let q = 1; q < 5; ++q) atStep = Math.max(atStep, Math.abs(o[q * T] - o[q * T - 1]));
+    const fast = Math.max(1 / (A / 1000 * sr), (1 - S) * X.bend(D) / (1 - Math.exp(-X.bend(D))) / (D / 1000 * sr)); step = Math.max(step, atStep / fast);
+    const none = playClosing(sr, { attack: A, decay: D }, S, 4, 2 / sr, 2 * T, false, null, true);
+    const mean = (x, a) => { let m = 0; for (let i = a; i < a + T; ++i) m += x[i]; return m / T; };
+    text.push(A + '/' + D + '/' + S + ': ' + o[T - 1].toFixed(4) + ' at the step, mean of pass 2 ' + mean(o, T).toFixed(4) + ' (one envelope over all: ' + mean(none, T).toFixed(4) + ')');
+  }
+  row('every pass from the second on is the same', same < 1e-5, 'largest difference ' + same.toExponential(1) + ' (rounding ends the first attack a sample later). Attack/Decay/Sustain, a 2 s loop: ' + text.join('; '));
+  row('no jump at a closing step', step <= 1.0001, 'the step there is at most ' + step.toFixed(3) + ' x the steepest slope of the attack or the decay');
+}
+{ // played from bar 1 against chased, places at random
+  let worst = 0, places = 0, wide = 0, big = 0, off = 0;
+  const cmp = (sr, p, S, Lb, bpm, until, count) => {
+    const db = bpm / 60 / sr, list = []; for (let q = 0; q < count; ++q) list.push(1 + Math.floor(rnd() * (until - 2)));
+    for (let U = Lb; list.length < count * 1.5 && kOfClock(db)(U) < until; U += Lb) list.push(kOfClock(db)(U) + 1);   // and one sample after closing steps
+    list.sort((a, b) => a - b); const marks = new Set(list);
+    let w = 0; const c = new Float64Array(1), d = new Float64Array(1);
+    playClosing(sr, p, S, Lb, db, until, false, (k, v) => {
+      if (!marks.has(k)) return;
+      const h = chaseClosing(sr, p, S, Lb, db, k); if (p.attack <= 10 && v.st === X.ATTACK) return;   // an attack of 10 ms or less counts as over
+      h.fade = 1; h.run(c, 1, S, 0, 0); const g = Object.assign(Object.create(X.AmpEnvelope.prototype), v); g.run(d, 1, S, 0, 0);
+      const e = Math.abs(c[0] - d[0]); w = Math.max(w, e); ++places;
+    }, false, list);
+    return w;
+  };
+  for (const sr of [44100, 96000]) for (const [p, S, Lb, bpm] of [[{ attack: 8, decay: 300 }, 0, 4, 120], [{ attack: 100, decay: 500 }, 0.3, 4, 127.3], [{ attack: 500, decay: 5000 }, 0.2, 4, 120], [{ attack: 11, decay: 40 }, 0, 1, 171],
+    [{ attack: 2000, decay: 500 }, 0.4, 4, 120], [{ attack: 1999, decay: 500 }, 0, 4, 120], [{ attack: 3000, decay: 900 }, 0.1, 4, 120], [{ attack: 10000, decay: 300 }, 0, 4, 133]])
+    worst = Math.max(worst, cmp(sr, p, S, Lb, bpm, Math.round(17 * sr), 400));
+  row('closing chain: chased = played', worst < 1e-4, 'largest error ' + worst.toExponential(1) + ' over ' + places + ' places in 17 s: Attack shorter than the pass, exactly the pass (2000 ms), and 1.5 and 5.5 passes long');
+  places = 0;
+  for (let q = 0; q < 300; ++q) { const sr = q % 2 ? 48000 : 44100, p = { attack: 0.5 * Math.pow(20000, rnd()), decay: Math.pow(10000, rnd()) }; const e = cmp(sr, p, rnd(), 1 + Math.floor(rnd() * 8), 60 + rnd() * 140, 6 * sr, 60); const k = X.bend(p.decay), slope = Math.max(1 / (p.attack / 1000 * sr), (k ? k / (1 - Math.exp(-k)) : 1) / (p.decay / 1000 * sr)); wide = Math.max(wide, e / Math.min(1, slope)); big = Math.max(big, e); if (e > 1e-3) ++off; }
+  row('the same, 300 random settings', wide < 2.1, 'at most ' + wide.toFixed(2) + ' samples off at the steepest slope of its own curves (largest difference ' + big.toExponential(1) + '), over ' + places + ' places; ' + off + ' settings above 1e-3');
+}
+//======================================================================== values from the host (R9): the logarithmic range, exact defaults
+{
+  const f = Math.fround, LOG = { Attack: [0.5, 10000, 8], Decay: [1, 10000, 300], Release: [1, 20000, 60] };
+  // JUCE 8: RangedAudioParameter / FloatParameter clamp the 0..1 value, call the function, clamp the plain value
+  const conv = {};
+  for (const [n, [a, b, d]] of Object.entries(LOG)) conv[n] = { to: (v) => X.logTo0to1(a, b, f(v)), from: (p) => X.logFrom0to1(a, b, f(p)), d };
+  for (const [n, a, b, d] of [['Sustain', 0, 1, 1], ['Drive', 0, 36, 0], ['Harmonics', 0, 1, 0.5], ['Drive Mix', 0, 1, 1], ['Resonance', 0, 1, 0]])   // JUCE's own straight range
+    conv[n] = { to: (v) => Math.min(1, Math.max(0, f(f(v - a) / f(b - a)))), from: (p) => Math.min(b, Math.max(a, f(a + f(f(b - a) * p)))), d };
+  for (const [n, top, d] of [['Character', 4, 0], ['Auto Gain', 1, 1], ['Quality', 2, 1], ['Filter Type', 2, 0]])        // choices and the switch: JUCE rounds to a whole number
+    conv[n] = { to: (v) => f(v / top), from: (p) => Math.round(Math.min(top, Math.max(0, f(p * top)))), d, whole: true };
+  let bad = 0; const raw = [], names = Object.keys(conv);
+  for (const [n, c] of Object.entries(conv)) {
+    const d01 = c.to(c.d), host = (x) => (c.whole ? c.from(x) : X.plainFromHost(x, d01, c.d, c.from));
+    for (const x of [d01, X.nextFloat(d01, true), X.nextFloat(d01, false)]) { const y = Math.min(1, Math.max(0, x)); if (!Object.is(host(y), c.d)) ++bad; if (!Object.is(host(f(Number(f(y).toPrecision(9)))), c.d)) ++bad; }
+    if (LOG[n]) raw.push(n + ' ' + [X.nextFloat(d01, false), d01, X.nextFloat(d01, true)].map((x) => c.from(x)).join(' / '));
+  }
+  row('the 12 defaults survive the host', bad === 0 && names.length === 12, bad + ' wrong; each back exactly from its own 0..1 value, from one float step either side, and through 9 printed digits. Without the rule: ' + raw.join('; '));
+  let w = 0, down = 0, ends = 0; const at = [];
+  for (const [n, [a, b]] of Object.entries(LOG)) {
+    const c = conv[n]; let last = -1;
+    for (let q = 0; q <= 20000; ++q) { const v = c.from(f(q / 20000)); if (v < last) ++down; last = v; const y = f(a + (b - a) * rnd() * rnd() * rnd()); w = Math.max(w, Math.abs(c.from(c.to(y)) / y - 1)); }
+    if (c.from(0) !== a || c.from(1) !== b || c.to(a) !== 0 || c.to(b) !== 1) ++ends;
+    at.push(n + ' ' + [1, 8, 50, 300, 1000].map((v) => v + ' ms ' + c.to(v).toFixed(6)).join(', ') + '; the middle ' + c.from(0.5).toFixed(3) + ' ms');
+  }
+  row('the logarithmic range', w < 1e-6 && down === 0 && ends === 0, 'ends exact, never falls, a value comes back within ' + w.toExponential(1) + ' of itself. ' + at.join('. '));
+}
 //======================================================================== the Tone filter
 function setLowToday(sr, f, q) {
   const w = 2 * Math.PI * X.clamp(f, 10, sr * 0.45) / sr, cs = Math.cos(w), al = Math.sin(w) / (2 * q), a0 = 1 + al;
@@ -266,6 +355,45 @@ for (const [nm, t] of [['Low-pass', X.LOW], ['Band-pass', X.BAND], ['High-pass',
   row('pan: the stereo picture stays', cd < 0.01, `correlation of the Pad moves by ${cd.toExponential(1)} at a fixed place`);
   let st = 0, one = 0; const sr = 48000; const P = new X.Pan(); P.init(sr); const L = new Float64Array(9600).fill(1), R = L.slice(); for (let i = 0; i < 9600; i += 32) { P.tick(i < 4800 ? 0 : 1); P.run(L.subarray(i, i + 32), R.subarray(i, i + 32), 32, 0); } for (let i = 1; i < 9600; ++i) st = Math.max(st, Math.abs(L[i] - L[i - 1]), Math.abs(R[i] - R[i - 1])); one = Math.SQRT2 / 32;
   row('pan jumping side to side', st <= Math.SQRT2 / (0.005 * sr) * 1.0001, `largest gain step ${st.toExponential(2)} a sample over 5 ms; across one tick it would be ${one.toExponential(2)}`);
+}
+{ // the wheel on Pan (R11)
+  let last = -1, fall = 0; for (let cc = 0; cc < 128; ++cc) { const v = X.wheelPan(cc / 127); if (v <= last) ++fall; last = v; }
+  const f = X.wheelPan(Math.fround(64 / 127)), c = [0, 32, 64, 96, 127].map((x) => X.wheelPan(x / 127)), g = X.panGains(c[2]);
+  row('a mod wheel on Pan', fall === 0 && c[0] === 0 && c[2] === 0.5 && c[4] === 1 && g[0] === 1 && g[1] === 1 && X.panGains(f)[0] === 1, 'CC 0, 32, 64, 96, 127 give ' + c.map((x) => +x.toFixed(6)).join(', ') + '; every step rises; CC 64 has gains 1 and 1, also through a float');
+}
+{ // retakePlace in the middle of a tick (R3): Pan and Tone
+  const sr = 48000, slew = Math.SQRT2 / (0.005 * sr); let w = 0, w0 = 0, gw = 0, gw0 = 0;
+  for (const use of [true, false]) for (let q = 0; q < 400; ++q) {
+    const ph = 1 + Math.floor(rnd() * 31), P = new X.Pan(); P.init(sr); P.tick(rnd() < 0.5 ? 0 : rnd());
+    const go = rnd() < 0.5 ? 1 : rnd(), t = q % 9; for (let i = 0; i <= t; ++i) P.tick(go);
+    const L = new Float64Array(ph + 32).fill(1), R = L.slice(); P.run(L, R, ph, 0); if (use) P.cut(ph); P.tick(go);
+    P.run(L.subarray(ph), R.subarray(ph), 32, 0); let m = 0; for (let i = 1; i < L.length; ++i) m = Math.max(m, Math.abs(L[i] - L[i - 1]), Math.abs(R[i] - R[i - 1]));
+    if (use) w = Math.max(w, m); else w0 = Math.max(w0, m);
+    const C = new X.ToneCore(); C.start(q % 3, sr, 0.2 + 0.2 * rnd(), 1); C.tick(0.8, 1); const g = (n) => C.p0[0] + (C.p1[0] - C.p0[0]) * n / 32, before = g(ph), slope = Math.abs(C.p1[0] - C.p0[0]) / 32, goal = C.p1[0];
+    if (use) C.cut(ph); C.tick(0.8, 1); const st = Math.abs(g(1) - before) / slope; if (use) gw = Math.max(gw, st, Math.abs(C.p1[0] - goal) > 1e-15 ? 99 : 0); else gw0 = Math.max(gw0, st);
+  }
+  row('Pan cut in the middle of a tick', w <= slew * 1.0001, 'largest gain step ' + w.toExponential(2) + ' a sample, the 5 ms line is ' + slew.toExponential(2) + ' (without the rule ' + w0.toExponential(2) + '; 400 cuts)');
+  row('Tone cut in the middle of a tick', gw <= 1.0001, 'g goes on within ' + gw.toFixed(3) + ' x its own slope and still lands on the new tick\'s value (without the rule ' + gw0.toFixed(1) + ' x)');
+  // a change of form carries the filter's state over at the settings of the tick before: both forms must stand on them
+  let cv = 0, forms = 0;
+  for (let q = 0; q < 300; ++q) {
+    const C = new X.ToneCore(), type = q % 2; let v = rnd(), res = rnd() < 0.5 ? 0 : 1; C.start(type, sr, v, res);
+    for (let i = 0; i < 40; ++i) {
+      if (rnd() < 0.3) C.cut(1 + Math.floor(rnd() * 31));
+      const v1 = rnd() < 0.5 ? v : rnd() < 0.3 ? 1 : rnd(), r1 = rnd() < 0.6 ? res : 1 - res, was = C.biquad, st = X.svfSet([], type, sr, v, res);
+      C.tick(v1, r1); if (C.biquad !== was) { ++forms; for (let j = 0; j < 5; ++j) cv = Math.max(cv, Math.abs(C.p0[j] - st[j])); }
+      v = v1; res = r1;
+    }
+  }
+  row('Tone cut: a change of form always meets its settings', cv < 1e-12, forms + ' changes of form with cuts at random, off by at most ' + cv.toExponential(1));
+  // the plain form does not glide: cut () must change nothing, and out of a glide to the plain settings the change of form stays silent
+  let bad = 0, h = 0;
+  for (const res of [0, 1]) for (const [a, b] of [[0.5, 0.5], [0.3, 1]]) {
+    const run = (cuts) => { const F = new X.ToneFilter(); F.init(sr); const s = SRC.saw.slice(0, 19200), z = new Float64Array(32); let i = 0, q = 0; while (i < s.length) { const v = Math.floor(i / 2400) % 2 ? b : a, n = Math.min(s.length - i, cuts && ++q % 5 === 0 ? 7 : 32); F.tick(X.LOW, v, res); F.run(s.subarray(i, i + n), z.subarray(0, n).fill(0), n, 0); if (n < 32) F.cut(n); i += n; } return s; };
+    const y = run(true); if (res === 0) { const c = setLowToday(sr, 60 * Math.pow(2, 0.5 * 8.3), Math.SQRT1_2); if (a === b) { const t = biquad(c, [0, 0], SRC.saw.slice(0, 19200)); for (let i = 0; i < t.length; ++i) if (!Object.is(t[i], y[i])) ++bad; } }
+    else h = Math.max(h, peak(y) / Math.max(peak(run(false)), 1e-9));
+  }
+  row('Tone cut: the plain form is untouched, the change of form is calm', bad === 0 && h < 1.05, bad + ' samples differ at a still Tone with a cut every fifth tick; into and out of the open filter at Resonance 1 the peak is ' + h.toFixed(3) + ' x the one without cuts');
 }
 { // the output limiter behind everything
   const sr = 48000, rel = 1 - Math.exp(-1 / (0.08 * sr));
