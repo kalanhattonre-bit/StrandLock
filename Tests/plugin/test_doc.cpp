@@ -540,4 +540,15 @@ SL_TEST ("doc", snapshotsShareTheirBudget)
     bank.clips[7] = nullptr;
     const auto cleared = play (true, 9, 5);
     check (cleared.compiled == edited.compiled + 1 && out[7]->current()->notes.empty(), "a cleared slot gets an empty snapshot");
+
+    // too much even at the coarsest: 16 x 17 MB at res 8
+    for (auto& c : bank.clips)
+        c = std::make_shared<const model::Clip> (everyLaneMoving (13, 4096));
+    const auto over = play (true, 9, 6);
+    int silent = 0;
+    for (const int res : over.slotRes)
+        silent += res == 0 ? 1 : 0;
+    check (over.patternsSilent && ! over.tooDetailed && silent == 1 && over.slotRes[15] == 0 && over.slotRes[14] == 8 && out[15]->current()->notes.empty()
+               && sumOf() <= doc::kSnapshotBudgetBytes,
+           fmt ("16 patterns that do not fit even at res 8: the last %d silent, and patternsSilent says so; %.0f MB in all", silent, mb (sumOf())));
 }

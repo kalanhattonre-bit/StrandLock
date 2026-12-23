@@ -456,7 +456,8 @@ namespace sl::doc
             st.lastTableBytes = shown.tableBytes;
             st.lastCompileMs = ms;
             st.cachedNotes = shown.cache.size();
-            st.tooDetailed = false;
+            st.tooDetailed = shown.silent;
+            st.patternsSilent = false;
             st.bankTableBytes = 0;
             for (std::size_t i = 0; i < slots.size(); ++i)
             {
@@ -464,7 +465,7 @@ namespace sl::doc
                 const bool plays = bank.clips[i] != nullptr;
                 st.slotRes[i] = ! plays || slot.silent || slot.step >= kResolutions ? 0 : kSnapshotResolutions[slot.step];
                 st.bankTableBytes += slot.tableBytes;
-                st.tooDetailed = st.tooDetailed || (plays && slot.silent && (i == selected || bank.play.triggered));
+                st.patternsSilent = st.patternsSilent || (plays && slot.silent && i != selected && bank.play.triggered);
             }
         }
         published.notify_all();

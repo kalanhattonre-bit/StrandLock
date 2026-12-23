@@ -22,7 +22,7 @@
 //   (they do not play);
 // - on Triggered every pattern has the resolution it would have alone, or one coarser limit for all of them when that is too
 //   much. It does not depend on which one is selected. When even the coarsest is too much, patterns are left silent from the
-//   last slot on, and tooDetailed () says so.
+//   last slot on, and patternsSilent says so.
 // How the bank plays (BankPlaySettings) is told to the audio thread here too, after the snapshots it needs.
 
 #include "core/Snapshot.h"
@@ -152,10 +152,11 @@ namespace sl::doc
             int lastRes = 0;                  // the selected clip's resolution (0 = too detailed: empty snapshot)
             std::size_t lastTableBytes = 0;   // its lane tables
             double lastCompileMs = 0.0;
-            bool tooDetailed = false;         // it did not fit even at res 8 (an empty snapshot plays), or a pattern a trigger can play
+            bool tooDetailed = false;         // it did not fit even at res 8 (an empty snapshot plays)
             std::size_t cachedNotes = 0;      // its SnapshotCache
             std::array<int, model::kBankSlots> slotRes {};   // M8.5: each pattern's resolution (0: empty, or too detailed)
             std::size_t bankTableBytes = 0;                  // M8.5: the lane tables of all the snapshots
+            bool patternsSilent = false;                     // M8.5: on Triggered, another pattern is silent: it did not fit
             std::uint64_t stale = 0;          // versions dropped because a newer one had been handed over (fix pass)
             std::uint64_t failed = 0;         // compiles that threw (out of memory): an empty snapshot played instead
         };

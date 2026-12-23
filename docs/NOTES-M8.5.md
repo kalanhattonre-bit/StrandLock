@@ -201,3 +201,74 @@ The pictures `m85_kit_*` were looked at: the menu, the save box, Link only, dark
   false while a drag is held. After any of them call `RollView::edited`.
 - `model::kMaxPatternName` is 40. `BankState::selected` counts from 0, the words count from 1.
 - The checklist needs a line for kits: save one, load it in a new project, Undo.
+
+## P3: patterns played by Cubase trigger notes
+
+### Progress
+
+- Done: the engine's triggers, the trigger zone, the pattern's place in time, one snapshot per pattern, Rec over a trigger.
+- In progress: the tests' first runs on CI.
+- Next: the figures here, a green run on the last commit, then main is fast-forwarded to it.
+
+### Where things are
+
+- `engine/Engine`: `setPattern` (one slot's snapshot), `setBankPlay` (Triggered or Follow song, and the selected slot),
+  `triggerPattern`, `releasePattern`, `playingPattern`. `setSnapshot` is still there: it is `setPattern` for the selected slot,
+  taken up at once. On Follow song the engine runs the same code as before.
+- `engine/Clock.cpp`: `Clock::move`, the clock half of `setTransport`. Two clocks follow the host now: the pattern's and the
+  song's.
+- `engine/Voice::letGo`: a voice of a pattern that is let go fades out on its own copy of the clock.
+- `host/PatternTriggers`: the zone, which notes are down, and `patternOrigin`. `MidiRouter` asks it about every note, and
+  `HostSync` gives it the host's position (`BlockTransport::songBeat`, `wrapSongBeat`).
+- `doc/SnapshotPublisher`: compiles the whole bank, only what changed, and then tells the audio thread how the bank plays
+  (`playSettings`). `BankDocument::bankVersion` is what it gets; `onBankChanged` tells of changes that leave the selected clip
+  alone.
+- `PluginProcessor::getPlayingPattern()` is the slot that plays now, or -1.
+- Tests: `Tests/engine/test_triggers.cpp`, `Tests/plugin/test_trigger_play.cpp`, `hostsync/hostSyncWithABank`,
+  `doc/snapshotsShareTheirBudget`.
+
+### Decisions
+
+- **`triggerPattern (slot, beat)`, not `(slot, sampleOffset)`.** `MidiRouter` renders up to the trigger's sample first, as it
+  does for every note, so the offset would always be 0. The second argument is where the pattern starts: 0 for From the note,
+  the song's place for Locked.
+- **One exchange per slot.** Each pattern's snapshot is handed over on its own, as the one clip's was. A trigger only changes
+  which one is read. The slots' other facts (note count, order, template) are worked out when a version comes in.
+- **An old pattern fades out on its own clock.** The engine's clock goes on with the new pattern. Without a copy the last 60 ms
+  of the old notes would jump to another place in their lanes.
+- **A pattern with its loop off ends at its length.** A note over the end is cut there, and a note after it never plays. On
+  Follow song the prototype's rule stays: with the loop off such notes play.
+- **The control grid starts again at each trigger,** so a trigger copied to another place plays the same samples.
+- **From the note, the pattern goes on whatever the song does** while its note is held: over a Cubase cycle, and when the
+  position is moved. Plan 1.10's formula would leave it silent there, because the song is then before the trigger.
+- **When the host stops, the pattern stops,** with or without a note-off. A trigger played while the song stands still plays at
+  the host's tempo; Locked then starts at the cursor's place.
+- **A note pressed twice needs two note-offs.** Two trigger notes of one pattern that overlap a little play on.
+- **A note that went down as a key comes up as a key,** and a trigger as a trigger, also when the zone or the Play switch
+  changed in between.
+- **Preview plays the selected pattern on Triggered too,** and a trigger note plays nothing meanwhile.
+- **All notes off (CC 120, 123) and a host reset end the pattern.**
+- **An empty slot's trigger** ends the pattern before it and plays nothing.
+- **Keys and Rec have the song's clock.** With no trigger held, synced Scatter and Refresh on a key follow the song, as on Follow
+  song. Rec writes at the selected pattern's own beat while a trigger holds that one, and at the song's place in it when none or
+  another one plays. A key held while a trigger starts its pattern again becomes two notes.
+- **The 16 snapshots share 256 MB.** On Follow song the selected pattern comes first, at the resolution it had in M8. On
+  Triggered all patterns have one limit, so the sound does not depend on which one the roll shows. Past even the coarsest
+  resolution the last patterns are silent, and the banner says so. No edit is refused for that.
+- **`Follow song` with a slot just selected** takes that slot's snapshot, which is ready already.
+
+### Hand-off for P4
+
+- `getPlayingPattern()` is the light. It is as of the last block, and works on Follow song too (the selected slot while the song or
+  Preview runs). With the loop off it goes out at the pattern's end.
+- The trigger note of slot `i` is `bank().triggerZoneStart + i`.
+- The display frame's beat and playing are the selected pattern's (or the song's place in it).
+- The checklist needs: overlapping trigger notes, Stop inside a trigger, a trigger over the cycle's end, Play inside a long
+  trigger with Locked, and the keyboard's low notes with the song stopped.
+
+### For the architect
+
+- Plan 1.10 says that `patternOrigin` is the trigger's host beat. It moves along at a cycle or a jump (above).
+- Plan 1.1's tree gets `host/PatternTriggers` and `engine/Clock.cpp`.
+- A bank that does not fit 256 MB at the coarsest resolution (about 800,000 beats of notes with all 10 lanes drawn) is not
+  refused at edit time. A cap in `ClipDocument` over all patterns would need the slot commands to know it too.

@@ -44,6 +44,7 @@ namespace sl::ui
 
         // The banner when the clip's lanes would need more memory than a snapshot may hold (doc/SnapshotPublisher.h).
         constexpr const char* kTooDetailed = "This clip is too detailed to play, so its notes are silent: it needs fewer notes or simpler lanes";
+        constexpr const char* kPatternsTooDetailed = "The patterns together are too detailed to play, so some of them are silent: they need fewer notes or simpler lanes";
 
         const int kScales[] = { 75, 100, 125, 150, 175, 200 };
 
@@ -951,8 +952,8 @@ namespace sl::ui
         if (ticks++ % 8 == 0)
         {
             auto banner = processor.getStateBanner();
-            if (processor.getSnapshotPublisher().stats().tooDetailed)
-                banner << (banner.isEmpty() ? "" : ". ") << kTooDetailed;
+            if (const auto compiled = processor.getSnapshotPublisher().stats(); compiled.tooDetailed || compiled.patternsSilent)
+                banner << (banner.isEmpty() ? "" : ". ") << (compiled.tooDetailed ? kTooDetailed : kPatternsTooDetailed);
             if (banner != bannerText)
             {
                 bannerText = banner;
