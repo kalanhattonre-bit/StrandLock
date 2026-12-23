@@ -52,6 +52,7 @@ namespace sl::ui
     class SlidesTab;
     class SampleTab;
     class MacrosTab;
+    class ShapeTab;
     class NoteSettingsTab;
     class SoundTab;
     class PresetMenus;
@@ -133,8 +134,8 @@ namespace sl::ui
         int syncControls();
         const std::vector<ParamSynced*>& getSyncedControls() const noexcept { return synced; }
 
-        // The tool tabs (UIST "tab" names: sample macros note glide copy mods sound diag).
-        enum Tab { sampleTab, macrosTab, noteTab, slidesTab, copyTab, modsTab, soundTab, diagTab, numTabs };
+        // The tool tabs (UIST "tab" names: sample shape macros note glide copy mods sound diag).
+        enum Tab { sampleTab, shapeTab, macrosTab, noteTab, slidesTab, copyTab, modsTab, soundTab, diagTab, numTabs };
         void openTab (int tab);
         int getOpenTab() const noexcept { return openTabIndex; }
 
@@ -186,6 +187,7 @@ namespace sl::ui
         CopyPasteTab& getCopyPasteTab() noexcept { return *copyPaste; }
         SlidesTab& getSlidesTab() noexcept { return *slides; }
         SampleTab& getSampleTab() noexcept { return *samplePanel; }
+        ShapeTab& getShapeTab() noexcept { return *shapePanel; }   // M8.6
         MacrosTab& getMacrosTab() noexcept { return *macrosPanel; }
         NoteSettingsTab& getNoteSettingsTab() noexcept { return *noteSettings; }
         SoundTab& getSoundTab() noexcept { return *soundPanel; }
@@ -275,6 +277,7 @@ namespace sl::ui
         CopyPasteTab* copyPaste = nullptr;   // panels[copyTab] (M5 S3)
         SlidesTab* slides = nullptr;         // panels[slidesTab] (M5 S3)
         SampleTab* samplePanel = nullptr;    // panels[sampleTab] (M6 T1)
+        ShapeTab* shapePanel = nullptr;      // panels[shapeTab] (M8.6)
         MacrosTab* macrosPanel = nullptr;    // panels[macrosTab] (M6 T1)
         NoteSettingsTab* noteSettings = nullptr;   // panels[noteTab] (M6 T2)
         SoundTab* soundPanel = nullptr;            // panels[soundTab] (M7: Detect, Key, Scale)

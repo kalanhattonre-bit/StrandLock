@@ -188,10 +188,12 @@ namespace sl::ui::rules
     {
         speed, heads, spread, grain, spray, drift, pitch, refreshMs, skip,
         macro1, macro2, macro3, macro4, macro5, macro6, macro7, macro8,
-        ampOffset, vibOffset, toneOffset, formantOffset, hollowOffset
+        ampOffset, vibOffset, toneOffset, formantOffset, hollowOffset,
+        // the Shape tab's (M8.6): the plugin's own, after the prototype's and not in allKnobs
+        resonance
     };
 
-    inline constexpr int kNumKnobs = 22;
+    inline constexpr int kNumKnobs = 22;   // the prototype's: the fixtures compare every one
 
     enum class KnobFormat : std::uint8_t { x, heads, pct, cycles, cloudMs, lockWaves, st, ms, macro, offset };
     enum class KnobQuant : std::uint8_t { speed, heads, pct, voiceGrain, cloudGrain, lockGrain, pitch, refreshMs, macro, offset };
@@ -225,7 +227,7 @@ namespace sl::ui::rules
     /** The knob, resolved for the grain kind the Grain knob follows (others ignore it; nothing = the Grain knob is off). */
     KnobSpec knobSpec (KnobId id, std::optional<Kind> grain = Kind::voice);
 
-    /** Every knob's id, the Sample tab's then the Macros tab's (the macros, then the offsets). */
+    /** Every knob of the prototype's: its id, the Sample tab's then the Macros tab's (the macros, then the offsets). */
     const std::array<KnobId, kNumKnobs>& allKnobs() noexcept;
 
     /** The parameters a knob can write (the Grain knob: all three grain settings). */

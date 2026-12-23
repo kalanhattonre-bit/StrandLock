@@ -725,6 +725,16 @@ namespace sl::ui::rules
                 s.example = "25";
                 return s;
             }
+            case KnobId::resonance:
+            {
+                auto s = make (id, "Resonance", "Resonance",
+                               "A peak where the filter cuts: a little adds bite, a lot whistles and quacks. In Band-pass it makes the band narrower. "
+                               "Move the Tone lines (5) to sweep it.",
+                               P::toneRes, { 0.0, 1.0, false, 0.0 }, KnobFormat::pct, KnobQuant::pct, KnobParse::pct, std::nullopt);
+                s.colour = KnobColour::tone;
+                s.example = "35";
+                return s;
+            }
             default:
                 break;
         }

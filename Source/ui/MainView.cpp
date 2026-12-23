@@ -14,6 +14,7 @@
 #include "ui/tabs/MacrosTab.h"
 #include "ui/tabs/NoteSettingsTab.h"
 #include "ui/tabs/SampleTab.h"
+#include "ui/tabs/ShapeTab.h"
 #include "ui/tabs/ModWheelsTab.h"
 #include "ui/tabs/SlidesTab.h"
 #include "ui/tabs/SoundTab.h"
@@ -36,8 +37,8 @@ namespace sl::ui
         constexpr int kZoomGap = 10;   // between the zoom buttons and Hide / Show in the tab row
         constexpr double kClearArmMs = 2500.0;   // sl-ui.js Clear all: the second click within 2.5 s
 
-        const char* const kTabNames[] = { "Sample", "Macros", "Note settings", "Slides", "Copy / Paste", "Mod wheels", "Sound", "Diagnostics" };
-        const char* const kTabIds[] = { "sample", "macros", "note", "glide", "copy", "mods", "sound", "diag" };
+        const char* const kTabNames[] = { "Sample", "Shape", "Macros", "Note settings", "Slides", "Copy / Paste", "Mod wheels", "Sound", "Diagnostics" };
+        const char* const kTabIds[] = { "sample", "shape", "macros", "note", "glide", "copy", "mods", "sound", "diag" };
 
 
         // Decision 6: a click on a tab while the window is too short for its controls
@@ -345,6 +346,15 @@ namespace sl::ui
             panels[macrosTab] = std::move (mp);
         }
         {
+            // M8.6: the Shape tab, right after Sample; its controls dim and explain themselves as the Sample tab's do
+            auto sh = std::make_unique<ShapeTab> (t, apvts, processor);
+            shapePanel = sh.get();
+            shapePanel->onHint = [this] (const juce::String& text) { hintBar.setHelp (text); };
+            shapePanel->onToast = [this] (const juce::String& text, int ms) { showToast (text, ms); };
+            shapePanel->onLayoutChange = [this] { resized(); };
+            panels[shapeTab] = std::move (sh);
+        }
+        {
             auto sp = std::make_unique<SoundTab> (t, processor);   // M7: Detect pitch & key, Key, Scale and Scale lock
             sp->onPastePrototype = [this] { importPrototype (juce::SystemClipboard::getTextFromClipboard()); };   // M8 W2
             soundPanel = sp.get();
@@ -510,6 +520,12 @@ namespace sl::ui
             macrosPanel->onLayoutChange = nullptr;
             macrosPanel->onHint = nullptr;
             macrosPanel->onToast = nullptr;
+        }
+        if (shapePanel != nullptr)
+        {
+            shapePanel->onLayoutChange = nullptr;
+            shapePanel->onHint = nullptr;
+            shapePanel->onToast = nullptr;
         }
         if (slides != nullptr)
             slides->onLayoutChange = nullptr;
@@ -711,6 +727,8 @@ namespace sl::ui
             samplePanel->sync();
         if (macrosPanel != nullptr)
             macrosPanel->sync();
+        if (shapePanel != nullptr)
+            shapePanel->sync();
 
         // the Mod wheels tab and Rec (M8 W3): what the wheels do and play now, and whether Rec is armed
         if (modWheels != nullptr)

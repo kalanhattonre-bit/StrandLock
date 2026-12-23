@@ -23,6 +23,7 @@
 #include "ui/Theme.h"
 #include "ui/tabs/MacrosTab.h"
 #include "ui/tabs/SampleTab.h"
+#include "ui/tabs/ShapeTab.h"
 #include "ui/tabs/TabPanel.h"
 
 #include <algorithm>
@@ -386,6 +387,7 @@ SL_TEST ("ui", editorTabsBoundToParameters)
         sampleKnobs.push_back (&macrosTab.getMacro (i));
     for (int i = 0; i < 5; ++i)
         sampleKnobs.push_back (&macrosTab.getOffset (i));
+    sampleKnobs.push_back (&view.getShapeTab().getResonance());   // M8.6
     int macroKnobs = 0;
     for (int i = 9; i < 22; ++i)
         macroKnobs += idsOf (macros->getBoundIds()).count (params::spec (sampleKnobs[(std::size_t) i]->getSpec().param).id) == 1 ? 1 : 0;
@@ -397,8 +399,12 @@ SL_TEST ("ui", editorTabsBoundToParameters)
     auto* slides = view.getTabPanel (MainView::slidesTab);
     check (slides != nullptr && idsOf (slides->getBoundIds()) == std::set<juce::String> { "glideMode", "glideTime" },
            fmt ("Slides: Auto slide and Slide time (%d bound)", slides != nullptr ? slides->getBoundIds().size() : -1));
+    // M8.6: the Shape tab holds the Shape parameters.
+    auto* shape = view.getTabPanel (MainView::shapeTab);
+    check (shape != nullptr && idsOf (shape->getBoundIds()) == std::set<juce::String> { "toneType", "toneRes" },
+           fmt ("Shape: the Filter's two parameters (%d bound)", shape != nullptr ? shape->getBoundIds().size() : -1));
     std::multiset<juce::String> all;
-    for (auto* tab : { macros, sample, sound, slides })
+    for (auto* tab : { macros, sample, sound, slides, shape })
         if (tab != nullptr)
             for (const auto& id : tab->getBoundIds())
                 all.insert (id);
@@ -455,7 +461,7 @@ SL_TEST ("ui", editorTabsBoundToParameters)
             firstFailure = params::spec (s.param).id;
         param.setValueNotifyingHost (param.getDefaultValue());
     }
-    check (moved == total && total == 0 + 3 + 7 + 22,
+    check (moved == total && total == 0 + 3 + 7 + 23,
            fmt ("all %d knobs move their own parameter from end to end (M0's from 0 to 1, the prototype's across their dial; %d did)%s%s", total, moved,
                 firstFailure.isEmpty() ? "" : "; first that did not: ", firstFailure.toRawUTF8()));
 
