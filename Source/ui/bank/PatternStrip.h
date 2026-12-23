@@ -82,7 +82,7 @@ namespace sl::ui::bank
         juce::String getSlotNote (int slot) const { return shown[at (slot)].note; }
         bool isSlotUsed (int slot) const noexcept { return shown[at (slot)].used; }
         bool isSlotSelected (int slot) const noexcept { return shown[at (slot)].selected; }
-        bool isSlotLit (int slot) const noexcept { return slot >= 0 && slot == playing; }
+        bool isSlotLit (int slot) const noexcept { return slot >= 0 && slot == playing && shown[at (slot)].used; }   // an empty slot plays nothing
 
         /** What a slot says while the mouse is on it (handle: on its drag handle). */
         juce::String slotText (int slot, bool handle) const;
