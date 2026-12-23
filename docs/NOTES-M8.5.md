@@ -206,9 +206,10 @@ The pictures `m85_kit_*` were looked at: the menu, the save box, Link only, dark
 
 ### Progress
 
-- Done: the engine's triggers, the trigger zone, the pattern's place in time, one snapshot per pattern, Rec over a trigger.
-- In progress: the tests' first runs on CI.
-- Next: the figures here, a green run on the last commit, then main is fast-forwarded to it.
+- Done: the engine's triggers, the trigger zone, the pattern's place in time, one snapshot per pattern, Rec over a trigger, and
+  their tests.
+- Done: run 51347832946 (33c4dd6) passes every test on Linux and Windows. There are no new pictures.
+- Last: the commit with these lines gets its own green run, then main is fast-forwarded to it.
 
 ### Where things are
 
@@ -261,6 +262,29 @@ The pictures `m85_kit_*` were looked at: the menu, the save box, Link only, dark
   Triggered all patterns have one limit, so the sound does not depend on which one the roll shows. Past even the coarsest
   resolution the last patterns are silent, and the banner says so. No edit is refused for that.
 - **`Follow song` with a slot just selected** takes that slot's snapshot, which is ready already.
+
+### Figures (run 51347832946; Linux, and the same checks pass on Windows)
+
+| Row | Test | Got |
+|---|---|---|
+| triggers | `engine/triggersStartOnTheirSample` | offsets 0, 1 and 511, at 120 and 133 bpm: 42 of 42 starts on their exact sample; silent 60 ms after the note-off |
+| triggers | `engine/aSecondTriggerReplacesTheFirst` | on Tape, Voice, Cloud and Lock the two together are the first let go plus the second alone (at most 1.5e-08 off, float rounding); the old note-off changes no bit |
+| triggers | `engine/loopOffEndsAtThePatternLength` | 2 starts in 12 beats; the note over the end is cut at beat 4 |
+| triggers | `engine/aTriggerPlaysTheSameAnywhere` | another slot, place and velocity: 0 difference on 4 engines |
+| triggers | `engine/theZonesEdgesAreKeys` | zones from note 0, 36 and 112: 52 of 52 notes right on Triggered, 52 of 52 are keys on Follow song |
+| triggers | `engine/triggersAndTheHost` | 4 wraps of a 5-beat cycle, a moved position, 0.003 beat of jitter, a stopped song: 0 difference |
+| Locked | `engine/lockedJoinsTheSong` | 10 positions, from 0.1 s after Play: Tape 0 difference, also with 3 heads, Spread and Vibrato, and at 133 bpm |
+| Locked | the same | Voice, Cloud and Lock: envelopes and playheads 0 off; the largest step after Play 0.0176, 0.0240 and 0.0179 (the uninterrupted render's 0.0214, 0.0243 and 0.0211) |
+| Locked | the same | held from the song's start it is Follow song's render bit for bit on all 6 cases |
+| Follow song parity | `engine/followSongParityWithABank` | 73 of 73 cases, each bit for bit what the clip gives with no bank |
+| Follow song parity | `hostsync/hostSyncWithABank` | the 7 host-sync rows again with 16 patterns: all pass |
+| allocations | `alloc/triggersAllocateNothing` | 6000 triggers in 60 s over 16 slots: 0 allocations, 0 frees, 0 snapshots compiled |
+| versions | `engine/triggersNeverReadAFreedSnapshot` | 800 triggers and 100 edits: 0 reads of a freed snapshot; each edit compiled 1 pattern |
+| budget | `doc/snapshotsShareTheirBudget` | 16 patterns of 102 MB each: 189 MB on Follow song (the selected one at res 256), 195 MB on Triggered (all at 32) |
+| Rec, Learn, template | `rec/recNeverTakesATrigger`, `learnAndTemplateNeverSeeATrigger` | no trigger recorded or learned; the live template changes no bit of a triggered pattern |
+
+The Locked row measures from 0.1 s after Play, as M8's chase rows do. Before that the chase still fades in, and the
+uninterrupted render still has the 60 ms tails of notes that ended just before Play. A chase does not bring those back.
 
 ### Hand-off for P4
 

@@ -598,6 +598,38 @@ SL_TEST ("engine", lockedJoinsTheSong)
         check (same (off), fmt ("%s: held from the song's start it is Follow song's render bit for bit (%.2e)", c.name, off));
     }
 
+    // Long pads: Play deep inside four of them needs more ticks than one moment may run, so the chase is spread over blocks.
+    {
+        const model::Clip pads = clipOf (8, { noteOf (60, 0, 30, "a"), noteOf (72, 1, 29, "b"), noteOf (48, 2, 28, "c"), noteOf (67, 3, 27, "d") });
+        const auto playPads = [&pads] (double beat, std::int64_t n) {
+            auto b = std::make_unique<Band> (tapeInst(), rig::sampleOf (signals::rampSource (20, kSr)));
+            b->zone.locked = true;
+            b->pattern (6, pads);
+            b->ppqAt = [beat] (std::int64_t k) { return beat + static_cast<double> (k) / 24000.0; };
+            b->on (0, 6);
+            b->play (n);
+            return b;
+        };
+        double worstPos = 0;
+        int right = 0;
+        for (const double beat : { 11.3, 20.75, 26.02 })
+        {
+            const std::int64_t later = 16800;   // 0.35 s (9: Play inside long notes)
+            const auto joined = playPads (beat, later), straight = playPads (0, static_cast<std::int64_t> (std::llround (beat * 24000)) + later);
+            const auto a = straight->frame(), b = joined->frame();
+            int found = 0;
+            for (int v = 0; v < a.numVoices; ++v)
+                for (int w = 0; w < b.numVoices; ++w)
+                    if (a.voices[v].noteIdHash == b.voices[w].noteIdHash && a.voices[v].numHeads > 0 && b.voices[w].numHeads > 0 && b.voices[w].env > 0.999f)
+                    {
+                        ++found;
+                        worstPos = std::max (worstPos, std::abs (static_cast<double> (a.voices[v].heads[0].pos) - b.voices[w].heads[0].pos));
+                    }
+            right += found == 4 && a.numVoices == 4 && b.numVoices == 4 ? 1 : 0;
+        }
+        check (right == 3 && worstPos <= 0.002, fmt ("Play deep inside four long pads: within 0.35 s all four sound (%d of 3 places), their playheads within %.2e (0.002)", right, worstPos));
+    }
+
     // a no-op is not a pass: From the note, Play inside the trigger starts the pattern at its bar 1
     Band note0 (tapeInst(), dcSample());
     note0.pattern (6, plain);
