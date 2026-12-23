@@ -1978,6 +1978,45 @@ reviewed; these decisions hold whatever that order is.
    not in v1; it waits for the drag sources and goes to v1.1.
 
 
+**Order (the architect, 2026-12-22, after M8's review).** M8.5 is one chain on branch `m85-patterns`, each part
+fast-forwarding main when CI is green: P1 (Divide: the model, the wheel and typed gesture with its badge and ghost cuts,
+the selection bar's Divide tool and the short-piece fades; and two roll gaps M8 found, decisions 8 and 9) -> P2 (the
+bank: `model/Bank`, `doc/BankDocument` with one undo history over all patterns, `CLPS`, the caps over the whole
+bank; `.slkit` and the Kits menu) -> P3 (triggers: one snapshot per slot, `triggerPattern` / `releasePattern`,
+MidiRouter's trigger zone, HostSync's `patternOrigin`, Start From the note and Locked to the song) -> P4 (the pattern
+strip with its slot menu, lights, Play and Start switches, zone box and drag handle; the M8.5 checklist section and the
+README notes). Then review and a fix pass. Each part writes its section in `docs/NOTES-M8.5.md` (P1-P4, Fix) with a
+Progress list.
+
+**Ownership.** P1 owns `model/Divide` (or `model::divide` beside `chop`), `ui/roll/DivideGesture`,
+`ui/roll/DivideBadge`, the Divide tool in `ui/roll/SelectionBar`, the engine's short-piece fades,
+`Tests/model/test_divide.cpp`, `Tests/ui/test_divide_gesture.cpp` and `Tests/engine/test_divide_fades.cpp`. P2 owns
+`model/Bank`, `doc/BankDocument`, `CLPS` in `state/StateChunks`, `.slkit` in `state/PresetFiles` and
+`ui/PresetMenus`, `Tests/plugin/test_bank_state.cpp` and `test_kit.cpp`. P3 owns the engine's trigger path, the
+trigger zone in `host/MidiRouter`, `patternOrigin` in `host/HostSync` and `Tests/engine/test_triggers.cpp`. P4 owns
+`ui/bank/PatternStrip`, `Tests/ui/test_pattern_strip.cpp` and the checklist section. M0-M8 files where a part needs
+them; the model (M1) only for Divide and the Bank.
+
+**The architect's decisions.**
+7. **Short pieces.** A restarted piece's attack and the release of the piece it cuts are each at most a quarter of the
+   piece's length, and never longer than the engine's own. The engine has no separate restart fade today; P1 adds the
+   cap and NOTES-M8.5 records it. Notes that are not pieces are unchanged, bit for bit.
+8. **The prototype's computer keys play notes** (a gap M8 found): with Keys on, the prototype's KMAP keys play live keys
+   at velocity 0.8, Z and X move the octave (24 to 96) with the prototype's toast, key repeat is ignored, and keys held
+   when the window loses focus are let go. With Keys off every key still goes to Cubase (M4). While the Divide badge is
+   open, digits type N and win over the mode keys 1 to 8.
+9. **Notes past the clip end** (a gap M8 found, so that F3 can be used by hand): with Hold over the loop end on, a note's
+   end can be dragged or typed past the clip end, by up to one loop; the roll draws the carried part as a faint ghost at
+   the clip's start, which cannot be selected. With the switch off the clip end still stops it, as today.
+10. **Undo over the bank.** One history for the whole bank: each step remembers its slot, and Undo selects that slot
+    first. Selecting a slot is never a step. Rename, Duplicate, Paste and Clear are one step each.
+11. **Triggers and the rest of MIDI.** Trigger notes are never recorded, never learned by MIDI Learn and never shaped by
+    the live template. The zone counts only while Play is on Triggered.
+12. **The drag handle** is built and shown in this build, and the checklist asks Kalan whether Cubase takes it. If it does
+    not, the next build hides it and the README shows how to draw trigger notes.
+13. M8's fix pass made a chain that goes round the clip for ever sound the same from every Play position; the Locked to
+    the song row needs that, and P3 keeps its check green.
+
 ### 7.12 M8.6: Kalan's decisions (2026-12-12)
 
 1. **All four shaping additions go in v1, before the freeze:** the amp envelope, Drive with its lane, the Pan lane,
