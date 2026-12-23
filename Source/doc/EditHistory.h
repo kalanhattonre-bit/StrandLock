@@ -1,8 +1,11 @@
 #pragma once
 
 // Undo (PLUGIN-PLAN 2.4): model::VersionHistory over the whole document state,
-// DocState { ClipPtr clip; NonParamState np; ParamValues pv; }. The clip and the non-parameter state are shared
+// DocState { Bank bank; NonParamState np; ParamValues pv; }. The clips and the non-parameter state are shared
 // immutable versions, so an undo step costs only the notes it changed.
+//
+// M8.5 (7.11 decision 10): one history for the whole bank. Each step remembers the slot it was made in, and Undo and Redo select
+// that slot first. Which slot is selected is no part of a state, so selecting one is never a step.
 //
 // Undo and automation: when an action is pushed, pv copies the previous state's values and overwrites only the
 // parameters that action changed. Undo and Redo then write only the parameters whose pv differs between the
@@ -13,6 +16,7 @@
 
 #include "ClipDocument.h"
 
+#include "model/Bank.h"
 #include "model/History.h"
 #include "params/ParamIds.h"
 
@@ -29,12 +33,17 @@ namespace sl::doc
 
     struct DocState
     {
-        model::ClipPtr clip;
+        model::Bank bank;
         NonParamState np;
         ParamValues pv {};
+
+        // The step that made this state: the slot Redo selects, and the one Undo selects when it takes the step back. They differ
+        // only for a kit, which brings its own selected slot: Undo goes back to the slot the person was in.
+        int slot = 0;
+        int undoSlot = 0;
     };
 
-    /** The same clip (sameClip), the same non-parameter state, and every pv value the same bits. */
+    /** The same bank (sameBank; the steps' slots do not count), the same non-parameter state, and every pv value the same bits. */
     struct SameDocState
     {
         bool operator() (const DocState& a, const DocState& b) const;
@@ -48,10 +57,11 @@ namespace sl::doc
         /** Forgets everything and starts from state, labelled "start" (a new instance, a state load). */
         void reset (DocState state);
 
-        /** Adds an action after the current state: its clip and non-parameter state, and the parameters it
-            changed (index, new plain value); every other pv value is the previous state's. False (nothing added)
-            when the result is the same state as the current one, or before any reset. */
-        bool push (std::string label, model::ClipPtr clip, NonParamState np, const std::vector<std::pair<int, float>>& changedParams);
+        /** Adds an action after the current state: its bank and non-parameter state, the parameters it
+            changed (index, new plain value; every other pv value is the previous state's), and the slot it was made in (undoSlot:
+            another one for Undo). False (nothing added) when the result is the same state as the current one, or before any reset. */
+        bool push (std::string label, model::Bank bank, NonParamState np, const std::vector<std::pair<int, float>>& changedParams, int slot = 0,
+                   std::optional<int> undoSlot = std::nullopt);
 
         /** A step to apply: the state reached, and the parameters to write (those whose pv differs between the
             state left and the state reached), with their values. */
@@ -60,6 +70,7 @@ namespace sl::doc
             DocState state;
             std::vector<std::pair<int, float>> params;
             std::string label;   // the action undone or redone
+            int slot = 0;        // the slot to select: the one that action was made in
         };
 
         std::optional<Step> undo();

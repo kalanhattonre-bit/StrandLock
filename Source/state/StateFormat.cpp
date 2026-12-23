@@ -1,6 +1,7 @@
 #include "StateFormat.h"
 
 #include "Crc32.h"
+#include "StateChunks.h"
 #include "core/Version.h"
 
 #include <algorithm>
@@ -110,6 +111,8 @@ namespace sl::state
             return kMaxClipBytes;
         if (tag == kTagSaud)
             return kMaxSaudBytes;
+        if (tag == kTagClps)
+            return kMaxClpsBytes;
         return kMaxOtherChunkBytes;
     }
 
@@ -420,6 +423,20 @@ namespace sl::state
         return tag != kTagUist && tag != kTagSaud;   // fix pass M7R-SST-6: see the header
     }
 
+    bool KeptLayout::sameContent (std::uint32_t tag, const PayloadPtr& a, const PayloadPtr& b)
+    {
+        if (tag != kTagClps || samePayload (a, b))
+            return samePayload (a, b);
+        // No CLPS is one pattern on Follow song, with the first slot selected.
+        static const Bytes plain = encodeClps ({ model::bankOf (model::emptyPatternClip()), 0 });
+        const Bytes& x = a != nullptr ? *a : plain;
+        const Bytes& y = b != nullptr ? *b : plain;
+        if (x.size() != y.size() || x.size() <= kClpsSelectedSlotAt)
+            return false;
+        return std::equal (x.begin(), x.begin() + kClpsSelectedSlotAt, y.begin())
+            && std::equal (x.begin() + kClpsSelectedSlotAt + 1, x.end(), y.begin() + kClpsSelectedSlotAt + 1);
+    }
+
     KeptLayout KeptLayout::unreadable (const void* data, std::size_t size, const Payloads& atLoad)
     {
         KeptLayout k;
@@ -435,7 +452,7 @@ namespace sl::state
     bool KeptLayout::contentUnchanged (const Payloads& now) const
     {
         for (const auto tag : kWrittenTags)
-            if (isProjectContent (tag) && ! samePayload (payloadPtrOf (now, tag), payloadPtrOf (contentAtLoad, tag)))
+            if (isProjectContent (tag) && ! sameContent (tag, payloadPtrOf (now, tag), payloadPtrOf (contentAtLoad, tag)))
                 return false;
         return true;
     }
@@ -498,7 +515,7 @@ namespace sl::state
             {
                 emitted.insert (s.tag);
                 const PayloadPtr payloadNow = payloadPtrOf (now, s.tag);
-                if (samePayload (payloadNow, s.atLoad))
+                if (s.decoded ? samePayload (payloadNow, s.atLoad) : sameContent (s.tag, payloadNow, s.atLoad))
                     u = s.reframe ? Use::reframe : (s.truncated ? Use::cutEnd : Use::raw);
                 else if (isOptionalTag (s.tag) && payloadNow == nullptr)
                     u = Use::none;   // M7: the part this chunk held has gone (another sound, nothing kept): not written
@@ -549,7 +566,7 @@ namespace sl::state
         if (wholeBlob)
             return contentUnchanged (now);
         for (const Slot& s : slots)
-            if (s.unreadable && (! s.written || samePayload (payloadPtrOf (now, s.tag), s.atLoad)))
+            if (s.unreadable && (! s.written || sameContent (s.tag, payloadPtrOf (now, s.tag), s.atLoad)))
                 return true;
         return false;
     }

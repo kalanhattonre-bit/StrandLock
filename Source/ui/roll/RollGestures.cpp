@@ -598,7 +598,7 @@ namespace sl::ui::roll
             auto r = model::addNote (*c, p, std::max (0.0, s), std::min (std::max (1.0, minLen()), total() - s));
             if (r.refused || r.ids.empty())
             {
-                toast (doc::ClipDocument::refusalText (r, false, 0));
+                toast (host.doc.refusal (r));
                 return;
             }
             const std::string id = r.ids.front();
@@ -1275,7 +1275,7 @@ namespace sl::ui::roll
         const auto r = model::duplicateNotes (*c, fit, off);
         if (r.refused)
         {
-            toast (doc::ClipDocument::refusalText (r, false, 0));
+            toast (host.doc.refusal (r));
             return;
         }
         const auto keep = placeCopies (r, "Duplicate");
@@ -1334,7 +1334,7 @@ namespace sl::ui::roll
         const auto r = model::pasteNotes (*clip(), fit, beat);
         if (r.refused)
         {
-            toast (doc::ClipDocument::refusalText (r, false, 0));
+            toast (host.doc.refusal (r));
             return;
         }
         const auto keep = placeCopies (r, "Paste notes");
@@ -1609,7 +1609,7 @@ namespace sl::ui::roll
                 auto r = model::addNote (*clip(), scaleSnap ((double) geo.pitchAt (y)), std::max (0.0, s), std::min (1.0, total() - s));
                 if (r.refused || r.ids.empty())
                 {
-                    toast (doc::ClipDocument::refusalText (r, false, 0));
+                    toast (host.doc.refusal (r));
                     return;
                 }
                 const std::string id = r.ids.front();

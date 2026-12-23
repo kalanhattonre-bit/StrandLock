@@ -32,13 +32,13 @@ namespace sl::test
         {
             doc.replace (std::make_shared<const model::Clip> (clip));
             doc::DocState start;
-            start.clip = doc.current();
+            start.bank = model::bankOf (doc.current());
             start.np = doc.nonParam();
             history.reset (start);
             ui::roll::RollHost host { doc,
                                       [this] (const std::string& label)
                                       {
-                                          const bool pushed = history.push (label, doc.current(), doc.nonParam(), {});
+                                          const bool pushed = history.push (label, model::bankOf (doc.current()), doc.nonParam(), {});
                                           if (pushed)
                                           {
                                               ++steps;
@@ -63,7 +63,7 @@ namespace sl::test
             if (! step)
                 return false;
             doc.setNonParam (step->state.np);
-            doc.replace (step->state.clip);
+            doc.replace (step->state.bank.slots[0].clip);
             return true;
         }
 

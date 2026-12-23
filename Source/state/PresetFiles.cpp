@@ -24,25 +24,34 @@ namespace sl::state
     }
 
     //==============================================================================================
+    namespace
+    {
+        /** PARM, INST, SMPL and SAUD: a .slsound's chunks, and the first ones of a .slkit. */
+        void appendSoundChunks (Bytes& chunks, const SoundPreset& preset)
+        {
+            Bytes parm;
+            {
+                ByteWriter w (parm);
+                w.u16 (static_cast<std::uint32_t> (preset.params.size()));
+                for (const auto& e : preset.params)
+                {
+                    w.str8 (e.id);
+                    w.f32 (e.value);
+                }
+            }
+            appendChunk (chunks, kTagParm, writtenVersion (kTagParm), 0, parm);
+            appendChunk (chunks, kTagInst, writtenVersion (kTagInst), 0, encodeInst (preset.inst));
+            appendChunk (chunks, kTagSmpl, writtenVersion (kTagSmpl), 0, encodeSmpl (preset.sound));
+            if (preset.saud != nullptr)
+                appendChunk (chunks, kTagSaud, writtenVersion (kTagSaud), 0, *preset.saud);
+        }
+    }
+
     Bytes encodeSoundPreset (const SoundPreset& preset)
     {
-        Bytes parm;
-        {
-            ByteWriter w (parm);
-            w.u16 (static_cast<std::uint32_t> (preset.params.size()));
-            for (const auto& e : preset.params)
-            {
-                w.str8 (e.id);
-                w.f32 (e.value);
-            }
-        }
         Bytes chunks;
         chunks.reserve (4096 + (preset.saud != nullptr ? preset.saud->size() : 0));
-        appendChunk (chunks, kTagParm, writtenVersion (kTagParm), 0, parm);
-        appendChunk (chunks, kTagInst, writtenVersion (kTagInst), 0, encodeInst (preset.inst));
-        appendChunk (chunks, kTagSmpl, writtenVersion (kTagSmpl), 0, encodeSmpl (preset.sound));
-        if (preset.saud != nullptr)
-            appendChunk (chunks, kTagSaud, writtenVersion (kTagSaud), 0, *preset.saud);
+        appendSoundChunks (chunks, preset);
         return makeContainer (chunks);
     }
 
@@ -88,6 +97,51 @@ namespace sl::state
         return out;
     }
 
+    //==============================================================================================
+    Bytes encodeKit (const Kit& kit)
+    {
+        const auto& first = kit.bank.slots[0];
+        const auto clip = model::encodeClip (first.used() ? *first.clip : *model::emptyPatternClip());
+        const auto bank = encodeClps ({ kit.bank, kit.selectedSlot });
+        Bytes chunks;
+        chunks.reserve (8192 + (kit.sound.saud != nullptr ? kit.sound.saud->size() : 0) + clip.size() + bank.size());
+        appendSoundChunks (chunks, kit.sound);
+        appendChunk (chunks, kTagClip, writtenVersion (kTagClip), 0, clip);
+        appendChunk (chunks, kTagClps, writtenVersion (kTagClps), 0, bank);
+        return makeContainer (chunks);
+    }
+
+    std::optional<Kit> decodeKit (const void* data, std::size_t size)
+    {
+        auto sound = decodeSoundPreset (data, size);
+        if (! sound)
+            return std::nullopt;
+        const auto parsed = parseContainer (data, size);
+        const auto* parm = goodChunk (parsed, kTagParm);
+        const auto* inst = goodChunk (parsed, kTagInst);
+        const auto* clip = goodChunk (parsed, kTagClip);
+        const auto* clps = goodChunk (parsed, kTagClps);
+        ParmChunk p;
+        InstState s;
+        ClpsChunk bank;
+        if (parm == nullptr || ! decodeParm (parm->payload, parm->payloadLength, p) || inst == nullptr || ! decodeInst (inst->payload, inst->payloadLength, s)
+            || clip == nullptr || clps == nullptr || ! decodeClps (clps->payload, clps->payloadLength, bank))
+            return std::nullopt;
+        auto first = model::decodeClip (clip->payload, clip->payloadLength).clip;
+        if (! first)
+            return std::nullopt;
+
+        Kit out;
+        out.sound = std::move (*sound);
+        out.bank = std::move (bank.bank);
+        out.selectedSlot = bank.selectedSlot;
+        if (out.bank.slots[0].used() || ! first->notes.empty())
+            out.bank.slots[0].clip = std::make_shared<const model::Clip> (std::move (*first));
+        if (! model::bankLoad (out.bank).withinCaps())
+            return std::nullopt;
+        return out;
+    }
+
     Bytes encodeClipPreset (const model::Clip& clip)
     {
         Bytes chunks;
@@ -122,7 +176,7 @@ namespace sl::state
 
     juce::String presetExtension (PresetKind kind)
     {
-        return kind == PresetKind::sound ? ".slsound" : ".slclip";
+        return kind == PresetKind::sound ? ".slsound" : kind == PresetKind::clip ? ".slclip" : ".slkit";
     }
 
     juce::String legalPresetName (const juce::String& typed)
@@ -167,7 +221,7 @@ namespace sl::state
 
     juce::String freePresetName (PresetKind kind)
     {
-        const juce::String stem = kind == PresetKind::sound ? "My sound " : "My clip ";
+        const juce::String stem = kind == PresetKind::sound ? "My sound " : kind == PresetKind::clip ? "My clip " : "My kit ";
         for (int i = 1; i < 10000; ++i)
             if (! presetFile (kind, stem + juce::String (i)).existsAsFile())
                 return stem + juce::String (i);

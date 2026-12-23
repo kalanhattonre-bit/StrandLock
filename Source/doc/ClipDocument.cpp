@@ -99,17 +99,26 @@ namespace sl::doc
     }
 
     //==============================================================================================
-    std::string ClipDocument::refusalText (const model::EditResult& r, bool tooDetailed, std::size_t tableBytes)
+    model::BankLoad ClipDocument::elsewhere() const
+    {
+        const std::lock_guard<std::mutex> hold (readLock);
+        return others;
+    }
+
+    bool ClipDocument::heldElsewhere (const std::string&) const
+    {
+        return false;
+    }
+
+    std::string ClipDocument::refusalText (const model::EditResult& r, bool tooDetailed, std::size_t tableBytes, const model::BankLoad& rest)
     {
         constexpr double mb = 1024.0 * 1024.0;
         if (tooDetailed)
             return printed ("That would make the clip too detailed to play: its lanes would need %.0f MB; the limit is %.0f MB.",
                            static_cast<double> (tableBytes) / mb, static_cast<double> (kSnapshotBudgetBytes) / mb);
-        if (r.count > model::kMaxClipNotes)
-            return printed ("That would make %.0f notes; the limit is %.0f.", r.count, static_cast<double> (model::kMaxClipNotes));
-        if (r.bytes > model::kMaxClipBytes)
-            return printed ("That would make the clip %.1f MB; the limit is %.0f MB.", static_cast<double> (r.bytes) / mb,
-                           static_cast<double> (model::kMaxClipBytes) / mb);
+        const model::BankLoad all { static_cast<std::size_t> (std::max (0.0, r.count)) + rest.notes, r.bytes + rest.bytes };
+        if (! all.withinCaps())
+            return model::capText (all, rest.notes > 0);
         return printed ("That would make %.0f notes, more than this tool makes at once.", r.count);
     }
 
@@ -131,17 +140,18 @@ namespace sl::doc
         if (proposed.refused)
         {
             out.refused = true;
-            out.message = refusalText (proposed, false, 0);
+            out.message = refusal (proposed);
             out.result = std::move (proposed);
             out.version = version();
             return out;
         }
 
-        model::EditResult limited = model::limitEdit (*before, std::move (proposed), sizer);
+        const auto rest = elsewhere();
+        model::EditResult limited = model::limitEdit (*before, std::move (proposed), sizer, rest.notes, rest.bytes);
         if (limited.refused)
         {
             out.refused = true;
-            out.message = refusalText (limited, false, 0);
+            out.message = refusalText (limited, false, 0, rest);
             out.result = std::move (limited);
             out.version = version();
             return out;
@@ -180,6 +190,7 @@ namespace sl::doc
         {
             const std::lock_guard<std::mutex> hold (readLock);
             clip = next;
+            placeholder = false;   // M8.5: the first edit in an empty slot makes it a pattern
             bytes = r.bytes;
             v = ++ver;
             pruneLocked (*next);
@@ -203,6 +214,7 @@ namespace sl::doc
             (void) snapshotSizer.bytesAt (*newClip, kSnapshotResolutions[0]);   // keeps its note cache on this clip
             const std::lock_guard<std::mutex> hold (readLock);
             clip = newClip;
+            placeholder = false;
             bytes = size;
             v = ++ver;
             pruneLocked (*newClip);
@@ -255,8 +267,8 @@ namespace sl::doc
     void ClipDocument::dropGoneTemplateLocked (const model::Clip& c)
     {
         auto& id = np.inst.liveTemplate;
-        if (! id.empty() && std::none_of (c.notes.begin(), c.notes.end(), [&id] (const model::NotePtr& n) { return n->id == id; }))
-            id.clear();
+        if (! id.empty() && std::none_of (c.notes.begin(), c.notes.end(), [&id] (const model::NotePtr& n) { return n->id == id; }) && ! heldElsewhere (id))
+            id.clear();   // M8.5: a template in another pattern waits there until that pattern is selected again
     }
 
     void ClipDocument::setSoundRef (const state::SampleRef& r)

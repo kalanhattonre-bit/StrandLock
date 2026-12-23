@@ -450,10 +450,11 @@ namespace sl::doc
         return enqueue (std::move (r));
     }
 
-    std::uint64_t SampleManager::loadPreset (const juce::File& file, bool keepOriginal)
+    std::uint64_t SampleManager::loadPreset (const juce::File& file, bool keepOriginal, state::PresetKind kind)
     {
         Request r;
         r.kind = Kind::preset;
+        r.isKit = kind == state::PresetKind::kit;
         r.file = file;
         r.origin = LoadOrigin::user;
         r.keepOriginal = keepOriginal;
@@ -928,7 +929,11 @@ namespace sl::doc
             }
             if (save.preset.saud != nullptr)
                 res.soundBytes = static_cast<std::uint64_t> (save.preset.saud->size());
-            const auto bytes = state::encodeSoundPreset (save.preset);
+            state::Bytes bytes;
+            if (save.isKit)
+                bytes = state::encodeKit ({ save.preset, save.bank, save.selectedSlot });
+            else
+                bytes = state::encodeSoundPreset (save.preset);
             // Written beside it and then renamed, so a file cut short never takes the place of a good one.
             res.ok = save.file.getParentDirectory().createDirectory().wasOk() && save.file.replaceWithData (bytes.data(), bytes.size());
         }
@@ -1892,14 +1897,27 @@ namespace sl::doc
     //==============================================================================================
     void SampleManager::processPreset (const Request& r)
     {
-        // M8 W2: the .slsound is read here (it can hold 50 MB), then its sound is found as a project's is.
+        // M8 W2: the .slsound is read here (it can hold 50 MB), then its sound is found as a project's is. A .slkit too (M8.5).
         std::shared_ptr<const state::SoundPreset> preset;
+        std::shared_ptr<const state::Kit> kit;
         if (r.file.existsAsFile() && r.file.getSize() <= static_cast<juce::int64> (state::kMaxTotalBytes))
         {
             juce::MemoryBlock bytes;
             if (r.file.loadFileAsData (bytes))
-                if (auto p = state::decodeSoundPreset (bytes.getData(), bytes.getSize()))
+            {
+                if (r.isKit)
+                {
+                    if (auto k = state::decodeKit (bytes.getData(), bytes.getSize()))
+                    {
+                        kit = std::make_shared<const state::Kit> (std::move (*k));
+                        preset = std::shared_ptr<const state::SoundPreset> (kit, &kit->sound);
+                    }
+                }
+                else if (auto p = state::decodeSoundPreset (bytes.getData(), bytes.getSize()))
+                {
                     preset = std::make_shared<const state::SoundPreset> (std::move (*p));
+                }
+            }
         }
         if (preset == nullptr)
         {
@@ -1907,7 +1925,7 @@ namespace sl::doc
             report.request = r.id;
             report.origin = r.origin;
             report.name = r.file.getFileNameWithoutExtension().toStdString();
-            report.message = "Could not read the preset \"" + report.name + "\"";
+            report.message = std::string (r.isKit ? "Could not read the kit \"" : "Could not read the preset \"") + report.name + "\"";
             finish (r.id, std::move (report), nullptr, nullptr, nullptr);
             return;
         }
@@ -1916,6 +1934,7 @@ namespace sl::doc
         q.ref = preset->sound;
         q.saud = preset->saud;
         q.preset = std::move (preset);
+        q.kit = std::move (kit);
         process (q);
     }
 
@@ -1927,7 +1946,7 @@ namespace sl::doc
             return;
         }
         // What names the sound, for the toasts: a project, or one of the person's presets (M8 W2).
-        const std::string holder = r.preset != nullptr ? "preset" : "project";
+        const std::string holder = r.kit != nullptr ? "kit" : r.preset != nullptr ? "preset" : "project";
         LoadReport report;
         report.request = r.id;
         report.origin = r.origin;
@@ -1971,6 +1990,7 @@ namespace sl::doc
                 p->patch = r.kind == Kind::locate || r.preset != nullptr ? core::InstPatch {} : soundLoadPatch (a, b);
                 p->locate = r.kind == Kind::locate;
                 p->preset = r.preset;
+                p->kit = r.kit;
                 if (r.preset != nullptr)
                     p->presetName = r.file.getFileNameWithoutExtension().toStdString();
                 p->regionStartExact = a;
@@ -2004,6 +2024,7 @@ namespace sl::doc
                 p->view = std::move (m.view);
                 p->report = report;
                 p->preset = r.preset;
+                p->kit = r.kit;
                 p->presetName = r.file.getFileNameWithoutExtension().toStdString();
                 finish (r.id, report, nullptr, nullptr, std::move (p));
                 return;

@@ -205,27 +205,28 @@ SL_TEST ("doc", editHistoryAndAutomation)
 
     doc::EditHistory h;
     doc::DocState start;
-    start.clip = std::make_shared<const model::Clip> (model::newClip (4));
+    const auto clip1 = std::make_shared<const model::Clip> (model::newClip (4));
+    start.bank = model::bankOf (clip1);
     for (int i = 0; i < params::kNumParams; ++i)
         start.pv[(std::size_t) i] = params::defaultPlain (i);
     h.reset (start);
 
     const int drift = params::index (params::P::drift), root = params::index (params::P::rootNote);
     doc::NonParamState np;
-    check (h.push ("Drift", start.clip, np, { { drift, 0.3f } }), "push \"Drift\" (Drift 0.3)");
-    auto clip2 = std::make_shared<const model::Clip> (model::addNote (*start.clip, 60, 0, 1).clip);
-    check (h.push ("Add a note", clip2, np, {}), "push \"Add a note\" (no parameter)");
+    check (h.push ("Drift", start.bank, np, { { drift, 0.3f } }), "push \"Drift\" (Drift 0.3)");
+    auto clip2 = std::make_shared<const model::Clip> (model::addNote (*clip1, 60, 0, 1).clip);
+    check (h.push ("Add a note", model::bankOf (clip2), np, {}), "push \"Add a note\" (no parameter)");
     doc::NonParamState np2;
     np2.sound.starterId = "pad";
-    check (h.push ("Sound: Evolving pad", clip2, np2, { { root, 60.0f } }), "push \"Sound: Evolving pad\" (a sound with the root it already had)");
-    check (! h.push ("Nothing", clip2, np2, {}), "pushing the same state again adds nothing");
+    check (h.push ("Sound: Evolving pad", model::bankOf (clip2), np2, { { root, 60.0f } }), "push \"Sound: Evolving pad\" (a sound with the root it already had)");
+    check (! h.push ("Nothing", model::bankOf (clip2), np2, {}), "pushing the same state again adds nothing");
 
     // No step changed Speed (macro1), so no undo writes it: whatever automation set there stays.
     auto u1 = h.undo();
     check (u1.has_value() && u1->label == "Sound: Evolving pad" && u1->params.empty() && u1->state.np.sound.starterId == "sawopen",
            "undo \"Sound\": the sound before comes back; no parameter is written (the root was the same)");
     auto u2 = h.undo();
-    check (u2.has_value() && u2->label == "Add a note" && u2->params.empty() && u2->state.clip == start.clip,
+    check (u2.has_value() && u2->label == "Add a note" && u2->params.empty() && u2->state.bank.slots[0].clip == clip1,
            "undo \"Add a note\": the clip before, no parameter written (so Speed keeps its automation)");
     auto u3 = h.undo();
     bool driftBack = u3.has_value() && u3->params.size() == 1 && u3->params[0].first == drift && u3->params[0].second == params::defaultPlain (drift);

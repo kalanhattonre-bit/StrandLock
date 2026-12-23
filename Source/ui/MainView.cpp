@@ -196,6 +196,7 @@ namespace sl::ui
           deleteNotes (t, "Delete"),
           clearAll (t, kClearAll),
           clipPresets (t, "Clip presets", FlatButton::Icon::notes),
+          kits (t, "Kits"),
           freehandButton (t, "Freehand"),
           linkButton (t, slideIntoText()),
           multiButton (t, "Multi"),
@@ -288,7 +289,10 @@ namespace sl::ui
         multiButton.onClick = [this] { roll.setMulti (! multiButton.getToggleState()); };
         clipPresets.setTooltip ("Clip presets: notes and their lanes. The sound stays");
         clipPresets.onClick = [this] { presets->openClips (clipPresets); };
-        for (auto* b : { &selectAll, &duplicate, &deleteNotes, &clearAll, &clipPresets, &freehandButton, &linkButton, &multiButton })
+        // M8.5: the third preset menu
+        kits.setTooltip ("Kits: the whole instrument in one file, the sound with every setting and all patterns");
+        kits.onClick = [this] { presets->openKits (kits); };
+        for (auto* b : { &selectAll, &duplicate, &deleteNotes, &clearAll, &clipPresets, &kits, &freehandButton, &linkButton, &multiButton })
             addAndMakeVisible (*b);
         // the selection bar (M5) under the selection row: a drawer that opens or closes moves what is below it
         addAndMakeVisible (selectionBar);
@@ -750,6 +754,11 @@ namespace sl::ui
             presets->loadClipFile (file);
             return true;
         }
+        if (file.hasFileExtension ("slkit"))
+        {
+            presets->loadKitFile (file);
+            return true;
+        }
         if (! file.hasFileExtension ("json;txt"))
             return false;
         // The largest clip is 4096 notes: a save is never near 64 MB.
@@ -1108,6 +1117,8 @@ namespace sl::ui
         {
             const int w = clipPresets.preferredWidth();
             clipPresets.setBounds (selRowSeparator - kGap - w, cy - kItemHeight / 2, w, kItemHeight);
+            const int kw = kits.preferredWidth();   // M8.5: Kits beside it
+            kits.setBounds (clipPresets.getX() - kGap - kw, cy - kItemHeight / 2, kw, kItemHeight);
         }
 
         const int barWidth = selRowArea.getWidth() - 2 * kBarPadX;

@@ -108,3 +108,12 @@ still 4.97 MB, of 8 MB now.
 - **`tieAcrossLoop` and `loop` are the clip's**, so each pattern has its own rule for notes past its end.
 - `UserSettings` is one object for every window of the process. Tests that change it put it back.
 - An editor test that presses note keys sets `MainView::getLiveKeys().isDown`, because no real key is down there.
+
+## P2: the bank (model, document, state) and kits
+
+### Progress
+
+- Done: `model/Bank`, `doc/BankDocument`, the history over the bank, the caps over the bank, `CLPS`, `.slkit` with the Kits
+  menu and its save box.
+- In progress: the tests (`test_bank_state.cpp`, `test_kit.cpp`, the Kits menu's pictures).
+- The M8 build's own states and hashes come from branch `m85-m8-baseline` (M8's last commit and one test).

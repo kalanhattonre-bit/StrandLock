@@ -1,11 +1,12 @@
 #pragma once
 
-// The chunks the processor reads and writes (PLUGIN-PLAN 3): PARM, INST, SMPL (a starter or a file reference)
-// and UIST here; CLIP is model::ClipCodec's. Every payload is an append-only record: a reader takes the fields
+// The chunks the processor reads and writes (PLUGIN-PLAN 3): PARM, INST, SMPL (a starter or a file reference),
+// UIST and CLPS (the pattern bank, M8.5) here; CLIP is model::ClipCodec's. Every payload is an append-only record: a reader takes the fields
 // it knows, gives fields missing at the end their defaults, and keeps whatever follows (a newer version's
 // fields) as trailing bytes, which the encoder writes back after its own fields.
 
 #include "StateFormat.h"
+#include "model/Bank.h"
 #include "params/ParamIds.h"
 
 #include <array>
@@ -209,4 +210,27 @@ namespace sl::state
         2400 x 1600, mode 1..8, finite zooms and positions. Strings are kept as they were. */
     bool decodeUist (const std::uint8_t* payload, std::size_t size, UiState& out);
     Bytes encodeUist (const UiState& s);
+
+    //==============================================================================================
+    // CLPS (M8.5, optional): u8 play (0 Follow song, 1 Triggered), u8 start (0 From the note, 1 Locked to the song),
+    // u8 triggerZoneStart (MIDI 0..112), u8 selectedSlot (0..15), u8 slotCount = 16; then per slot: str8 name, u8 used, and for
+    // the used slots but the first a u32 length and a CLIP payload; (append-only). The first slot's clip is the CLIP chunk.
+
+    inline constexpr std::ptrdiff_t kClpsSelectedSlotAt = 3;   // where selectedSlot is
+
+    struct ClpsChunk
+    {
+        /** The bank. The clip of the first slot is not in the chunk: decodeClps gives a used first slot the empty clip
+            (model::emptyPatternClip), and the loader puts CLIP's there. */
+        model::Bank bank;
+        int selectedSlot = 0;
+    };
+
+    /** False (out untouched) for damaged data, a pattern the clip decoder refuses, or patterns past the bank's caps together. What a
+        newer version adds is kept (BankExtras); a play or start value this version does not know too. */
+    bool decodeClps (const std::uint8_t* payload, std::size_t size, ClpsChunk& out);
+    Bytes encodeClps (const ClpsChunk& s);
+
+    /** True for the bank a project without CLPS holds: the first pattern alone, with no name, on Follow song, and selected. */
+    bool isPlainBank (const ClpsChunk& s) noexcept;
 }

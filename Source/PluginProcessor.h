@@ -4,6 +4,7 @@
 
 #include "core/Snapshot.h"
 #include "diag/DiagModel.h"
+#include "doc/BankDocument.h"
 #include "doc/ClipDocument.h"
 #include "doc/CommandQueue.h"
 #include "doc/EditHistory.h"
@@ -17,6 +18,7 @@
 #include "host/HostInfo.h"
 #include "host/HostSync.h"
 #include "host/MidiRouter.h"
+#include "model/Bank.h"
 #include "params/ParamBridge.h"
 #include "params/ParameterLayout.h"
 #include "rt/VersionExchange.h"
@@ -37,9 +39,9 @@
 #include <utility>
 #include <vector>
 
-/** StrandLock's processor: a VST3 instrument with the 50 v1 parameters, the document (the clip and the INST
-    state, with undo), the binary state (PARM, INST, CLIP through model::ClipCodec, SMPL starter and file
-    records, UIST; unknown chunks kept as they are), the sound loader, the engine and the diagnostics.
+/** StrandLock's processor: a VST3 instrument with the 50 v1 parameters, the document (the bank of 16 patterns, one of them
+    selected, and the INST state, with undo), the binary state (PARM, INST, CLIP through model::ClipCodec, SMPL starter and file
+    records, UIST, CLPS; unknown chunks kept as they are), the sound loader, the engine and the diagnostics.
 
     Threads (PLUGIN-PLAN 1.3): processBlock is the audio thread and only reads atomics and takes versions with one
     atomic exchange. The SnapshotPublisher compiles clips on its thread, the SampleManager makes and decodes sounds
@@ -125,16 +127,17 @@ public:
     //----------------------------------------------------------------------------------------------
     // The document.
 
-    /** The clip and the INST state (any thread reads; edits through editClip). */
-    sl::doc::ClipDocument& getDocument() noexcept { return clipDoc; }
-    const sl::doc::ClipDocument& getDocument() const noexcept { return clipDoc; }
+    /** The selected pattern's clip and the INST state (any thread reads; edits through editClip), and the bank around it. */
+    sl::doc::BankDocument& getDocument() noexcept { return clipDoc; }
+    const sl::doc::BankDocument& getDocument() const noexcept { return clipDoc; }
 
-    /** An edit of the clip as one undo step called label, through the document's caps (4096 notes, 32 MiB, the
-        snapshot budget). A refused edit changes nothing and its outcome holds the toast. */
+    /** An edit of the clip as one undo step called label, through the document's caps (4096 notes and 32 MiB over the whole bank,
+        the snapshot budget). A refused edit changes nothing and its outcome holds the toast. */
     sl::doc::EditOutcome editClip (const std::string& label, sl::model::EditResult proposed);
     sl::doc::EditOutcome editClip (const std::string& label, sl::model::Clip proposed);
 
-    /** Undo and Redo of the document (clip, INST state, sound, and the parameters the steps changed). */
+    /** Undo and Redo of the document (the patterns, INST state, sound, and the parameters the steps changed). Each selects the slot
+        its step was made in first (M8.5, 7.11 decision 10). */
     bool undo();
     bool redo();
     bool canUndo() const;
@@ -146,6 +149,41 @@ public:
         the end): the clip and the INST state as they are now, and the values the named parameters have now
         (plan 2.4: every other parameter keeps the previous step's value). False when nothing changed. */
     bool pushUndoStep (const std::string& label, const std::vector<sl::params::P>& changed);
+
+    //----------------------------------------------------------------------------------------------
+    // The pattern bank (M8.5; PLUGIN-PLAN 4 "M8.5" deliverable 2, 7.11 decision 10; model/Bank.h, doc/BankDocument.h). Message
+    // thread. Slots are 0 .. 15 here; the words Kalan reads count from 1.
+
+    /** The slot the roll shows and every tool works on. */
+    int getSelectedPattern() const { return clipDoc.selectedSlot(); }
+
+    /** Selects a slot: no undo step. Rec's notes so far become their step first, and the keys still down end in the pattern they were
+        played in. False when it is selected already, or while a drag is held on the roll. */
+    bool selectPattern (int slot);
+
+    /** What a slot command did. refused: nothing changed, and a toast (takeSoundReports) has said why; message has the same words. */
+    struct PatternOutcome
+    {
+        bool done = false;
+        bool refused = false;
+        int slot = 0;          // the slot it changed (Duplicate: the copy's)
+        std::string message;
+    };
+
+    /** One undo step each (none when nothing changes). The selected slot stays the selected one. */
+    PatternOutcome renamePattern (int slot, const std::string& name);
+    PatternOutcome duplicatePattern (int slot);   // into the next empty slot
+    PatternOutcome pastePattern (int slot);       // the copied pattern over this one
+    PatternOutcome clearPattern (int slot);
+
+    /** Copy changes nothing, so it is no undo step. False for an empty slot. The copy stays with this StrandLock until another one. */
+    bool copyPattern (int slot);
+    bool canPastePattern() const noexcept { return copiedPattern.used(); }
+
+    /** How Cubase plays the bank (CLPS). One undo step each. The triggers themselves come with M8.5 P3. */
+    PatternOutcome setBankPlay (sl::model::BankPlay play);
+    PatternOutcome setBankStart (sl::model::BankStart start);
+    PatternOutcome setTriggerZoneStart (int midiNote);   // 0 .. 112
 
     sl::state::InstState getInstState() const { return clipDoc.instState(); }
     void setInstState (const sl::state::InstState& s) { clipDoc.setInstState (s); }
@@ -357,6 +395,11 @@ public:
         be read. */
     sl::doc::EditOutcome loadClipPresetFile (const juce::File& file);
 
+    /** A .slkit (M8.5): the whole instrument, every parameter, the wheels, key and scale, the sound with its audio, and all 16
+        patterns. The worker reads it as a .slsound; then it all goes in together, as one undo step "Kit: <name>". The window
+        stays as it is. */
+    std::uint64_t loadKitFile (const juce::File& file);
+
     /** Which of the sound's audio a preset saved now would hold (plan 3: the project's embedding rules). */
     enum class PresetSound : std::uint8_t
     {
@@ -384,7 +427,10 @@ public:
         sound is still loading, or automatic was given where the person has to be asked. */
     bool saveSoundPreset (const juce::String& name, PresetKeep keep);
 
-    /** Saves the clip as <name>.slclip. False when the name is not a legal one or the file could not be written. */
+    /** Saves the whole instrument as <name>.slkit, by the same rules. */
+    bool saveKit (const juce::String& name, PresetKeep keep);
+
+    /** Saves the selected pattern as <name>.slclip. False when the name is not a legal one or the file could not be written. */
     bool saveClipPreset (const juce::String& name);
 
     /** Takes a preset file away (into the Recycle Bin where there is one). */
@@ -393,6 +439,9 @@ public:
     /** True while the preset loaded last is this one and its sound still plays (the menus mark it): a built-in preset's
         id, or "mine:<name>". */
     bool isSoundPresetLoaded (const std::string& id) const;
+
+    /** The same for a kit's name. */
+    bool isKitLoaded (const std::string& name) const { return isSoundPresetLoaded ("kit:" + name); }
 
     /** Tells what became of the presets being saved (the toasts); the processor's AsyncUpdater calls it. */
     int deliverPresetSaves();
@@ -553,11 +602,13 @@ private:
     void applyCommand (const sl::doc::UiCommand& command) noexcept;   // audio thread
 
     sl::state::Payloads currentPayloads() const;   // under stateLock
-    sl::state::PayloadPtr clipPayload() const;     // under stateLock: the current clip's CLIP payload, encoded once per version
+    sl::state::PayloadPtr clipPayload (const sl::model::ClipPtr& first) const;   // under stateLock: the first pattern's CLIP payload, encoded once
+    sl::state::PayloadPtr bankPayload (const sl::doc::BankState& bank) const;    // under stateLock: CLPS, encoded once; null for a plain bank
     void loadState (const void* data, std::size_t size);
     sl::doc::ParamValues currentParamValues() const;
     void resetHistory();
     void applyStep (const sl::doc::EditHistory::Step& step);
+    PatternOutcome changeBank (const std::string& label, const sl::model::BankEdit& edit);
     void writeParams (const std::vector<std::pair<int, float>>& values);
 
     // M7 (message thread).
@@ -583,13 +634,16 @@ private:
     };
     std::optional<LoadExtras> takeExtras (std::uint64_t request);
     void dropOvertakenExtras();
-    std::vector<std::pair<int, float>> writeSoundPreset (const sl::state::SoundPreset& preset);
+    std::vector<std::pair<int, float>> writeSoundPreset (const sl::state::SoundPreset& preset, bool everyParameter);
+    bool saveWithSound (sl::state::PresetKind kind, const juce::String& typed, PresetKeep keep);   // a .slsound or a .slkit
     void applyImportedUi (const sl::state::PrototypeSave& save);
     std::vector<LoadExtras> loadExtras;
     std::string presetLoaded;                         // the sound preset loaded last here, and the sound it loaded
     sl::state::SampleRef presetSound;
     std::atomic<bool> presetForgotten { false };      // a state load came since (it may run on another thread)
     std::atomic<bool> wantsUsedFile { false };        // SoundNotice::Kind::loadUsed
+    std::vector<sl::doc::PendingSound> waitingKits;   // M8.5: a kit that came in while a drag was held on the roll
+    sl::model::Pattern copiedPattern;                 // M8.5: Copy's pattern (its clip is a version, so it never changes)
     std::uint32_t uiStateChanges = 0;
 
     sl::params::TextContext textContext;
@@ -635,7 +689,7 @@ private:
     std::atomic<bool> shownSustain { false };
 
     // The document and its hand-offs. Declared before the two threads below, so they outlive them.
-    sl::doc::ClipDocument clipDoc { nonParam };
+    sl::doc::BankDocument clipDoc { nonParam };
     sl::rt::VersionExchange<sl::core::Snapshot> snapshots { kPoisonFreedVersions };
     sl::rt::VersionExchange<sl::engine::SampleData> samples { kPoisonFreedVersions };
     std::unique_ptr<sl::doc::CommandQueue> commands = std::make_unique<sl::doc::CommandQueue>();   // on the heap (6 KB)
@@ -652,6 +706,8 @@ private:
     sl::state::KeptLayout kept;
     mutable sl::model::ClipPtr encodedClip;          // the clip encodedClipPayload was made from
     mutable sl::state::PayloadPtr encodedClipPayload;
+    mutable sl::doc::BankState encodedBank;          // the bank encodedBankPayload was made from (the first pattern's clip aside)
+    mutable sl::state::PayloadPtr encodedBankPayload;
 
     // Diagnostics: which parameters a StrandLock control is changing now (a gesture), and loads in progress.
     std::array<std::atomic<bool>, sl::params::kNumParams> inGesture {};

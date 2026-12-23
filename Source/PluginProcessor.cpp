@@ -107,6 +107,7 @@ namespace
     }
 
     const char* const kStillLoading = "A sound is still loading. Save the preset once it plays";
+    const char* const kStillLoadingKit = "A sound is still loading. Save the kit once it plays";
 
     /** How many sounds keep their own root (plan 2.4's SoundMeta) and their newest analysis cache, at most. */
     constexpr std::size_t kSoundsRemembered = 16;
@@ -157,7 +158,8 @@ StrandLockProcessor::StrandLockProcessor()
     {
         const std::lock_guard<std::mutex> hold (historyLock);
         const auto last = history.current();
-        history.push (label, clipDoc.current(), last ? last->np : clipDoc.nonParam(), {});
+        const auto now = clipDoc.state();
+        history.push (label, now.bank, last ? last->np : clipDoc.nonParam(), {}, now.selected);
     };
     rec.grid = [this] { return (double) getUiState().gridBeats; };
     rec.bendRange = [this] { return readInst().bendRange; };
@@ -542,6 +544,9 @@ void StrandLockProcessor::timerCallback()
     }
     updateEngineSuggestion();
 
+    if (! waitingKits.empty())
+        deliverSoundLoads();   // M8.5: the drag that held a kit back may have ended
+
     // M7 V3: the library switch is the person's (another StrandLock may have changed it); the sound kept in the project
     // follows the sound, the switch, the answer and the Region (an excerpt once the Region has settled).
     sampleManager->setLibraryOn (userSettings->libraryOn());
@@ -587,7 +592,9 @@ doc::ParamValues StrandLockProcessor::currentParamValues() const
 void StrandLockProcessor::resetHistory()
 {
     doc::DocState start;
-    start.clip = clipDoc.current();
+    auto now = clipDoc.state();
+    start.bank = std::move (now.bank);
+    start.slot = start.undoSlot = now.selected;
     start.np = clipDoc.nonParam();
     start.pv = currentParamValues();
     const std::lock_guard<std::mutex> hold (historyLock);
@@ -599,8 +606,9 @@ doc::EditOutcome StrandLockProcessor::editClip (const std::string& label, model:
     auto out = clipDoc.apply (std::move (proposed));
     if (out.accepted)
     {
+        const auto now = clipDoc.state();
         const std::lock_guard<std::mutex> hold (historyLock);
-        history.push (label, clipDoc.current(), clipDoc.nonParam(), {});
+        history.push (label, now.bank, clipDoc.nonParam(), {}, now.selected);
     }
     return out;
 }
@@ -615,8 +623,9 @@ bool StrandLockProcessor::pushUndoStep (const std::string& label, const std::vec
             values.emplace_back (i, params::plainValueOf (*paramList[(std::size_t) i]));
     }
     recorder->endPass();   // M8 W3: a parameter's change reaches no document edit, so Rec's notes become their step here
+    const auto now = clipDoc.state();
     const std::lock_guard<std::mutex> hold (historyLock);
-    return history.push (label, clipDoc.current(), clipDoc.nonParam(), values);
+    return history.push (label, now.bank, clipDoc.nonParam(), values, now.selected);
 }
 
 doc::EditOutcome StrandLockProcessor::editClip (const std::string& label, model::Clip proposed)
@@ -667,7 +676,16 @@ void StrandLockProcessor::applyStep (const doc::EditHistory::Step& step)
     if (np.sound.kind == state::kSampleFile)
         np.sound.file.keepInProject = keepInProject.load() ? 1 : 0;
     clipDoc.setNonParam (np);
-    clipDoc.replace (step.state.clip);
+    // M8.5 (7.11 decision 10): the slot the step was made in is selected, with the bank as it was
+    const bool otherSlot = step.slot != clipDoc.selectedSlot();
+    clipDoc.replaceBank (step.state.bank, step.slot);
+    if (otherSlot && recTap->isArmed())
+    {
+        // the keys still down were played over another pattern: Rec goes on here with the next key
+        recTap->disarm();
+        recorder->forget();
+        setRecArmed (true);
+    }
     if (soundChanges)
         sampleManager->loadRef (np.sound, doc::LoadOrigin::undo, saudFor (np.sound), keepInProject.load());
 
@@ -733,6 +751,116 @@ std::optional<std::string> StrandLockProcessor::redoLabel() const
     return history.redoLabel();
 }
 
+//==================================================================================================
+// The pattern bank (M8.5).
+
+bool StrandLockProcessor::selectPattern (int slot)
+{
+    if (model::bankSlot (slot) == clipDoc.selectedSlot() || (editHeld && editHeld()))
+        return false;   // each step of a held drag starts from the clip it began with, which is another pattern's
+    finishRecPass();
+    const bool armed = recTap->isArmed();
+    if (armed)
+        setRecArmed (false);   // the keys still down end in the pattern they were played in
+    clipDoc.select (slot);
+    if (armed)
+        setRecArmed (true);
+    return true;
+}
+
+StrandLockProcessor::PatternOutcome StrandLockProcessor::changeBank (const std::string& label, const model::BankEdit& edit)
+{
+    PatternOutcome out;
+    out.slot = edit.slot;
+    if (edit.refused)
+    {
+        out.refused = true;
+        out.message = edit.message;
+        say (edit.message, 5000);
+        return out;
+    }
+    if (! edit.changed)
+        return out;
+    clipDoc.changeBank (edit.bank);
+    const std::lock_guard<std::mutex> hold (historyLock);
+    out.done = history.push (label, clipDoc.bank(), clipDoc.nonParam(), {}, edit.slot);
+    return out;
+}
+
+namespace
+{
+    std::string patternNumber (int slot) { return "pattern " + std::to_string (model::bankSlot (slot) + 1); }
+}
+
+StrandLockProcessor::PatternOutcome StrandLockProcessor::renamePattern (int slot, const std::string& name)
+{
+    finishRecPass();
+    return changeBank ("Rename " + patternNumber (slot), model::renamePattern (clipDoc.bank(), slot, name));
+}
+
+StrandLockProcessor::PatternOutcome StrandLockProcessor::duplicatePattern (int slot)
+{
+    finishRecPass();
+    return changeBank ("Duplicate " + patternNumber (slot), model::duplicatePattern (clipDoc.bank(), slot));
+}
+
+StrandLockProcessor::PatternOutcome StrandLockProcessor::pastePattern (int slot)
+{
+    finishRecPass();
+    return changeBank ("Paste " + patternNumber (slot), model::pastePattern (clipDoc.bank(), slot, copiedPattern));
+}
+
+StrandLockProcessor::PatternOutcome StrandLockProcessor::clearPattern (int slot)
+{
+    finishRecPass();
+    return changeBank ("Clear " + patternNumber (slot), model::clearPattern (clipDoc.bank(), slot));
+}
+
+bool StrandLockProcessor::copyPattern (int slot)
+{
+    const auto now = clipDoc.bank();
+    const auto& pattern = now.slots[(std::size_t) model::bankSlot (slot)];
+    if (! pattern.used())
+        return false;
+    copiedPattern = pattern;
+    return true;
+}
+
+StrandLockProcessor::PatternOutcome StrandLockProcessor::setBankPlay (model::BankPlay play)
+{
+    finishRecPass();
+    model::BankEdit edit;
+    edit.bank = clipDoc.bank();
+    edit.slot = clipDoc.selectedSlot();
+    edit.changed = edit.bank.play != (std::uint8_t) play;
+    edit.bank.play = (std::uint8_t) play;
+    return changeBank (play == model::BankPlay::triggered ? "Play: Triggered" : "Play: Follow song", edit);
+}
+
+StrandLockProcessor::PatternOutcome StrandLockProcessor::setBankStart (model::BankStart start)
+{
+    finishRecPass();
+    model::BankEdit edit;
+    edit.bank = clipDoc.bank();
+    edit.slot = clipDoc.selectedSlot();
+    edit.changed = edit.bank.start != (std::uint8_t) start;
+    edit.bank.start = (std::uint8_t) start;
+    return changeBank (start == model::BankStart::lockedToTheSong ? "Start: Locked to the song" : "Start: From the note", edit);
+}
+
+StrandLockProcessor::PatternOutcome StrandLockProcessor::setTriggerZoneStart (int midiNote)
+{
+    finishRecPass();
+    const auto zone = (std::uint8_t) juce::jlimit (0, model::kMaxTriggerZoneStart, midiNote);
+    model::BankEdit edit;
+    edit.bank = clipDoc.bank();
+    edit.slot = clipDoc.selectedSlot();
+    edit.changed = edit.bank.triggerZoneStart != zone;
+    edit.bank.triggerZoneStart = zone;
+    return changeBank ("Trigger notes from " + core::noteName ((double) zone), edit);
+}
+
+//==================================================================================================
 bool StrandLockProcessor::waitForSnapshot (int timeoutMs)
 {
     // the clip's newest version, and (M8 W4) the live template's newest change, which can come without one
@@ -770,13 +898,29 @@ void StrandLockProcessor::handleAsyncUpdate()
 int StrandLockProcessor::deliverSoundLoads()
 {
     int published = 0;
+    auto ready = std::move (waitingKits);
+    waitingKits.clear();
     for (auto& p : sampleManager->takePending())
+        ready.push_back (std::move (p));
+    for (auto& p : ready)
     {
         // A load that a newer request overtook (a project or an Undo that came in meanwhile, another pick) changes
         // nothing: not the parameters, not the document. commit () would refuse it, but only after the patch
         // (fix pass RT2-1).
         if (p.view == nullptr || ! sampleManager->isNewest (p.request))
             continue;
+        const bool isKit = p.kit != nullptr;
+        if (isKit && editHeld && editHeld())
+        {
+            // M8.5: a drag held on the roll goes on from the clip it began with, so it would put the old pattern's notes into the
+            // kit. The kit waits until it ends (timerCallback).
+            waitingKits.push_back (std::move (p));
+            continue;
+        }
+        const bool recGoesOn = isKit && recTap->isArmed();
+        if (recGoesOn)
+            setRecArmed (false);   // the keys still down belong to the pattern before
+        const int slotBefore = clipDoc.selectedSlot();
         finishRecPass();   // M8 W3: Rec's notes are their own step before the sound (and an import's clip)
         const auto with = takeExtras (p.request);   // M8 W2: a built-in sound preset or an import
         if (with && with->save)
@@ -801,9 +945,13 @@ int StrandLockProcessor::deliverSoundLoads()
             patch.root = p.patch.root;
             patch.cents = p.patch.cents;
         }
-        const auto changed = p.preset != nullptr ? writeSoundPreset (*p.preset) : params::applyPatch (apvts, patch);
+        const auto changed = p.preset != nullptr ? writeSoundPreset (*p.preset, isKit) : params::applyPatch (apvts, patch);
         auto np = clipDoc.nonParam();
-        if (p.preset != nullptr)
+        if (isKit)
+        {
+            np.inst = p.preset->inst;   // the whole instrument: the wheels, key, scale and live template too
+        }
+        else if (p.preset != nullptr)
         {
             np.inst.seed = p.preset->inst.seed;
             np.inst.regionStartExact = p.preset->inst.regionStartExact;
@@ -835,11 +983,12 @@ int StrandLockProcessor::deliverSoundLoads()
         }
         if (p.preset != nullptr)
         {
-            label = "My preset: " + p.presetName;
+            label = (isKit ? "Kit: " : "My preset: ") + p.presetName;
             if (p.report.message.empty())
             {
-                p.report.message = p.presetName + " loaded. Your notes stay; Undo brings the previous sound back.";
-                p.report.toastMs = 3000;
+                p.report.message = p.presetName + (isKit ? " loaded: its sound, every setting and its patterns. Undo brings back what was here."
+                                                         : " loaded. Your notes stay; Undo brings the previous sound back.");
+                p.report.toastMs = isKit ? 4000 : 3000;
             }
         }
         else if (with)
@@ -849,12 +998,14 @@ int StrandLockProcessor::deliverSoundLoads()
             p.report.toastMs = 4000;
         }
         clipDoc.setNonParam (np);
+        if (isKit)
+            clipDoc.replaceBank (p.kit->bank, p.kit->selectedSlot);
 
         // What listening found (M7, decision 2): suggestions only, nothing applies itself.
         Suggestions next;
         next.soundRequest = p.request;
         next.analysis = p.view->analysis;
-        const std::string presetId = p.preset != nullptr ? "mine:" + p.presetName : with ? with->presetId : std::string();
+        const std::string presetId = p.preset != nullptr ? (isKit ? "kit:" : "mine:") + p.presetName : with ? with->presetId : std::string();
         if (! p.view->builtIn && p.preset == nullptr)   // a preset's sound brings its own root, engine and Region
         {
             const auto heard = p.rootHeard;
@@ -902,21 +1053,25 @@ int StrandLockProcessor::deliverSoundLoads()
                 presetLoaded = presetId;
                 presetSound = np.sound;
                 presetForgotten.store (false);
-                userSettings->setLastSoundPreset (presetId);
+                if (! isKit)
+                    userSettings->setLastSoundPreset (presetId);
             }
             if (with && with->save)
             {
                 clipDoc.setSelection ({}, std::string());
                 applyImportedUi (*with->save);
             }
+            const auto now = clipDoc.state();
             const std::lock_guard<std::mutex> hold (historyLock);
             // The step keeps the clip of the last finished edit, not the document's: a load can finish while a roll
             // drag is held, and the document then shows the drag's unfinished clip, which no undo step may keep. The
             // drag's own step comes on its release (fix pass R4T-2).
             const auto last = history.current();
-            const bool ownClip = with && with->save;   // an import brings its clip
-            history.push (label, last.has_value() && ! ownClip ? last->clip : clipDoc.current(), np, changed);
+            const bool ownClip = isKit || (with && with->save);   // an import brings its clip, a kit all its patterns
+            history.push (label, last.has_value() && ! ownClip ? last->bank : now.bank, isKit ? clipDoc.nonParam() : np, changed, now.selected, slotBefore);
         }
+        if (recGoesOn)
+            setRecArmed (true);
     }
     syncSound();   // a project's or Undo's sound that the worker published itself
     if (published > 0)
@@ -1927,14 +2082,19 @@ doc::EditOutcome StrandLockProcessor::loadClipPresetFile (const juce::File& file
     return out;
 }
 
-std::vector<std::pair<int, float>> StrandLockProcessor::writeSoundPreset (const state::SoundPreset& preset)
+std::uint64_t StrandLockProcessor::loadKitFile (const juce::File& file)
 {
-    // Every parameter a preset holds: the file's value, or the default for one it does not have. Each that differs is one
-    // host-visible edit, as applyPatch makes them.
+    return sampleManager->loadPreset (file, keepInProject.load(), state::PresetKind::kit);
+}
+
+std::vector<std::pair<int, float>> StrandLockProcessor::writeSoundPreset (const state::SoundPreset& preset, bool everyParameter)
+{
+    // Every parameter a preset holds (a kit: all but bypass): the file's value, or the default for one it does not have. Each
+    // that differs is one host-visible edit, as applyPatch makes them.
     std::vector<std::pair<int, float>> changed;
     for (int i = 0; i < params::kNumParams; ++i)
     {
-        if (! state::soundPresetHolds (i))
+        if (everyParameter ? i == params::index (params::P::bypass) : ! state::soundPresetHolds (i))
             continue;
         float v = params::defaultPlain (i);
         for (const auto& e : preset.params)
@@ -1983,22 +2143,42 @@ StrandLockProcessor::PresetPlan StrandLockProcessor::getPresetPlan() const
 
 bool StrandLockProcessor::saveSoundPreset (const juce::String& typed, PresetKeep keep)
 {
+    return saveWithSound (state::PresetKind::sound, typed, keep);
+}
+
+bool StrandLockProcessor::saveKit (const juce::String& typed, PresetKeep keep)
+{
+    finishRecPass();   // Rec's notes so far are in the kit, as a step of their own here
+    return saveWithSound (state::PresetKind::kit, typed, keep);
+}
+
+bool StrandLockProcessor::saveWithSound (state::PresetKind kind, const juce::String& typed, PresetKeep keep)
+{
+    const bool kit = kind == state::PresetKind::kit;
     using Keep = doc::PresetSave::Keep;
     const auto name = state::legalPresetName (typed);
     const auto plan = getPresetPlan();
     if (plan.sound == PresetSound::loading)
-        say (kStillLoading, 4000);
+        say (kit ? kStillLoadingKit : kStillLoading, 4000);
     if (name.isEmpty() || plan.sound == PresetSound::loading || (plan.sound == PresetSound::ask && keep == PresetKeep::automatic))
         return false;
 
     doc::PresetSave s;
     s.name = name.toStdString();
-    s.file = state::presetFile (state::PresetKind::sound, name);
+    s.file = state::presetFile (kind, name);
     s.view = sampleManager->current();
     const auto np = clipDoc.nonParam();
     for (int i = 0; i < params::kNumParams; ++i)
-        if (state::soundPresetHolds (i))
+        if (kit ? i != params::index (params::P::bypass) : state::soundPresetHolds (i))
             s.preset.params.push_back ({ params::kParams[i].id, params::plainValueOf (*paramList[(std::size_t) i]) });
+    if (kit)
+    {
+        s.preset.inst = np.inst;
+        auto now = clipDoc.state();
+        s.isKit = true;
+        s.bank = std::move (now.bank);
+        s.selectedSlot = now.selected;
+    }
     s.preset.inst.seed = np.inst.seed;
     // The exact Region edges, while the parameters hold their floats (plan 2.2); an edge automation moved has none.
     const auto exact = [this] (params::P p, double edge)
@@ -2048,7 +2228,7 @@ bool StrandLockProcessor::saveSoundPreset (const juce::String& typed, PresetKeep
         s.frames = range.count;
     }
     sampleManager->savePreset (std::move (s));
-    presetLoaded = "mine:" + name.toStdString();
+    presetLoaded = (kit ? "kit:" : "mine:") + name.toStdString();
     presetSound = np.sound;
     presetForgotten.store (false);
     return true;
@@ -2108,7 +2288,7 @@ bool StrandLockProcessor::removePreset (const juce::File& file)
     const auto name = file.getFileNameWithoutExtension().toStdString();
     const bool ok = file.existsAsFile() && (file.moveToTrash() || file.deleteFile());
     say (ok ? "Removed \"" + name + "\"" : "Could not remove \"" + name + "\"", 2600);
-    if (presetLoaded == "mine:" + name && file.hasFileExtension ("slsound"))
+    if ((presetLoaded == "mine:" + name && file.hasFileExtension ("slsound")) || (presetLoaded == "kit:" + name && file.hasFileExtension ("slkit")))
         presetLoaded.clear();
     return ok;
 }
@@ -2198,8 +2378,9 @@ StrandLockProcessor::ImportOutcome StrandLockProcessor::importPrototypeSave (con
     clipDoc.setInstState (s);
     clipDoc.setSelection ({}, std::string());
     {
+        const auto now = clipDoc.state();
         const std::lock_guard<std::mutex> hold (historyLock);
-        history.push (label, clipDoc.current(), clipDoc.nonParam(), changed);
+        history.push (label, now.bank, clipDoc.nonParam(), changed, now.selected);
     }
     applyImportedUi (save);
     say (toast + " Your own sound stays.", 4000);
@@ -2252,17 +2433,34 @@ int StrandLockProcessor::getUnknownChunkCount() const
 //==================================================================================================
 // The binary state (PLUGIN-PLAN 3).
 
-state::PayloadPtr StrandLockProcessor::clipPayload() const
+state::PayloadPtr StrandLockProcessor::clipPayload (const model::ClipPtr& first) const
 {
     // Cubase saves (and auto-saves) often, and the banner check reads the payloads twice a second: the clip is
     // encoded once per version (up to 32 MiB), never on every call.
-    const auto c = clipDoc.current();
+    // M8.5: CLIP is the first pattern, whichever slot is selected; an empty first slot is written as an empty clip.
+    const auto& c = first != nullptr ? first : model::emptyPatternClip();
     if (c != encodedClip || encodedClipPayload == nullptr)
     {
         encodedClipPayload = state::payload (model::encodeClip (*c));
         encodedClip = c;
     }
     return encodedClipPayload;
+}
+
+state::PayloadPtr StrandLockProcessor::bankPayload (const doc::BankState& now) const
+{
+    // One pattern on Follow song needs no CLPS, so such a project is the same bytes as before M8.5.
+    if (state::isPlainBank ({ now.bank, now.selected }))
+        return nullptr;
+    auto key = now;
+    if (key.bank.slots[0].used())
+        key.bank.slots[0].clip = model::emptyPatternClip();   // CLIP holds it: an edit there does not encode the others again
+    if (encodedBankPayload == nullptr || key.selected != encodedBank.selected || ! model::sameBank (key.bank, encodedBank.bank))
+    {
+        encodedBankPayload = state::payload (state::encodeClps ({ key.bank, key.selected }));
+        encodedBank = std::move (key);
+    }
+    return encodedBankPayload;
 }
 
 state::Payloads StrandLockProcessor::currentPayloads() const
@@ -2272,10 +2470,13 @@ state::Payloads StrandLockProcessor::currentPayloads() const
         values[(std::size_t) i] = params::plainValueOf (*paramList[(std::size_t) i]);
 
     const auto np = clipDoc.nonParam();
+    const auto patterns = clipDoc.state();
     state::Payloads p;
     p[state::kTagParm] = state::payload (state::encodeParm (values, parmExtras, parmTrailing));
     p[state::kTagInst] = state::payload (state::encodeInst (np.inst));
-    p[state::kTagClip] = clipPayload();
+    p[state::kTagClip] = clipPayload (patterns.bank.slots[0].clip);
+    if (auto bank = bankPayload (patterns))
+        p[state::kTagClps] = std::move (bank);
     p[state::kTagSmpl] = state::payload (state::encodeSmpl (np.sound));
     {
         // M7 V3: the sound kept in the project (shared, never copied here; none: no SAUD chunk is written).
@@ -2341,6 +2542,8 @@ void StrandLockProcessor::loadState (const void* data, std::size_t size)
     std::optional<model::Clip> clip;
     std::optional<state::SampleRef> smpl;
     std::optional<state::UiState> ui;
+    std::optional<state::ClpsChunk> clps;   // M8.5
+    std::size_t clpsAt = 0;
     state::PayloadPtr saud;       // M7 V3: the SAUD chunk's payload, kept as it was
     bool saudPlayable = false;    // and whether this version can play it
     state::SaudHeader saudHeader;
@@ -2421,6 +2624,39 @@ void StrandLockProcessor::loadState (const void* data, std::size_t size)
                 decoded[i] = true;
             }
         }
+        else if (c.tag == state::kTagClps)
+        {
+            state::ClpsChunk v;
+            if (state::decodeClps (c.payload, c.payloadLength, v))
+            {
+                clps = std::move (v);
+                clpsAt = i;
+                decoded[i] = true;
+            }
+        }
+    }
+
+    // M8.5: the bank. CLIP is its first pattern; without CLPS it is the only one, on Follow song. Patterns past the caps together
+    // (a hand-made state: no StrandLock writes one) are left out and kept as they were.
+    const auto firstClip = clip ? std::make_shared<const model::Clip> (std::move (*clip)) : defaultClip();
+    model::Bank bank;
+    int selectedSlot = 0;
+    if (clps)
+    {
+        bank = clps->bank;
+        if (bank.slots[0].used() || ! firstClip->notes.empty())
+            bank.slots[0].clip = firstClip;
+        selectedSlot = clps->selectedSlot;
+        if (! model::bankLoad (bank).withinCaps())
+        {
+            clps.reset();
+            decoded[clpsAt] = false;
+        }
+    }
+    if (! clps)
+    {
+        bank = model::bankOf (firstClip);
+        selectedSlot = 0;
     }
 
     // Parameters: by id; one the state does not mention gets its default (never the current value). Bypass is
@@ -2497,7 +2733,7 @@ void StrandLockProcessor::loadState (const void* data, std::size_t size)
     recTap->disarm();
     recForget.store (true);
     clipDoc.setNonParam (np);
-    clipDoc.replace (clip ? std::make_shared<const model::Clip> (std::move (*clip)) : defaultClip());
+    clipDoc.replaceBank (bank, selectedSlot);
     wantsUsedFile.store (false);
     presetForgotten.store (true);   // another project's sound: only what the person loaded last is remembered (UserSettings)
 

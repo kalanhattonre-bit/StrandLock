@@ -38,7 +38,7 @@
 //   library are jobs too. Every read, hash, encode and copy happens on the worker.
 // - The person's sound presets (M8 W2, plan 3 "User presets"): loadPreset reads a .slsound here and finds its sound in
 //   the same order (its path, the library, the preset's own SAUD, else missing), then hands both over together, so the
-//   settings and the sound change at the same moment. savePreset makes the preset's SAUD and writes the file here; a save
+//   settings and the sound change at the same moment. A .slkit (M8.5), the whole instrument, goes the same way. savePreset makes the preset's SAUD and writes the file here; a save
 //   is never dropped, whatever is loaded after it, and one still waiting when StrandLock closes is written first.
 
 #include "analysis/Analysis.h"
@@ -219,9 +219,10 @@ namespace sl::doc
         bool locate = false;                   // M7 V3: Locate found the project's file: no patch, every setting stays
         std::shared_ptr<const state::SoundPreset> preset;   // M8 W2: the .slsound it came from (its settings; no patch)
         std::string presetName;                             // and that preset's name
+        std::shared_ptr<const state::Kit> kit;              // M8.5: it came from a .slkit; preset is then its sound part
     };
 
-    /** A .slsound to write (M8 W2): what it holds, and which of the sound's audio goes in with it. */
+    /** A .slsound (M8 W2) or a .slkit (M8.5) to write: what it holds, and which of the sound's audio goes in with it. */
     struct PresetSave
     {
         enum class Keep : std::uint8_t
@@ -238,6 +239,9 @@ namespace sl::doc
         std::shared_ptr<const SoundView> view;   // the sound, for original, excerpt and asKept
         Keep keep = Keep::nothing;
         std::int64_t fromFrame = 0, frames = 0;
+        bool isKit = false;                      // a .slkit: preset is its sound part, and these go in too
+        model::Bank bank;
+        int selectedSlot = 0;
     };
 
     /** What a PresetSave did. */
@@ -350,8 +354,8 @@ namespace sl::doc
         /** M8 W2: the person's sound preset in file. The worker reads it and finds its sound as loadRef does, with the
             preset's own SAUD as the last place to look; both are handed over like a user load (takePending) with preset
             set. A sound found nowhere is handed over too (the default starter plays, missing), so the settings load and
-            Locate can find it. keepOriginal as loadFile's. */
-        std::uint64_t loadPreset (const juce::File& file, bool keepOriginal);
+            Locate can find it. keepOriginal as loadFile's. M8.5: with kind kit the file is a .slkit, and kit is set too. */
+        std::uint64_t loadPreset (const juce::File& file, bool keepOriginal, state::PresetKind kind = state::PresetKind::sound);
 
         /** Blocks until that request is finished (committed, waiting in takePending, failed, or replaced by a
             newer one), at most timeoutMs. True when it is. */
@@ -521,6 +525,8 @@ namespace sl::doc
             bool keepOriginal = false;           // M7 V3: keep the file's bytes (at most 20 MB) with the sound
             state::PayloadPtr saud;              // M7 V3, ref: the SAUD payload the project kept
             std::shared_ptr<const state::SoundPreset> preset;   // M8 W2: the .slsound whose sound this is
+            bool isKit = false;                                 // M8.5: the preset file is a .slkit
+            std::shared_ptr<const state::Kit> kit;              // and what it holds (preset is its sound part)
         };
 
         struct Job

@@ -272,6 +272,9 @@ namespace sl::ui::roll
         /** What Divide would do now with the bar's count. */
         model::EditResult dividePreview() const;
 
+        /** The words for a result a tool refused, over the whole bank ("That would make 4157 notes; the limit is 4096."). */
+        juce::String refusal (const model::EditResult& refused) const;
+
         /** Slice or Repeat, the same for the bar, the badge and every window. */
         model::DivideCurves divideCurves() const { return readDivideCurves ? readDivideCurves() : set.divide.curves; }
         void setDivideCurves (model::DivideCurves curves);

@@ -1,5 +1,7 @@
 #include "StateChunks.h"
 
+#include "model/ClipCodec.h"
+
 #include <algorithm>
 #include <cmath>
 #include <cstring>
@@ -419,5 +421,114 @@ namespace sl::state
         w.f64 (s.stripViewB);
         w.bytes (s.trailing);
         return out;
+    }
+
+    //==============================================================================================
+    bool decodeClps (const std::uint8_t* payload, std::size_t size, ClpsChunk& out)
+    {
+        ByteReader r (payload, size);
+        ClpsChunk c;
+        c.bank.play = static_cast<std::uint8_t> (r.u8());
+        c.bank.start = static_cast<std::uint8_t> (r.u8());
+        c.bank.triggerZoneStart = static_cast<std::uint8_t> (std::min<std::uint32_t> (r.u8(), model::kMaxTriggerZoneStart));
+        const auto selected = r.u8();
+        c.selectedSlot = selected < model::kBankSlots ? static_cast<int> (selected) : 0;
+        const auto slotCount = r.u8();
+        if (! r.ok())
+            return false;
+
+        auto extras = std::make_shared<model::BankExtras>();
+        model::BankLoad all;
+        std::size_t moreFrom = r.position();
+        for (std::uint32_t i = 0; i < slotCount; ++i)
+        {
+            if (i == model::kBankSlots)
+                moreFrom = r.position();
+            auto name = r.str8();
+            const bool used = r.u8() != 0;
+            const std::uint8_t* clipBytes = nullptr;
+            std::size_t clipSize = 0;
+            if (used && i > 0)
+            {
+                clipSize = r.u32();
+                clipBytes = r.take (clipSize);   // checked against the bytes left
+            }
+            if (! r.ok())
+                return false;
+            if (i >= model::kBankSlots)
+                continue;   // a slot this version does not have: kept as it was, below
+
+            auto& slot = c.bank.slots[i];
+            slot.name = std::move (name);
+            if (! used)
+                continue;
+            if (i == 0)
+            {
+                slot.clip = model::emptyPatternClip();
+                continue;
+            }
+            auto read = model::decodeClip (clipBytes, clipSize);
+            if (! read.clip)
+                return false;
+            slot.clip = std::make_shared<const model::Clip> (std::move (*read.clip));
+            const auto one = model::clipLoad (*slot.clip);
+            all.notes += one.notes;
+            all.bytes += one.bytes;
+            if (! all.withinCaps())
+                return false;
+        }
+        if (slotCount > model::kBankSlots)
+        {
+            extras->slotCount = static_cast<std::uint8_t> (slotCount);
+            extras->moreSlots.assign (payload + moreFrom, payload + r.position());
+        }
+        extras->trailing = r.rest();
+        all.bytes += extras->bytes();
+        if (! all.withinCaps())
+            return false;
+        if (! extras->moreSlots.empty() || ! extras->trailing.empty())
+            c.bank.extras = std::move (extras);
+        out = std::move (c);
+        return true;
+    }
+
+    Bytes encodeClps (const ClpsChunk& s)
+    {
+        Bytes out;
+        ByteWriter w (out);
+        const auto* extras = s.bank.extras.get();
+        w.u8 (s.bank.play);
+        w.u8 (s.bank.start);
+        w.u8 (s.bank.triggerZoneStart);
+        w.u8 (static_cast<std::uint32_t> (model::bankSlot (s.selectedSlot)));
+        w.u8 (extras != nullptr ? extras->slotCount : static_cast<std::uint32_t> (model::kBankSlots));
+        for (std::size_t i = 0; i < s.bank.slots.size(); ++i)
+        {
+            const auto& slot = s.bank.slots[i];
+            w.str8 (slot.name);
+            w.u8 (slot.used() ? 1 : 0);
+            if (! slot.used() || i == 0)
+                continue;
+            const auto clip = model::encodeClip (*slot.clip);
+            w.u32 (static_cast<std::uint32_t> (clip.size()));
+            w.bytes (clip);
+        }
+        if (extras != nullptr)
+        {
+            w.bytes (extras->moreSlots);
+            w.bytes (extras->trailing);
+        }
+        return out;
+    }
+
+    bool isPlainBank (const ClpsChunk& s) noexcept
+    {
+        const auto& b = s.bank;
+        if (s.selectedSlot != 0 || b.play != 0 || b.start != 0 || b.triggerZoneStart != 0 || b.extras != nullptr || ! b.slots[0].used())
+            return false;
+        for (std::size_t i = 0; i < b.slots.size(); ++i)
+            if (! b.slots[i].name.empty() || (i > 0 && b.slots[i].used()))
+                return false;
+        return true;
     }
 }

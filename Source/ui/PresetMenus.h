@@ -2,7 +2,8 @@
 
 // The two preset menus (M8 W2; PLUGIN-PLAN 7.10 decision 5, sl-ui-sample.js "preset menus (U4)"): Sound presets, under the
 // sound's column on the waveform strip, and Clip presets, in the selection row. They stay two menus (U4): a sound preset
-// never touches the notes, a clip preset never touches the sound. Each lists the built-in ones, then "My presets" (the
+// never touches the notes, a clip preset never touches the sound. M8.5 adds a third, Kits, beside Clip presets: a kit is the
+// whole instrument, the sound, every setting and all 16 patterns, and the menu says so. Each lists the built-in ones, then "My presets" (the
 // person's files, each with a small cross that asks before it removes one), then "Save ... as my preset", which opens the
 // save box. While the mouse is on a clip preset its notes are drawn dashed on the roll.
 //
@@ -35,7 +36,7 @@ namespace sl::ui
         PresetSaveBox (const Theme&, StrandLockProcessor&);
         ~PresetSaveBox() override;
 
-        /** Opens it for a sound or a clip, over its parent, beside the control `from` (above it when there is no room
+        /** Opens it for a sound, a clip or a kit, over its parent, beside the control `from` (above it when there is no room
             below). */
         void open (state::PresetKind kind, const juce::Component& from);
         void close();
@@ -69,8 +70,8 @@ namespace sl::ui
         FlatButton& getRegionButton() noexcept { return regionButton; }
         FlatButton& getLinkButton() noexcept { return linkButton; }
 
-        /** The line under the switch, for what a preset would hold. */
-        static juce::String planText (const StrandLockProcessor::PresetPlan& plan, bool link);
+        /** The line under the switch, for what a preset (or a kit) would hold of its sound. */
+        static juce::String planText (const StrandLockProcessor::PresetPlan& plan, bool link, const char* what = "preset");
 
         /** The panel itself, inside the room its shadow takes. */
         juce::Rectangle<int> getBox() const noexcept { return box; }
@@ -79,7 +80,7 @@ namespace sl::ui
         void paint (juce::Graphics&) override;
         void resized() override;
 
-        static constexpr int boxWidth = 360, soundHeight = 176, clipHeight = 112;
+        static constexpr int boxWidth = 360, soundHeight = 176, clipHeight = 112, kitHeight = 208;
 
     private:
         class NameBox;
@@ -117,6 +118,7 @@ namespace sl::ui
         /** Open a menu under (or over) the button it belongs to. */
         void openSounds (juce::Component& from) { openMenu (state::PresetKind::sound, from); }
         void openClips (juce::Component& from) { openMenu (state::PresetKind::clip, from); }
+        void openKits (juce::Component& from) { openMenu (state::PresetKind::kit, from); }
 
         /** A menu's items, what each does, and the clip each would load (its ghost). */
         struct Menu
@@ -130,6 +132,7 @@ namespace sl::ui
         /** Loads a clip preset file (a drop, or a click in the menu). */
         void loadClipFile (const juce::File& file);
         void loadSoundFile (const juce::File& file);
+        void loadKitFile (const juce::File& file);
 
         PresetSaveBox& getSaveBox() noexcept { return saveBox; }
 

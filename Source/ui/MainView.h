@@ -77,7 +77,7 @@ namespace sl::ui
         /** An import set the project's own theme (M8 W2): the editor shows the theme that counts now. */
         std::function<void()> onThemeFollow;
 
-        /** A dropped file that is a preset (.slsound, .slclip) or may hold a prototype save (.json, .txt) is taken here (M8
+        /** A dropped file that is a preset (.slsound, .slclip, .slkit) or may hold a prototype save (.json, .txt) is taken here (M8
             W2); false for any other file (a sound). */
         bool takeDroppedFile (const juce::File& file);
 
@@ -166,6 +166,7 @@ namespace sl::ui
         FlatButton& getDeleteButton() noexcept { return deleteNotes; }
         FlatButton& getClearAllButton() noexcept { return clearAll; }
         FlatButton& getClipPresetsButton() noexcept { return clipPresets; }   // M8 W2
+        FlatButton& getKitsButton() noexcept { return kits; }                 // M8.5
         PresetMenus& getPresetMenus() noexcept { return *presets; }           // M8 W2
         FlatButton& getFreehandButton() noexcept { return freehandButton; }
         FlatButton& getSlideIntoButton() noexcept { return linkButton; }
@@ -256,7 +257,7 @@ namespace sl::ui
         std::vector<std::unique_ptr<LaneWrap>> laneWraps;   // modes 2 .. 8
         std::vector<std::unique_ptr<FlatButton>> subChips;  // Travel, Heads, Grain, Refresh
         Caption selInfo;
-        FlatButton selectAll, duplicate, deleteNotes, clearAll, clipPresets;
+        FlatButton selectAll, duplicate, deleteNotes, clearAll, clipPresets, kits;
         FlatButton freehandButton, linkButton, multiButton;
 
         // Tabs.

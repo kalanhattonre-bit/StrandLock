@@ -914,13 +914,14 @@ namespace sl::model
         return total;
     }
 
-    EditResult limitEdit (const Clip& before, EditResult proposed, ClipSizer& sizer)
+    EditResult limitEdit (const Clip& before, EditResult proposed, ClipSizer& sizer, std::size_t otherNotes, std::size_t otherBytes)
     {
         if (proposed.refused)
             return proposed;
         const std::size_t notes = proposed.clip.notes.size();
-        const std::size_t bytes = notes > static_cast<std::size_t> (kMaxClipNotes) ? 0 : sizer.measure (proposed.clip);
-        if (notes <= static_cast<std::size_t> (kMaxClipNotes) && bytes <= kMaxClipBytes)
+        const bool tooMany = notes + otherNotes > static_cast<std::size_t> (kMaxClipNotes);
+        const std::size_t bytes = tooMany ? 0 : sizer.measure (proposed.clip);
+        if (! tooMany && bytes + otherBytes <= kMaxClipBytes)
         {
             proposed.bytes = bytes;
             return proposed;
@@ -933,11 +934,11 @@ namespace sl::model
         return refused;
     }
 
-    EditResult limitEdit (const Clip& before, Clip proposed, ClipSizer& sizer)
+    EditResult limitEdit (const Clip& before, Clip proposed, ClipSizer& sizer, std::size_t otherNotes, std::size_t otherBytes)
     {
         EditResult r;
         r.clip = std::move (proposed);
         r.count = static_cast<double> (r.clip.notes.size());
-        return limitEdit (before, std::move (r), sizer);
+        return limitEdit (before, std::move (r), sizer, otherNotes, otherBytes);
     }
 }

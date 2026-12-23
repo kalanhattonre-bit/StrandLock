@@ -50,7 +50,7 @@ namespace sl::test
             ui::roll::ToolHost host { rig.doc,
                                       [this] (const std::string& label)
                                       {
-                                          const bool pushed = rig.history.push (label, rig.doc.current(), rig.doc.nonParam(), {});
+                                          const bool pushed = rig.history.push (label, model::bankOf (rig.doc.current()), rig.doc.nonParam(), {});
                                           if (pushed)
                                           {
                                               ++rig.steps;

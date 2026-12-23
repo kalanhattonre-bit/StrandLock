@@ -87,7 +87,8 @@ namespace sl::model
         kMaxClipNotes notes and encodes to at most kMaxClipBytes, with bytes set to its size. Otherwise the
         result is refused: the clip is before (every note shared), count is the note count the edit would have
         made, bytes its size (0 when the note cap already refused it), and no ids. A proposal that is already
-        refused is returned as it is. */
-    EditResult limitEdit (const Clip& before, EditResult proposed, ClipSizer& sizer);
-    EditResult limitEdit (const Clip& before, Clip proposed, ClipSizer& sizer);
+        refused is returned as it is. M8.5: otherNotes and otherBytes are what the bank's other patterns hold; the caps
+        are for the whole bank (count and bytes stay the clip's own). */
+    EditResult limitEdit (const Clip& before, EditResult proposed, ClipSizer& sizer, std::size_t otherNotes = 0, std::size_t otherBytes = 0);
+    EditResult limitEdit (const Clip& before, Clip proposed, ClipSizer& sizer, std::size_t otherNotes = 0, std::size_t otherBytes = 0);
 }

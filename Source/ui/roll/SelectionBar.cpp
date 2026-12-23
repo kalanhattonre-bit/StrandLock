@@ -546,7 +546,14 @@ namespace sl::ui::roll
 
     model::EditResult SelectionTools::dividePreview() const
     {
-        return model::divide (*host.doc.current(), ids(), set.divide.count, divideCurves());
+        // M8.5: the notes the other patterns leave (the cap is the whole bank's), so the panel and the ghost warn as a click would refuse
+        const auto taken = (int) std::min<std::size_t> (host.doc.elsewhere().notes, (std::size_t) model::kMaxClipNotes);
+        return model::divide (*host.doc.current(), ids(), set.divide.count, divideCurves(), model::kMaxClipNotes - taken);
+    }
+
+    juce::String SelectionTools::refusal (const model::EditResult& refused) const
+    {
+        return juce::String::fromUTF8 (host.doc.refusal (refused).c_str());
     }
 
     bool SelectionTools::divide (int count)

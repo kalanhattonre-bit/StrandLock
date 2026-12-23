@@ -12,6 +12,9 @@
 // edges) live here with the sound the project names (DocState::np, plan 2.4), and the document writes the
 // atomics the audio thread reads (ParamBridge's NonParamAtomics) whenever they change.
 //
+// M8.5: the clip is the selected pattern of the bank (BankDocument.h, which the processor holds). Both caps count what the other
+// patterns hold too.
+//
 // Threads: edits from the message thread (and the host's state calls on whatever thread they come); every read
 // from any thread. Two locks: edits are serialised with one, reads take a short one, and onClipChanged runs
 // after both are released.
@@ -20,6 +23,7 @@
 #include "SnapshotPublisher.h"
 
 #include "core/Lanes.h"
+#include "model/Bank.h"
 #include "model/ClipCodec.h"
 #include "model/ClipEdit.h"
 #include "params/ParamBridge.h"
@@ -65,6 +69,8 @@ namespace sl::doc
 
         ClipDocument (const ClipDocument&) = delete;
         ClipDocument& operator= (const ClipDocument&) = delete;
+
+        virtual ~ClipDocument() = default;
 
         //==========================================================================================
         // Any thread.
@@ -156,10 +162,19 @@ namespace sl::doc
 
         //==========================================================================================
         /** The toast for a refused result: the note cap ("That would make 4100 notes; the limit is 4096."), the
-            encoded size, or the snapshot budget. */
-        static std::string refusalText (const model::EditResult& refused, bool tooDetailed, std::size_t tableBytes);
+            encoded size, or the snapshot budget. rest: what the other patterns hold, which counts too. */
+        static std::string refusalText (const model::EditResult& refused, bool tooDetailed, std::size_t tableBytes, const model::BankLoad& rest = {});
 
-    private:
+        /** The toast for a result the model itself refused, for this document's clip. */
+        std::string refusal (const model::EditResult& refused) const { return refusalText (refused, false, 0, elsewhere()); }
+
+        /** M8.5: what the other patterns of the bank hold (nothing for a clip on its own). */
+        model::BankLoad elsewhere() const;
+
+    protected:
+        /** With readLock held: another pattern of the bank holds a note with this id (the live template's). */
+        virtual bool heldElsewhere (const std::string& noteId) const;
+
         EditOutcome accept (model::EditResult r);
         void writeAtomics (const state::InstState& s) noexcept;
         void dropGoneTemplateLocked (const model::Clip& c);   // with readLock held (A4)
@@ -181,5 +196,9 @@ namespace sl::doc
         std::size_t bytes = 0;
         NonParamState np;
         RollState roll;
+
+        // M8.5, for BankDocument (under readLock)
+        bool placeholder = false;     // the clip is what an empty slot shows: no edit has made it a pattern yet
+        model::BankLoad others;       // what the other patterns hold
     };
 }

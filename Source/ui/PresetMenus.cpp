@@ -27,6 +27,23 @@ namespace sl::ui
             return name == "Scatter 1/8T" ? std::string ("Scatter 1/8 triplet") : name;
         }
 
+        const char* nounOf (state::PresetKind kind)
+        {
+            return kind == state::PresetKind::kit ? "kit" : "preset";
+        }
+
+        /** "All 3 patterns", "The pattern", "No patterns yet" */
+        juce::String patternsOf (const StrandLockProcessor& p)
+        {
+            int used = 0;
+            const auto bank = p.getDocument().bank();
+            for (const auto& slot : bank.slots)
+                used += slot.used() ? 1 : 0;
+            if (used < 2)
+                return used == 1 ? "The pattern" : "No patterns yet";
+            return "All " + juce::String (used) + " patterns";
+        }
+
         /** "4 bars, 26 notes" */
         std::string clipSize (int bars, std::size_t notes)
         {
@@ -80,7 +97,6 @@ namespace sl::ui
           regionButton (t, "Just the Region"),
           linkButton (t, "Link only")
     {
-        linkOnly.setTooltip ("The preset names the sound file and holds no copy of it: the file has to stay where it is");
         linkOnly.setClickingTogglesState (false);
         linkOnly.onClick = [this]
         {
@@ -89,11 +105,8 @@ namespace sl::ui
         };
         saveButton.onClick = [this] { save(); };
         cancelButton.onClick = [this] { close(); };
-        wholeButton.setTooltip ("The preset holds the whole file, so it plays on any computer");
         wholeButton.onClick = [this] { finish (StrandLockProcessor::PresetKeep::wholeFile); };
-        regionButton.setTooltip ("The preset holds the Region and up to 1 s either side, as 24-bit FLAC");
         regionButton.onClick = [this] { finish (StrandLockProcessor::PresetKeep::region); };
-        linkButton.setTooltip (linkOnly.getTooltip());
         linkButton.onClick = [this] { finish (StrandLockProcessor::PresetKeep::linkOnly); };
         for (auto* b : { &linkOnly, &saveButton, &cancelButton, &wholeButton, &regionButton, &linkButton })
             addChildComponent (*b);
@@ -108,12 +121,18 @@ namespace sl::ui
         if (parent == nullptr)
             return;
         kind = k;
+        // the same switch and answers, in the words of what is saved
+        const juce::String what (nounOf (kind));
+        linkOnly.setTooltip ("The " + what + " names the sound file and holds no copy of it: the file has to stay where it is");
+        linkButton.setTooltip (linkOnly.getTooltip());
+        wholeButton.setTooltip ("The " + what + " holds the whole file, so it plays on any computer");
+        regionButton.setTooltip ("The " + what + " holds the Region and up to 1 s either side, as 24-bit FLAC");
         asking = false;
         anchor = parent->getLocalArea (&from, from.getLocalBounds());
         linkOnly.setToggleState (false, juce::dontSendNotification);
 
         name = std::make_unique<NameBox> (theme);
-        name->setTitle ("Preset name");
+        name->setTitle (kind == state::PresetKind::kit ? "Kit name" : "Preset name");
         name->setFont (Theme::px (13.0f));
         name->setIndents (7, 6);
         name->setPopupMenuEnabled (false);
@@ -160,27 +179,28 @@ namespace sl::ui
         update();
     }
 
-    juce::String PresetSaveBox::planText (const StrandLockProcessor::PresetPlan& plan, bool link)
+    juce::String PresetSaveBox::planText (const StrandLockProcessor::PresetPlan& plan, bool link, const char* what)
     {
         using Sound = StrandLockProcessor::PresetSound;
+        const juce::String the = "the " + juce::String (what), The = "The " + juce::String (what);
         if (plan.sound == Sound::builtIn)
-            return "\"" + utf8 (plan.name) + "\" is a built-in sound, so the preset plays on any computer as it is.";
+            return "\"" + utf8 (plan.name) + "\" is a built-in sound, so " + the + " plays on any computer as it is.";
         if (plan.sound == Sound::loading)
             return "A sound is still loading.";
         if (plan.sound == Sound::missing)
-            return "\"" + utf8 (plan.name) + "\" was not found, so the preset can only name it.";
+            return "\"" + utf8 (plan.name) + "\" was not found, so " + the + " can only name it.";
         if (link)
-            return "The preset names \"" + utf8 (plan.name) + "\" and holds no copy of it. The file has to stay where it is.";
+            return The + " names \"" + utf8 (plan.name) + "\" and holds no copy of it. The file has to stay where it is.";
         switch (plan.sound)
         {
             case Sound::whole:
-                return "The preset holds \"" + utf8 (plan.name) + "\" (" + megabytes (plan.bytes) + "), so it plays on any computer.";
+                return The + " holds \"" + utf8 (plan.name) + "\" (" + megabytes (plan.bytes) + "), so it plays on any computer.";
             case Sound::ask:
                 return "\"" + utf8 (plan.name) + "\" is " + megabytes (plan.bytes) + ": Save asks how much of it to keep.";
             case Sound::region:
-                return "\"" + utf8 (plan.name) + "\" is " + megabytes (plan.bytes) + ", so the preset holds the Region and up to 1 s either side.";
+                return "\"" + utf8 (plan.name) + "\" is " + megabytes (plan.bytes) + ", so " + the + " holds the Region and up to 1 s either side.";
             case Sound::kept:
-                return "The preset holds the copy of \"" + utf8 (plan.name) + "\" that plays now, so it plays on any computer.";
+                return The + " holds the copy of \"" + utf8 (plan.name) + "\" that plays now, so it plays on any computer.";
             case Sound::builtIn:
             case Sound::missing:
             case Sound::loading:
@@ -193,7 +213,8 @@ namespace sl::ui
     {
         const auto plan = processor.getPresetPlan();
         shownFor = contents();
-        const bool sound = kind == state::PresetKind::sound;
+        const bool kit = kind == state::PresetKind::kit;
+        const bool sound = kind == state::PresetKind::sound || kit;   // it has a sound in it
         const auto legal = state::legalPresetName (getName());
         if (asking && plan.sound != StrandLockProcessor::PresetSound::ask)
             asking = false;   // another sound came in meanwhile
@@ -201,10 +222,12 @@ namespace sl::ui
         // A built-in sound, and a missing one, leave nothing to choose.
         const bool canLink = sound && ! asking && plan.sound != StrandLockProcessor::PresetSound::builtIn
                           && plan.sound != StrandLockProcessor::PresetSound::missing && plan.sound != StrandLockProcessor::PresetSound::loading;
-        title = asking ? "Save \"" + legal + "\"" : juce::String (sound ? "Save this sound as my preset" : "Save these notes as my clip preset");
+        title = asking ? "Save \"" + legal + "\"" : juce::String (kit ? "Save the whole instrument as my kit" : sound ? "Save this sound as my preset" : "Save these notes as my clip preset");
         if (asking)
             text = "\"" + utf8 (plan.name) + "\" is " + megabytes (plan.bytes)
-                 + ". Put the whole file in the preset, so it plays on any computer?";
+                 + ". Put the whole file in the " + nounOf (kind) + ", so it plays on any computer?";
+        else if (kit)
+            text = patternsOf (processor) + ", every setting and the sound. " + planText (plan, canLink && linkOnly.getToggleState(), nounOf (kind));
         else if (sound)
             text = planText (plan, canLink && linkOnly.getToggleState());
         else if (const auto clip = processor.getDocument().current())
@@ -238,7 +261,8 @@ namespace sl::ui
             return clip != nullptr ? clipSize (clip->bars, clip->notes.size()) : std::string();
         }
         const auto plan = processor.getPresetPlan();
-        return std::to_string ((int) plan.sound) + ":" + std::to_string (plan.bytes) + ":" + plan.name;
+        const auto patterns = kind == state::PresetKind::kit ? patternsOf (processor).toStdString() + ":" : std::string();
+        return patterns + std::to_string ((int) plan.sound) + ":" + std::to_string (plan.bytes) + ":" + plan.name;
     }
 
     void PresetSaveBox::place()
@@ -246,7 +270,7 @@ namespace sl::ui
         const auto* parent = getParentComponent();
         if (parent == nullptr)
             return;
-        const int h = kind == state::PresetKind::sound ? soundHeight : clipHeight;
+        const int h = kind == state::PresetKind::clip ? clipHeight : kind == state::PresetKind::kit ? kitHeight : soundHeight;
         const int below = anchor.getBottom() + kGap;
         const int y = below + h + 4 <= parent->getHeight() ? below : anchor.getY() - kGap - h;
         const int x = juce::jlimit (4, juce::jmax (4, parent->getWidth() - boxWidth - 4), anchor.getX());
@@ -340,7 +364,8 @@ namespace sl::ui
 
     void PresetSaveBox::finish (StrandLockProcessor::PresetKeep keep)
     {
-        if (processor.saveSoundPreset (getName(), keep))
+        const bool saving = kind == state::PresetKind::kit ? processor.saveKit (getName(), keep) : processor.saveSoundPreset (getName(), keep);
+        if (saving)
             close();
     }
 
@@ -376,11 +401,18 @@ namespace sl::ui
         processor.loadSoundPresetFile (file);
     }
 
+    void PresetMenus::loadKitFile (const juce::File& file)
+    {
+        toast ("Loading " + file.getFileNameWithoutExtension() + "...", 2600);
+        processor.loadKitFile (file);
+    }
+
     PresetMenus::Menu PresetMenus::makeMenu (state::PresetKind kind, juce::Component& from)
     {
         using roll::MenuItem;
         Menu m;
         const bool sound = kind == state::PresetKind::sound;
+        const bool kit = kind == state::PresetKind::kit;
         const juce::Component::SafePointer<juce::Component> where (&from);
 
         auto action = [&m] (std::function<void()> fn)
@@ -407,9 +439,13 @@ namespace sl::ui
             item.hover = (int) m.hovers.size() - 1;
         };
 
-        // The built-in ones.
-        header (sound ? "Sound presets: your notes stay" : "Clip presets: the sound stays");
-        if (sound)
+        // The built-in ones (there are no built-in kits).
+        header (kit ? "Kits: the sound, every setting and all patterns" : sound ? "Sound presets: your notes stay" : "Clip presets: the sound stays");
+        if (kit)
+        {
+            // the person's own follow under the one header
+        }
+        else if (sound)
         {
             for (const auto& p : model::soundPresets())
             {
@@ -439,7 +475,7 @@ namespace sl::ui
 
         // The person's own files, each with its cross; a click on the cross asks first, in the same place.
         const auto mine = state::listPresets (kind);
-        if (! mine.empty())
+        if (! mine.empty() && ! kit)
         {
             separator();
             header (sound ? "My sound presets" : "My clip presets");
@@ -463,15 +499,17 @@ namespace sl::ui
             else
             {
                 a.label = p.name.toStdString();
-                a.on = sound && processor.isSoundPresetLoaded ("mine:" + p.name.toStdString());
-                a.action = action ([this, sound, file = p.file]
+                a.on = kit ? processor.isKitLoaded (p.name.toStdString()) : sound && processor.isSoundPresetLoaded ("mine:" + p.name.toStdString());
+                a.action = action ([this, sound, kit, file = p.file]
                 {
-                    if (sound)
+                    if (kit)
+                        loadKitFile (file);
+                    else if (sound)
                         loadSoundFile (file);
                     else
                         loadClipFile (file);
                 });
-                if (! sound)
+                if (kind == state::PresetKind::clip)
                     ghost (a, [file = p.file]() -> std::optional<model::Clip>
                     {
                         juce::MemoryBlock bytes;
@@ -492,10 +530,11 @@ namespace sl::ui
             row.row.push_back (std::move (b));
             m.items.push_back (std::move (row));
         }
-        separator();
+        if (! kit || ! mine.empty())
+            separator();
 
         MenuItem save;
-        save.label = std::string (sound ? "Save this sound as my preset" : "Save these notes as my clip preset") + kEllipsis;
+        save.label = std::string (kit ? "Save the whole instrument as my kit" : sound ? "Save this sound as my preset" : "Save these notes as my clip preset") + kEllipsis;
         save.action = action ([this, kind, where]
         {
             if (auto* c = where.getComponent())

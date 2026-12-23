@@ -1030,8 +1030,7 @@ namespace sl::ui::roll
                 if (locked)
                     note->setText ("Notes are locked in this mode. Press 1 Build to divide them.");
                 else if (r.refused)
-                    note->setText (kWarning + "That would make " + str (core::jsNumberToString (r.count)) + " notes; the limit is "
-                                   + juce::String (model::kMaxClipNotes) + ". Divide by less, or select fewer notes.");
+                    note->setText (kWarning + tools.refusal (r) + " Divide by less, or select fewer notes.");
                 else if (by == 1)
                     note->setText ("One piece is the note as it is. Type 2 to 128.");
                 else

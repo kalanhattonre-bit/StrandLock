@@ -195,7 +195,7 @@ void StrandLockEditor::focusLost (juce::Component::FocusChangeType)
 
 //==================================================================================================
 // Drops: a sound file loads as the sound (sl-ui.js: the first file dropped, rooted at C3), a .json or .txt file as a
-// prototype save, a .slsound or .slclip as that preset (M8 W2); the Diagnostics page records every drop (checklist step 6).
+// prototype save, a .slsound or .slclip as that preset (M8 W2), a .slkit as that kit (M8.5); the Diagnostics page records every drop (checklist step 6).
 
 bool StrandLockEditor::isInterestedInFileDrag (const juce::StringArray&) { return true; }
 
@@ -204,6 +204,8 @@ void StrandLockEditor::fileDragEnter (const juce::StringArray& files, int, int)
     const auto first = files.isEmpty() ? juce::String() : files[0].toLowerCase();
     if (first.endsWith (".slsound") || first.endsWith (".slclip"))
         view.showDropOverlay (true, "Drop the preset to load it");
+    else if (first.endsWith (".slkit"))
+        view.showDropOverlay (true, "Drop the kit to load it: it replaces the whole instrument");
     else if (first.endsWith (".json") || first.endsWith (".txt"))
         view.showDropOverlay (true, "Drop a prototype save to bring it in");
     else

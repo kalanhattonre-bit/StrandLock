@@ -551,9 +551,15 @@ namespace sl::doc
         }
         full = true;
         if (! fullSaid && host.toast)
-            host.toast (clip->notes.size() >= static_cast<std::size_t> (model::kMaxClipNotes)
-                            ? "The clip is full (" + std::to_string (model::kMaxClipNotes) + " notes), so Rec stopped adding notes"
+        {
+            // M8.5: the caps are the whole bank's. A clip that has room itself is full because of the other patterns.
+            const bool clipFull = clip->notes.size() >= static_cast<std::size_t> (model::kMaxClipNotes);
+            const std::string limit = std::to_string (model::kMaxClipNotes) + " notes";
+            host.toast (clipFull ? "The clip is full (" + limit + "), so Rec stopped adding notes"
+                        : out.message.find (std::to_string (model::kMaxClipNotes)) != std::string::npos
+                            ? "The patterns are full (" + limit + " in all), so Rec stopped adding notes"
                             : "The clip is too big for more, so Rec stopped adding notes", 5000);
+        }
         fullSaid = true;
     }
 }

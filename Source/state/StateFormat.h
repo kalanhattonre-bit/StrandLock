@@ -15,7 +15,8 @@
 // holds is unchanged since the load (compared through its encoding). An unknown chunk is always written back.
 // A blob that could not be read at all (newer formatVersion, wrong magic, bad header CRC, totalLength past the
 // end) is written back whole while the project's content is unchanged: every chunk but UIST. UIST is the
-// window's own state (tab, mode, fold, size, theme), so opening the editor or clicking a tab is not an edit.
+// window's own state (tab, mode, fold, size, theme), so opening the editor or clicking a tab is not an edit. For the same
+// reason the selected slot of CLPS (M8.5) does not count: selecting a pattern never replaces what could not be read.
 
 #include <cstddef>
 #include <cstdint>
@@ -49,12 +50,16 @@ namespace sl::state
     inline constexpr std::uint32_t kTagSmpl = fourCC ("SMPL");
     inline constexpr std::uint32_t kTagSaud = fourCC ("SAUD");
     inline constexpr std::uint32_t kTagUist = fourCC ("UIST");
+    inline constexpr std::uint32_t kTagClps = fourCC ("CLPS");   // M8.5: the pattern bank (slot 1 is CLIP)
 
     // The one table of limits (PLUGIN-PLAN 3): the decoder refuses past them, every edit stays under them.
     inline constexpr std::size_t kMiB = 1024 * 1024;
     inline constexpr std::size_t kMaxClipBytes = 32 * kMiB;
     inline constexpr std::size_t kMaxSaudBytes = 50'000'000;
     inline constexpr std::size_t kMaxOtherChunkBytes = 1 * kMiB;
+    // M8.5: the clips of CLPS count against kMaxClipBytes with CLIP's (the bank's caps). Its own fields and the names (at most
+    // 4.2 KB) come on top, so a bank the edits accept always loads again.
+    inline constexpr std::size_t kMaxClpsBytes = kMaxClipBytes + 64 * 1024;
     inline constexpr std::size_t kMaxTotalBytes = 32 * kMiB + 50'000'000 + 4 * kMiB;
     inline constexpr std::size_t kMaxStr8 = 255;
     inline constexpr std::size_t kMaxStr16 = 4096;
@@ -183,11 +188,11 @@ namespace sl::state
     inline PayloadPtr payload (Bytes b) { return std::make_shared<const Bytes> (std::move (b)); }
 
     /** The tags this version writes, in the order it writes them into a new container (plan 3's table order). */
-    inline constexpr std::uint32_t kWrittenTags[] = { kTagParm, kTagInst, kTagClip, kTagSmpl, kTagSaud, kTagUist };
+    inline constexpr std::uint32_t kWrittenTags[] = { kTagParm, kTagInst, kTagClip, kTagSmpl, kTagSaud, kTagUist, kTagClps };
 
-    /** A tag this version writes only while it has a payload for it (M7: SAUD, the sound kept in the project). A
-        missing or null payload for it means "none": no chunk is written. */
-    constexpr bool isOptionalTag (std::uint32_t tag) noexcept { return tag == kTagSaud; }
+    /** A tag this version writes only while it has a payload for it (M7: SAUD, the sound kept in the project; M8.5: CLPS, for a
+        bank that is more than one pattern on Follow song). A missing or null payload for it means "none": no chunk is written. */
+    constexpr bool isOptionalTag (std::uint32_t tag) noexcept { return tag == kTagSaud || tag == kTagClps; }
 
     /** The chunk version this version writes for a tag. */
     std::uint16_t writtenVersion (std::uint32_t tag) noexcept;
@@ -244,6 +249,9 @@ namespace sl::state
             changes one of the others, so a SAUD that arrives by itself never replaces a blob kept whole (fix pass
             M7R-SST-6). */
         static bool isProjectContent (std::uint32_t tag) noexcept;
+
+        /** The same part of the state: the payloads are equal, but for the selected slot of CLPS. */
+        static bool sameContent (std::uint32_t tag, const PayloadPtr& a, const PayloadPtr& b);
 
         /** Whole blob: every content payload of now equals the one right after the load. */
         bool contentUnchanged (const Payloads& now) const;
