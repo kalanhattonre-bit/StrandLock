@@ -16,7 +16,7 @@ namespace sl::engine
 {
     std::int64_t Voice::chaseBegin (std::int64_t kNow) noexcept
     {
-        std::int64_t kk = ctx->clock->kOf (U);
+        std::int64_t kk = clock->kOf (U);
         const std::int64_t maxSpan = static_cast<std::int64_t> (kChaseMaxTicks) * kCtrl;
         if (kNow - kk > maxSpan)
             kk = kNow - maxSpan;   // very long notes: the far past is approximate
@@ -106,7 +106,7 @@ namespace sl::engine
 
     void Voice::ffChain (std::int64_t kk) noexcept
     {
-        const Clock& C = *ctx->clock;
+        const Clock& C = *clock;
         const double u = C.uAt (kk);
         for (int guard = 0; guard < 64; ++guard)
         {

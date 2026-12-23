@@ -36,7 +36,9 @@ namespace sl::engine
     {
         double sr = kDefaultSampleRate;       // E.sr
         const core::Inst* inst = nullptr;     // E.inst: the instrument the voices read at their next tick
-        const Clock* clock = nullptr;         // E's clock (uAt, kOf, loopBeat, songBeat, effLen, Lb, bpm)
+        const Clock* clock = nullptr;         // E's clock (uAt, kOf, loopBeat, songBeat, effLen, Lb, bpm): new clip voices take it
+        const Clock* liveClock = nullptr;     // M8.5: the clock of the keys played live (null: the same one)
+        std::uint8_t slot = 0;                // M8.5: the pattern the clip scheduler plays: new clip voices take it
         double wheel[2] = { 0, 0 };           // E.wheel: mod1, mod2 values 0..1
         bool wheelTouched[2] = { false, false };
         double bend = 0;                      // E.bend: -1..1
@@ -139,6 +141,10 @@ namespace sl::engine
 
         void release() noexcept;
         void steal() noexcept;
+
+        /** M8.5: the voice's pattern is let go or replaced. It fades out as at a note-off, on a clock of its own: the engine's
+            clock goes on with the next pattern, and the last 60 ms of this note must not follow it there. */
+        void letGo() noexcept;
 
         /** M8.5 (7.11 decision 7): the envelope step of a fade that takes seconds, or beats when that is shorter (0 = no
             limit in beats), at the tempo of the moment. */
@@ -249,6 +255,10 @@ namespace sl::engine
         // State (the JS fields). Public: the engine reads and writes them as the JS engine does.
 
         VoiceContext* ctx = nullptr;
+        const Clock* clock = nullptr;           // the clock this voice's beats are read from: the engine's, or ownClock
+        Clock ownClock;                         // letGo: the engine's clock as it was then
+        bool detached = false;                  // letGo was called: the voice follows no newer snapshot
+        std::uint8_t slot = 0;                  // clip voices: the pattern whose snapshot it reads
         VoiceSource src;
         const core::Snapshot* snap = nullptr;   // clip voices: the version the note is in
         std::uint64_t snapEpoch = 0;

@@ -85,6 +85,7 @@ namespace sl::engine
     //==============================================================================================
     // The plugin's additions (PLUGIN-PLAN 1.2, 1.8, 2.3, 8.2).
 
+    inline constexpr int kPatternSlots = 16;     // M8.5: the pattern bank (model::kBankSlots), one snapshot each
     inline constexpr int kMaxPolyphony = 32;     // inst.polyphony is 1..32: voices that are not stealing
     inline constexpr int kVoicePool = 64;        // preallocated Voice objects: 32 playable + room for steal tails
     inline constexpr int kMaxStarts = 256;       // scanStarts' fixed array per 32-sample segment (more are deferred)

@@ -26,6 +26,18 @@ namespace sl::doc
         return stateLocked();
     }
 
+    BankVersion BankDocument::bankVersion() const
+    {
+        const std::lock_guard<std::mutex> reading (readLock);
+        BankVersion b;
+        for (std::size_t i = 0; i < b.clips.size(); ++i)
+            b.clips[i] = i == static_cast<std::size_t> (at) ? clip : stored.slots[i].clip;
+        b.play = BankPlaySettings::of (stored, at);
+        b.clipVersion = ver;
+        b.change = ver + holds;   // both only grow
+        return b;
+    }
+
     int BankDocument::selectedSlot() const
     {
         const std::lock_guard<std::mutex> reading (readLock);
@@ -95,6 +107,7 @@ namespace sl::doc
             loads = measured;
             others = rest;
             at = to;
+            ++holds;
             placeholder = ! next.slots[toIndex].used();
             clip = shown;
             bytes = size;
@@ -117,6 +130,8 @@ namespace sl::doc
         }
         if (v != 0 && onClipChanged)
             onClipChanged (shown, v);
+        else if (v == 0 && onBankChanged)
+            onBankChanged();
     }
 
     bool BankDocument::heldElsewhere (const std::string& noteId) const

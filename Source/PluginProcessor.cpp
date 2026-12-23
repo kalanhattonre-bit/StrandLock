@@ -146,7 +146,9 @@ StrandLockProcessor::StrandLockProcessor()
     sampleManager->onPendingReady = [this] { triggerAsyncUpdate(); };
     sampleManager->onJobDone = [this] { triggerAsyncUpdate(); };
     sampleManager->onCommitted = [this] (const doc::SoundView& v) { textContext.soundSeconds.store (v.seconds()); };
-    clipDoc.onClipChanged = [this] (const model::ClipPtr& c, std::uint64_t v) { publisher->submit (c, v); };
+    // the whole bank, as it is now: only the patterns that changed are compiled
+    clipDoc.onClipChanged = [this] (const model::ClipPtr&, std::uint64_t) { publisher->submit (clipDoc.bankVersion()); };
+    clipDoc.onBankChanged = [this] { publisher->submit (clipDoc.bankVersion()); };
     clipDoc.onLiveTemplateChanged = [this] { publisher->refresh(); };
 
     // Rec (M8 W3): the notes it builds join the clip as edits with no undo step; a pass is one step, which keeps everything
@@ -193,6 +195,7 @@ StrandLockProcessor::~StrandLockProcessor()
 {
     stopTimer();
     clipDoc.onClipChanged = nullptr;
+    clipDoc.onBankChanged = nullptr;
     clipDoc.onLiveTemplateChanged = nullptr;
     clipDoc.onBeforeEdit = nullptr;
     sampleManager.reset();   // stops the worker (it may be making a sound)
@@ -211,6 +214,8 @@ void StrandLockProcessor::prepareToPlay (double sampleRate, int samplesPerBlock)
     engine->setBypass (params::readBypass (paramRefs));
     engine->snapRamps();   // plan 2.3: the first block plays the parameters as they are, with no ramp from the defaults
     hostSync.prepare (engine->sampleRate());
+    patternTriggers.reset();
+    playingSlot.store (-1, std::memory_order_release);
     displayInterval = engine::displayEvery (engine->sampleRate());
     samplesSinceDisplay = 0;
     clipSilenced = false;
@@ -227,7 +232,8 @@ void StrandLockProcessor::prepareToPlay (double sampleRate, int samplesPerBlock)
 
     // From here the audio thread may run: the first acquire () hands the engine the current versions again
     // (Engine::prepare dropped its pointers).
-    snapshots.setPrepared (true);
+    for (auto& s : snapshots)
+        s->setPrepared (true);
     samples.setPrepared (true);
 }
 
@@ -236,7 +242,8 @@ void StrandLockProcessor::releaseResources()
     // The engine first lets go of every version (its voices stop), so the exchanges may free what they like.
     recTap->interrupted();
     engine->forgetVersions();
-    snapshots.setPrepared (false);
+    for (auto& s : snapshots)
+        s->setPrepared (false);
     samples.setPrepared (false);
 }
 
@@ -246,6 +253,7 @@ void StrandLockProcessor::reset()
     recTap->interrupted();
     engine->reset();
     hostSync.reset();
+    patternTriggers.reset();
 }
 
 bool StrandLockProcessor::isBusesLayoutSupported (const BusesLayout& layouts) const
@@ -279,7 +287,39 @@ void StrandLockProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::
 
     // The newest versions (one atomic exchange each), the parameters and the editor's commands.
     auto& eng = *engine;
-    const bool newSnapshot = snapshots.acquire();
+    auto& tap = *recTap;   // M8 W3: Rec's ear between the inputs and the engine
+
+    // M8.5: how the bank plays, then every pattern's newest snapshot (the compiler publishes them in the other order).
+    const auto play = publisher->playSettings();
+    audioSelected = play.selected;
+    std::uint32_t newSnapshots = 0;   // one bit per slot
+    for (std::size_t s = 0; s < snapshots.size(); ++s)
+        if (snapshots[s]->acquire())
+            newSnapshots |= 1u << s;
+
+    // Preview (U5, M6): Kalan's switch, read every block (a click may come at any time).
+    const std::uint32_t previewWord = previewSwitch.read();
+    hostSync.setPreview (host::PreviewSwitch::isOn (previewWord));
+
+    // The transport for this block: the host's, or Preview's own clock while Cubase is stopped.
+    const bool plays = buffer.getNumChannels() >= 2 && n > 0;
+    host::BlockTransport transport;
+    if (plays)
+    {
+        const core::Snapshot* clip = snapshots[(std::size_t) audioSelected]->current();
+        const double clipBeats = clip != nullptr ? (double) std::max (1, clip->bars) * (double) std::max (1, clip->beatsPerBar) : 0.0;
+        transport = hostSync.plan (hostBlock, n, clip != nullptr ? clip->offsetBeats : 0.0, clip == nullptr || clip->loop, clipBeats);
+
+        host::TriggerSettings zone;
+        zone.on = play.triggered;
+        zone.locked = play.locked;
+        zone.zoneStart = play.zoneStart;
+        for (std::size_t s = 0; s < snapshots.size(); ++s)
+            if (const auto* pattern = snapshots[s]->current())
+                zone.offsets[s] = pattern->offsetBeats;
+        patternTriggers.set (zone);
+        patternTriggers.beginBlock (transport, n, eng.sampleRate());
+    }
 
     // Decision 3: while the sound a state load asked for is not there yet, clip notes are silent. Read after the
     // snapshot: a load names its sound before it hands its clip to the compiler, so a block that takes the new
@@ -287,18 +327,18 @@ void StrandLockProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::
     const bool waitingForSound = awaitedSound.load (std::memory_order_acquire) > sampleManager->finishedRequest();
     if (waitingForSound)
         diag.audioWaitingForSound();
-    if (newSnapshot || waitingForSound != clipSilenced)
-    {
-        const bool soundArrived = clipSilenced && ! waitingForSound;
-        clipSilenced = waitingForSound;
-        if (clipSilenced)
-            eng.setSnapshot (nullptr, 0);
-        else
-            eng.setSnapshot (snapshots.current(), snapshots.currentEpoch());
-        // the clip notes under way come in where they are, not at their next start (fix pass HMS-3)
-        if (soundArrived)
-            eng.rechase();
-    }
+    const bool silenceChanges = waitingForSound != clipSilenced;
+    const bool soundArrived = clipSilenced && ! waitingForSound;
+    clipSilenced = waitingForSound;
+    for (std::size_t s = 0; s < snapshots.size(); ++s)
+        if (silenceChanges || (newSnapshots & (1u << s)) != 0)
+            eng.setPattern ((int) s, clipSilenced ? nullptr : snapshots[s]->current(), clipSilenced ? 0 : snapshots[s]->currentEpoch());
+    // Preview plays the selected pattern, whatever Play says.
+    const bool previewing = plays ? transport.previewing : hostSync.isPreviewing();
+    tap.setBankPlay (play.triggered && ! previewing, audioSelected);
+    // the clip notes under way come in where they are, not at their next start (fix pass HMS-3)
+    if (soundArrived)
+        eng.rechase();
     if (samples.acquire())
         eng.setSample (samples.current(), samples.currentEpoch());
 
@@ -309,24 +349,15 @@ void StrandLockProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::
         eng.snapRamps();   // plan 2.3: the first block and a state load play their values at once
     firstBlock = false;
 
-    auto& tap = *recTap;   // M8 W3: Rec's ear between the inputs and the engine
     tap.beginBlock();
 
     doc::UiCommand command;
     while (commands->pop (command))
         applyCommand (command);
 
-    // Preview (U5, M6): Kalan's switch, read every block (a click may come at any time).
-    const std::uint32_t previewWord = previewSwitch.read();
-    hostSync.setPreview (host::PreviewSwitch::isOn (previewWord));
-
-    // The transport (split where a host cycle wraps inside the block, or Preview's own clock while Cubase is
-    // stopped) and the MIDI, each at its own sample.
-    if (buffer.getNumChannels() >= 2 && n > 0)
+    // The transport (split where a host cycle wraps inside the block) and the MIDI, each at its own sample.
+    if (plays)
     {
-        const core::Snapshot* clip = snapshots.current();
-        const double clipBeats = clip != nullptr ? (double) std::max (1, clip->bars) * (double) std::max (1, clip->beatsPerBar) : 0.0;
-        const auto transport = hostSync.plan (hostBlock, n, clip != nullptr ? clip->offsetBeats : 0.0, clip == nullptr || clip->loop, clipBeats);
         if (transport.previewEnded)
         {
             // Cubase plays (or a clip that does not loop ended): the switch goes off, unless a click changed it after
@@ -336,7 +367,8 @@ void StrandLockProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::
             if (off && transport.start.playing)
                 previewStops.fetch_add (1, std::memory_order_acq_rel);
         }
-        const host::MidiSettings settings { nonParam.mod1Cc.load (std::memory_order_relaxed), nonParam.mod2Cc.load (std::memory_order_relaxed), &midiLearn };
+        const host::MidiSettings settings { nonParam.mod1Cc.load (std::memory_order_relaxed), nonParam.mod2Cc.load (std::memory_order_relaxed), &midiLearn,
+                                            &patternTriggers };
         host::MidiRouter::renderBlock (tap, transport, midi, settings, buffer.getWritePointer (0), buffer.getWritePointer (1), n);
     }
     else
@@ -348,13 +380,16 @@ void StrandLockProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::
     shownBend.store ((float) eng.bendNow(), std::memory_order_relaxed);
     shownSustain.store (eng.isSustained(), std::memory_order_relaxed);
     previewPlaying.store (hostSync.isPreviewing(), std::memory_order_release);
+    playingSlot.store (eng.playingPattern(), std::memory_order_release);
     // M7 V4 (plan 7.9 decision 7b): Preview's switch as this block read it, and its clock's beat, for the Diagnostics
     // page and Copy report.
     diag.audioPreview (hostSync.isPreviewOn(), hostSync.isPreviewing(), hostSync.previewBeat());
 
     // The versions the engine still reads (a releasing voice's old note, a stolen voice's old sample) stay;
     // the 10 Hz collect frees the rest.
-    snapshots.setInUse (eng.minEpochInUse (engine::VersionKind::snapshot));
+    const auto snapshotsInUse = eng.snapshotEpochsInUse();
+    for (std::size_t s = 0; s < snapshots.size(); ++s)
+        snapshots[s]->setInUse (snapshotsInUse[s]);
     samples.setInUse (eng.minEpochInUse (engine::VersionKind::sample));
 
     // About 30 display frames a second for the waveform strip (the worklet's rule), and the engine's figures for
@@ -416,6 +451,7 @@ void StrandLockProcessor::applyCommand (const doc::UiCommand& command) noexcept
             break;
         case doc::UiCommandKind::allNotesOff:
             recTap->allNotesOff();
+            patternTriggers.letGo();
             break;
         case doc::UiCommandKind::rawAuditionOn:   // M7 V4: the sound as recorded, held outside the Region
             eng.rawAuditionOn (command.startPos);
@@ -869,7 +905,8 @@ bool StrandLockProcessor::waitForSnapshot (int timeoutMs)
 
 void StrandLockProcessor::collectVersions()
 {
-    snapshots.collect();
+    for (auto& s : snapshots)
+        s->collect();
     samples.collect();
 }
 

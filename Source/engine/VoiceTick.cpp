@@ -40,7 +40,7 @@ namespace sl::engine
     {
         const VoiceContext& E = *ctx;
         const core::Inst& I = *E.inst;
-        const Clock& C = *E.clock;
+        const Clock& C = *clock;
         const SampleData& S = *src.data;
         const double sr = E.sr, Ssr = src.sr, ratio = Ssr / sr;
         const core::NoteSnap& X = *note;
@@ -152,6 +152,8 @@ namespace sl::engine
                     // the clip loops with tieAcrossLoop on (Clock::ties)
                     const bool wraps = rn.chain.nextWraps;
                     const core::NoteSnap* nx = wraps && ! C.ties() ? nullptr : snapshotNote (snap, rn.chain.nextIndex);
+                    if (C.once && nx != nullptr && nx->s >= C.Lb)
+                        nx = nullptr;   // M8.5: a pattern that plays once has no notes past its end
                     const double Un = nx != nullptr ? nx->s + static_cast<double> (wraps ? m + 1 : m) * C.Lb : 0;
                     if (nx != nullptr && (wraps || nx->s > X.s) && Un <= Uend + 4.5 && u < Un + 0.05)
                     {

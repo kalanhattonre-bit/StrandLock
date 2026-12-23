@@ -52,6 +52,9 @@ namespace sl::engine
                             std::int64_t kStart, std::uint64_t voiceSerial) noexcept
     {
         ctx = &context;
+        clock = voiceKind == VoiceKind::live && context.liveClock != nullptr ? context.liveClock : context.clock;
+        detached = false;
+        slot = context.slot;
         src = source;
         kind = voiceKind;
         U = startBeat;
@@ -316,10 +319,21 @@ namespace sl::engine
             st = EnvStage::release;
     }
 
+    void Voice::letGo() noexcept
+    {
+        if (! detached)
+        {
+            ownClock = *clock;
+            clock = &ownClock;
+            detached = true;
+        }
+        release();
+    }
+
     double Voice::fadeStep (double seconds, double beats) const noexcept
     {
         const double own = 1 / (seconds * ctx->sr);
-        const double samples = beats > 0 && ctx->clock->db > 0 ? beats / ctx->clock->db : 0;
+        const double samples = beats > 0 && clock->db > 0 ? beats / clock->db : 0;
         if (! (samples > 0))
             return own;
         return jsMax (own, jsMin (1, 1 / samples));   // a fade is one sample at least

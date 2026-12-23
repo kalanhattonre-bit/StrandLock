@@ -61,9 +61,11 @@ namespace sl::test::render
 
     /** M7 V4 (the fast-reads rows): the case's sound with its octave levels built, as the SampleManager's worker builds
         them, and the engine's switch for them. The defaults render as M2 and M3 did: no levels at all.
-        M8 W1 (F3): tieAcrossLoop on for the case's clips and raw snapshots (off by default: the parity setting). */
+        M8 W1 (F3): tieAcrossLoop on for the case's clips and raw snapshots (off by default: the parity setting).
+        M8.5 P3: bankSlot (0 .. 15): the clip is this pattern of a full bank on Follow song, the selected one. -1: no bank. */
     struct FixtureOptions
     {
+        int bankSlot = -1;
         bool buildLevels = false;
         bool levelsOn = true;
         bool tieAcrossLoop = false;

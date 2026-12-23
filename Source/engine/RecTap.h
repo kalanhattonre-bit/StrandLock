@@ -12,6 +12,9 @@
 // Those follow the engine's own rules (Engine::setTransport): a beat more than 0.1 beat off is a jump, a Cubase cycle that
 // fits the clip is not.
 //
+// M8.5: a trigger note is no key, so it is never an event. With Play on Triggered the clip's beat is the selected pattern's:
+// its own while a trigger holds it, and else the song's (Engine::recClock). A trigger that moves it is a jump.
+//
 // While Rec is off it costs one test per call. No JUCE, no allocation.
 
 #include "engine/Engine.h"
@@ -115,42 +118,23 @@ namespace sl::engine
 
         void setTransport (const Transport& t) noexcept
         {
-            if (! on)
-            {
-                engine.setTransport (t);
-                return;
-            }
-            const double was = engine.clipBeat(), wasShown = beatNow();
-            engine.setTransport (t);
-            if (! running)
-            {
-                if (engine.isPlaying())
-                    start();
-                return;
-            }
-            if (! engine.isPlaying())
-            {
-                push (RecKind::end, wasShown);
-                running = false;
-                return;
-            }
-            const double now = engine.clipBeat(), length = engine.clipLength();
-            double d = now - was;
-            if (engine.clipLoops())
-                d -= length * std::round (d / length);
-            if (std::abs (d) > 0.1)
-            {
-                aheadOfLoop = false;
-                push (RecKind::jump, wasShown, now);
-            }
-            else if (engine.clipLoops() && now < was - length * 0.5)
-            {
-                wrapped();   // a small step forward over the loop end (a tempo change follows the host)
-            }
-            else if (engine.clipLoops() && now > was + length * 0.5)
-            {
-                aheadOfLoop = true;   // a small step back over it: that loop end was reported already
-            }
+            moving ([this, &t] { engine.setTransport (t); });
+        }
+
+        /** M8.5: Play on Triggered or Follow song, and the selected pattern. */
+        void setBankPlay (bool triggered, int selected) noexcept
+        {
+            moving ([this, triggered, selected] { engine.setBankPlay (triggered, selected); });
+        }
+
+        void triggerPattern (int slot, double beat) noexcept
+        {
+            moving ([this, slot, beat] { engine.triggerPattern (slot, beat); });
+        }
+
+        void releasePattern (int slot) noexcept
+        {
+            moving ([this, slot] { engine.releasePattern (slot); });
         }
 
         void noteOn (double p, double velocity) noexcept
@@ -169,9 +153,9 @@ namespace sl::engine
 
         void allNotesOff() noexcept
         {
-            engine.allNotesOff();
             if (running)
                 push (RecKind::allOff, beatNow());
+            moving ([this] { engine.allNotesOff(); });   // on Triggered the pattern's clock ends with its trigger
         }
 
         void setController (Ctrl controller, double value) noexcept
@@ -204,6 +188,48 @@ namespace sl::engine
 
     private:
         double beatNow() const noexcept { return aheadOfLoop ? 0.0 : engine.clipBeat(); }
+
+        /** A call that may start, stop or move the clip's clock, and what Rec has to know of it. */
+        template <class Change>
+        void moving (Change&& change) noexcept
+        {
+            if (! on)
+            {
+                change();
+                return;
+            }
+            const double was = engine.clipBeat(), wasShown = beatNow();
+            change();
+            if (! running)
+            {
+                if (engine.isPlaying())
+                    start();
+                return;
+            }
+            if (! engine.isPlaying())
+            {
+                push (RecKind::end, wasShown);
+                running = false;
+                return;
+            }
+            const double now = engine.clipBeat(), length = engine.clipLength();
+            double d = now - was;
+            if (engine.clipLoops())
+                d -= length * std::round (d / length);
+            if (std::abs (d) > 0.1)
+            {
+                aheadOfLoop = false;
+                push (RecKind::jump, wasShown, now);
+            }
+            else if (engine.clipLoops() && now < was - length * 0.5)
+            {
+                wrapped();   // a small step forward over the loop end (a tempo change follows the host)
+            }
+            else if (engine.clipLoops() && now > was + length * 0.5)
+            {
+                aheadOfLoop = true;   // a small step back over it: that loop end was reported already
+            }
+        }
 
         void start() noexcept
         {

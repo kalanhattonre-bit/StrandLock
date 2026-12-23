@@ -27,8 +27,8 @@ namespace sl::engine
     void Engine::fillDisplay (DisplayFrame& frame) noexcept
     {
         frame.sampleTime = k;
-        frame.beat = clock.songBeat (k);
-        frame.playing = clock.playing;
+        frame.beat = clipBeat();        // M8.5: the selected pattern's beat on Triggered too (recClock)
+        frame.playing = isPlaying();
         int nv = 0, ng = 0;
         if (src != nullptr)
             for (int i = 0; i < numVoices && nv < kDisplayVoices; ++i)

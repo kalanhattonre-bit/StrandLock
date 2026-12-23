@@ -12,15 +12,21 @@
 //   CC120, CC123              allNotesOff ()
 //   pitch wheel               setController (bend, (v - 8192) / 8192 below centre, / 8191 above: full up is +1)
 //
+// M8.5, with Play on Triggered (PatternTriggers): a note of the trigger zone starts its pattern (triggerPattern) and its note-off
+// lets it go (releasePattern). Its velocity is not used, and it is no key: Rec, MIDI Learn and the live template never see it.
+// Every other note is a key as above. The transport then also carries the held pattern's beat.
+//
 // Everything else is ignored. While MIDI Learn is armed (M8) the first CC that has no fixed use is learned instead of
 // played (MidiLearn below). JUCE's VST3 wrapper turns Cubase's controller parameters back into 7-bit MIDI, so a CC is one
 // byte of value (risks 6.4).
 //
 // Written against the engine's public API as a template, so the tests pass a recording fake: Sink needs
 // setTransport (const engine::Transport&), noteOn (double, double), noteOff (double), allNotesOff (),
-// setController (engine::Ctrl, double) and process (float*, float*, int). Audio thread: no allocation.
+// setController (engine::Ctrl, double), triggerPattern (int slot, double beat), releasePattern (int slot) and
+// process (float*, float*, int). Audio thread: no allocation.
 
 #include "HostSync.h"
+#include "PatternTriggers.h"
 
 #include "engine/Engine.h"
 
@@ -77,6 +83,7 @@ namespace sl::host
         int mod1Cc = 1;
         int mod2Cc = 2;
         MidiLearn* learn = nullptr;
+        PatternTriggers* triggers = nullptr;   // M8.5: the trigger zone (none: every note is a key)
     };
 
     /** The pitch wheel's 14-bit value as the engine's bend: -1 at 0, 0 at 8192, exactly +1 at 16383. */
@@ -89,25 +96,35 @@ namespace sl::host
     class MidiRouter
     {
     public:
-        /** One MIDI message (status byte first). */
+        /** One MIDI message (status byte first), at sample `at` of the block. */
         template <class Sink>
-        static void route (Sink& engine, const std::uint8_t* data, int size, const MidiSettings& settings) noexcept
+        static void route (Sink& engine, const std::uint8_t* data, int size, const MidiSettings& settings, int at = 0) noexcept
         {
             if (data == nullptr || size < 3)
                 return;
             const int type = data[0] & 0xf0;
             const int d1 = data[1] & 0x7f, d2 = data[2] & 0x7f;
+            PatternTriggers* const triggers = settings.triggers;
             switch (type)
             {
                 case 0x90:
-                    if (d2 > 0)
-                        engine.noteOn (static_cast<double> (d1), d2 / 127.0);
-                    else
-                        engine.noteOff (static_cast<double> (d1));
-                    break;
-
                 case 0x80:
-                    engine.noteOff (static_cast<double> (d1));
+                    if (type == 0x90 && d2 > 0)
+                    {
+                        if (triggers == nullptr || ! triggers->takes (d1))
+                            engine.noteOn (static_cast<double> (d1), d2 / 127.0);
+                        else if (const auto start = triggers->press (d1, at))
+                            engine.triggerPattern (start->slot, start->beat);
+                    }
+                    else if (triggers != nullptr && triggers->isDown (d1))
+                    {
+                        if (const int slot = triggers->lift (d1); slot >= 0)
+                            engine.releasePattern (slot);
+                    }
+                    else
+                    {
+                        engine.noteOff (static_cast<double> (d1));   // also a key held since before the zone was here
+                    }
                     break;
 
                 case 0xb0:
@@ -120,7 +137,11 @@ namespace sl::host
                     if (d1 == kSustainCc)
                         engine.setController (engine::Ctrl::sustain, d2 >= 64 ? 1.0 : 0.0);
                     if (d1 == kAllSoundOffCc || d1 == kAllNotesOffCc)
+                    {
                         engine.allNotesOff();
+                        if (triggers != nullptr)
+                            triggers->letGo();
+                    }
                     break;
 
                 case 0xe0:
@@ -159,25 +180,30 @@ namespace sl::host
                 stop.beat = std::numeric_limits<double>::quiet_NaN();
                 engine.setTransport (stop);
             }
-            engine.setTransport (transport.start);
+            engine::Transport start = transport.start;
+            if (settings.triggers != nullptr)
+                start.patternBeat = settings.triggers->beatAtStart();
+            engine.setTransport (start);
             bool wrapped = transport.wrapAt < 0 || transport.wrapAt >= n;
+            auto wrap = [&]
+            {
+                renderTo (transport.wrapAt);
+                engine::Transport over = transport.wrap;
+                if (settings.triggers != nullptr)
+                    over.patternBeat = settings.triggers->beatAtWrap();
+                engine.setTransport (over);
+                wrapped = true;
+            };
             for (const auto meta : midi)
             {
                 const int at = meta.samplePosition < 0 ? 0 : meta.samplePosition > n ? n : meta.samplePosition;
                 if (! wrapped && transport.wrapAt <= at)
-                {
-                    renderTo (transport.wrapAt);
-                    engine.setTransport (transport.wrap);
-                    wrapped = true;
-                }
+                    wrap();
                 renderTo (at);
-                route (engine, meta.data, meta.numBytes, settings);
+                route (engine, meta.data, meta.numBytes, settings, at);
             }
             if (! wrapped)
-            {
-                renderTo (transport.wrapAt);
-                engine.setTransport (transport.wrap);
-            }
+                wrap();
             renderTo (n);
         }
     };

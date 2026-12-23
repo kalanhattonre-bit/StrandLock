@@ -16,11 +16,12 @@
 // which versions are still read, so the message side frees only what nothing reads.
 //
 // The processor's block, in order (plan 1.3; Integration builds it):
-//   if (snapshots.acquire()) engine.setSnapshot (snapshots.current(), snapshots.currentEpoch());
+//   for each pattern: if (snapshots[s].acquire()) engine.setPattern (s, snapshots[s].current(), snapshots[s].currentEpoch());
+//   engine.setBankPlay (triggered, selected);   (one clip alone: engine.setSnapshot does both)
 //   if (samples.acquire())   engine.setSample (samples.current(), samples.currentEpoch());
 //   engine.setInst (ParamBridge::readInst (...)); engine.setBypass (...);
 //   commands, MIDI and transport, each at its sample, with engine.process () for the stretches between;
-//   snapshots.setInUse (engine.minEpochInUse (VersionKind::snapshot));
+//   for each pattern: snapshots[s].setInUse (engine.snapshotEpochsInUse()[s]);
 //   samples.setInUse (engine.minEpochInUse (VersionKind::sample));
 //   every displayEvery (sr) samples: engine.fillDisplay (displaySlot.beginWrite()); displaySlot.endWrite();
 
@@ -48,16 +49,6 @@ namespace sl::engine
 
     /** The two kinds of version the engine reads (minEpochInUse). */
     enum class VersionKind : std::uint8_t { snapshot = 0, sample = 1 };
-
-    /** setTransport's argument (plan 1.10; HostSync makes it once per block and at a cycle wrap inside one). */
-    struct Transport
-    {
-        bool playing = false;
-        double beat = std::numeric_limits<double>::quiet_NaN();   // the song beat at this sample (host ppq minus
-                                                                  // the clip's offsetBeats); NaN = none
-        double bpm = 120.0;                                       // NaN = keep the engine's tempo (JS fin (t.bpm, this.bpm))
-        bool loop = true;                                         // the clip's loop setting
-    };
 
     /** noteOn's options (JS opts). */
     struct NoteOnOpts
@@ -153,8 +144,38 @@ namespace sl::engine
             that is not done follows its note by id (Snapshot::byHash): a note that survived moves the voice to the
             new note at once (U = s + m Lb) and to this epoch; a deleted note's voice releases and keeps reading
             its old note, and its old epoch, until it is done. The engine resolves the "follow the instrument"
-            markers every tick with core::resolve (plan 1.4). */
+            markers every tick with core::resolve (plan 1.4). M8.5: this is the selected pattern's snapshot (setPattern for the
+            selected slot, taken up at once). */
         void setSnapshot (const core::Snapshot* snapshot, std::uint64_t epoch) noexcept;
+
+        //==========================================================================================
+        // M8.5: the pattern bank (PLUGIN-PLAN 1.10 "Triggered play", 4 "M8.5"). Every pattern has its snapshot here, compiled
+        // ahead of time. On Follow song the clip scheduler reads the selected pattern's, and everything is as with one clip. On
+        // Triggered it reads the one a trigger holds, or none. The keys played live, and Rec, then have the song's own clock.
+
+        /** One pattern's snapshot (nullptr = an empty slot). It is looked over here, once; the next setBankPlay takes it up when
+            the slot plays. */
+        void setPattern (int slot, const core::Snapshot* snapshot, std::uint64_t epoch) noexcept;
+
+        /** Triggered play or Follow song, and the selected slot. Takes up what setPattern brought. Turning the switch lets the
+            notes of the clip go; back on Follow song the selected pattern comes in where the song is, through a chase. The
+            processor calls it every block, after its setPattern calls; with nothing new it does nothing. */
+        void setBankPlay (bool triggered, int selected) noexcept;
+
+        /** A trigger's note-on, at the next sample: the pattern before lets go (its notes fade out as at their note-off), and
+            this one starts. beat is where it starts: 0 for Start From the note, the song's place in it for Locked to the song
+            (the notes sounding there come in through the bounded chase; a beat below 0 waits for bar 1). It loops while it is
+            held when its clip loops, and plays once to its end when not. Ignored on Follow song. */
+        void triggerPattern (int slot, double beat = 0.0) noexcept;
+
+        /** The trigger's note-off: the pattern lets go. Nothing when another pattern has taken over. */
+        void releasePattern (int slot) noexcept;
+
+        /** The slot that plays now, or -1: the one a trigger holds (until its end, with its loop off); on Follow song the
+            selected one while the song runs. */
+        int playingPattern() const noexcept;
+
+        bool isTriggered() const noexcept { return triggered; }
 
         /** JS setTransport (plan 1.10). Starting: anchor at beat (0 if NaN), chase pending, the control grid
             restarts here (8.2 #21). Stopping: clip voices release; the free clock continues from beat (or from
@@ -208,8 +229,12 @@ namespace sl::engine
         void resetStats() noexcept;
 
         /** The lowest epoch of that kind the engine still reads: its current snapshot (or sample) and every voice
-            that is not done. rt::kNoEpoch when it reads none (VersionExchange::setInUse clamps that). */
+            that is not done. rt::kNoEpoch when it reads none (VersionExchange::setInUse clamps that). For the snapshots
+            this is the selected pattern's. */
         std::uint64_t minEpochInUse (VersionKind kind) const noexcept;
+
+        /** M8.5: the same for each pattern's snapshots (every slot has its own exchange, with its own epochs). */
+        std::array<std::uint64_t, kPatternSlots> snapshotEpochsInUse() const noexcept;
 
         //==========================================================================================
         // The plugin's additions (plan 2.3, 2.1 #49), audio thread.
@@ -261,11 +286,14 @@ namespace sl::engine
         std::int64_t sampleTime() const noexcept { return k; }
 
         // M8 W3 (RecTap.h): the clock and the live controllers at the next sample to be rendered.
-        bool isPlaying() const noexcept { return clock.playing; }
-        bool clipLoops() const noexcept { return clock.loop; }
-        double clipBeat() const noexcept { return clock.songBeat (k); }   // the clip's beat while playing (JS songBeat)
-        double clipLength() const noexcept { return clock.Lb; }           // beats
-        double tempo() const noexcept { return clock.bpm; }
+        // M8.5: Rec writes into the selected pattern, so on Triggered this is that pattern's clock while a trigger holds it,
+        // and else the song's, as on Follow song.
+        const Clock& recClock() const noexcept { return ! triggered || active == selected ? clock : song; }
+        bool isPlaying() const noexcept { return recClock().playing; }
+        bool clipLoops() const noexcept { return recClock().loop; }
+        double clipBeat() const noexcept { return recClock().songBeat (k); }   // the clip's beat while playing (JS songBeat)
+        double clipLength() const noexcept { return recClock().Lb; }           // beats
+        double tempo() const noexcept { return recClock().bpm; }
         bool isSustained() const noexcept { return sustain; }
         double bendNow() const noexcept { return ctx.bend; }              // -1..1
         /** A mod wheel's value (0 = Mod 1, 1 = Mod 2), NaN while the lanes rule (never moved, or let go). */
@@ -281,8 +309,7 @@ namespace sl::engine
         template <class F>
         void forEachVersionRead (F&& f) const
         {
-            if (snap != nullptr)
-                f (VersionKind::snapshot, static_cast<const void*> (snap), snapEpoch);
+            forEachSnapshotRead ([&f] (int, const core::Snapshot* s, std::uint64_t epoch) { f (VersionKind::snapshot, static_cast<const void*> (s), epoch); });
             if (src != nullptr)
                 f (VersionKind::sample, static_cast<const void*> (src), srcEpoch);
             for (int i = 0; i < numVoices; ++i)
@@ -290,8 +317,6 @@ namespace sl::engine
                 const Voice& v = voiceAt (order[static_cast<std::size_t> (i)]);
                 if (v.done)
                     continue;
-                if (v.kind == VoiceKind::clip && v.snap != nullptr)
-                    f (VersionKind::snapshot, static_cast<const void*> (v.snap), v.snapEpoch);
                 if (v.src.data != nullptr)
                     f (VersionKind::sample, static_cast<const void*> (v.src.data), v.src.epoch);
             }
@@ -300,7 +325,36 @@ namespace sl::engine
                     f (VersionKind::sample, static_cast<const void*> (r.data), r.epoch);
         }
 
+        /** M8.5: the snapshots alone, each with its slot: f (int slot, const core::Snapshot*, std::uint64_t epoch). */
+        template <class F>
+        void forEachSnapshotRead (F&& f) const
+        {
+            if (snap != nullptr)
+                f (static_cast<int> (ctx.slot), snap, snapEpoch);
+            for (int s = 0; s < kPatternSlots; ++s)
+                if (const PatternSlot& p = slots[static_cast<std::size_t> (s)]; p.snap != nullptr)
+                    f (s, p.snap, p.epoch);
+            for (int i = 0; i < numVoices; ++i)
+            {
+                const Voice& v = voiceAt (order[static_cast<std::size_t> (i)]);
+                if (! v.done && v.kind == VoiceKind::clip && v.snap != nullptr)
+                    f (static_cast<int> (v.slot), v.snap, v.snapEpoch);
+            }
+        }
+
     private:
+        /** M8.5: one pattern's snapshot, and what setSnapshot works out of it (setPattern does it once per version, so a
+            trigger only switches). */
+        struct PatternSlot
+        {
+            const core::Snapshot* snap = nullptr;
+            std::uint64_t epoch = 0;
+            int noteCount = 0;                               // notes the JS filter keeps
+            bool searchable = false;                         // every note kept and sorted by s
+            const core::NoteSnap* liveTemplate = nullptr;    // the note live keys follow
+            bool fresh = false;                              // setBankPlay has not seen it yet
+        };
+
         /** M7 V4: one raw audition (rawAuditionOn). It keeps the sound it started on, and that sound's epoch, until it is
             done, as a stolen voice does (8.2 #23). */
         struct RawPlayer
@@ -349,6 +403,11 @@ namespace sl::engine
         Voice& voiceAt (int slot) noexcept { return voicePool[static_cast<std::size_t> (slot)]; }
         const Voice& voiceAt (int slot) const noexcept { return voicePool[static_cast<std::size_t> (slot)]; }
         void releaseClipVoices() noexcept;
+        void letClipGo() noexcept;                 // M8.5: the clip's voices fade out, each on its own clock
+        void playSlot (int slot) noexcept;         // M8.5: the clip scheduler reads this slot (setSnapshot's work)
+        void playNothing() noexcept;               // M8.5: the clip scheduler reads no pattern
+        void endPattern() noexcept;                // M8.5: no trigger is held any more
+        void moveClip (const Transport& transport) noexcept;   // setTransport for the clip scheduler's clock
         void dropReleasedChases() noexcept;
         void compactVoices() noexcept;
         void clearScanState() noexcept;
@@ -396,6 +455,14 @@ namespace sl::engine
         Clock clock;
         const core::Snapshot* snap = nullptr;
         std::uint64_t snapEpoch = 0;
+
+        // M8.5: the bank. snap is always one slot's snapshot, or null. ctx.slot says which.
+        std::array<PatternSlot, kPatternSlots> slots {};
+        bool triggered = false;                 // Play on Triggered
+        int selected = 0;                       // the pattern the roll shows: Follow song plays it, live keys take its template
+        int active = -1;                        // Triggered: the slot a trigger holds
+        Clock song;                             // Triggered: the song's clock, as clock is on Follow song (live keys, Rec)
+
         int noteCount = 0;                      // notes the JS filter keeps (this.notes.length)
         bool notesSearchable = false;           // every note kept and sorted by s: scanStarts may binary search
         const SampleData* src = nullptr;

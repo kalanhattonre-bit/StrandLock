@@ -50,6 +50,9 @@ namespace sl::host
         int wrapAt = -1;             // the first sample after the wrap (1 .. numSamples - 1), or -1
         engine::Transport wrap;
         double beatsPerSample = 0.0; // at the block's tempo (0 while stopped)
+        double songBeat = std::numeric_limits<double>::quiet_NaN();   // M8.5: the host's own position at the first sample, also while
+                                                                      // it is stopped (NaN: it gives none), and where the wrap goes:
+        double wrapSongBeat = 0.0;                                    // PatternTriggers takes a pattern's origin from these
         bool previewing = false;     // the block plays the Preview clock (M6)
         bool previewEnded = false;   // plan turned the Preview switch off itself: the host plays, or the clip ended
         bool restart = false;        // the engine's clock starts again at start.beat: the host plays after a Preview,

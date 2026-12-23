@@ -9,6 +9,7 @@
 //   #21 the control grid counts from the last transport start;
 //   #22 the chase is bounded (EngineSchedule.cpp);
 //   #23 a voice stolen by a sample swap fades on its own sample (VoiceSource).
+// M8.5: the 16 patterns' snapshots and the triggers (setPattern, setBankPlay, triggerPattern, releasePattern).
 // Everything here except prepare () runs on the audio thread: no allocation, no lock, no wait.
 
 #include "engine/Engine.h"
@@ -36,7 +37,7 @@ namespace sl::engine
         smoother.setTarget (core::clampForEngine (core::defaultInst()));
         ctx.sr = sr;
         ctx.inst = &smoother.current();
-        ctx.clock = &clock;
+        ctx.clock = ctx.liveClock = &clock;
         clock.db = 2 / sr;
         budget = budgetFor (sr);
         st.budget = budget;
@@ -66,13 +67,18 @@ namespace sl::engine
         ctx = VoiceContext();
         ctx.sr = sr;
         ctx.inst = &smoother.current();
-        ctx.clock = &clock;
+        ctx.clock = ctx.liveClock = &clock;
         ctx.levels = levelsOn;   // M7 V4: the tests' switch survives prepare
         stopRaw();
         rawSerial = 0;
 
         clock = Clock();
         clock.db = 2 / sr;   // this.db = 2 / this.sr (120 bpm)
+        song = clock;
+        slots.fill (PatternSlot());
+        triggered = false;
+        selected = 0;
+        active = -1;
         snap = nullptr;
         snapEpoch = 0;
         noteCount = 0;
@@ -106,13 +112,16 @@ namespace sl::engine
         numVoices = 0;
         slotUsed.fill (false);
         anyChasing = false;
+        slots.fill (PatternSlot());
+        if (active >= 0)
+            endPattern();
         snap = nullptr;
         snapEpoch = 0;
         ctx.liveTemplate = nullptr;
         noteCount = 0;
         notesSearchable = false;
-        clock.Lb = 16;
-        clock.tie = false;
+        clock.Lb = song.Lb = 16;
+        clock.tie = song.tie = false;
         src = nullptr;
         srcEpoch = 0;
         source = VoiceSource::of (nullptr, 0, sr);
@@ -228,6 +237,8 @@ namespace sl::engine
         numStarts = 0;
         deferActive = false;
         catchUpPending = false;
+        if (active >= 0)
+            endPattern();   // M8.5: the trigger's note-off may never come
         // The clip notes that were sounding come back through a chase at the next sample (their voices are gone).
         pendingChase = clock.playing;
     }
@@ -257,32 +268,123 @@ namespace sl::engine
         smoother.setTarget (core::clampForEngine (next));
     }
 
+    //==============================================================================================
+    // M8.5: the patterns' snapshots, and which one the clip scheduler reads.
+
     void Engine::setSnapshot (const core::Snapshot* snapshot, std::uint64_t epoch) noexcept
     {
-        snap = snapshot;
-        snapEpoch = snapshot != nullptr ? epoch : 0;
-        noteCount = 0;
-        notesSearchable = snapshot != nullptr;
-        double lastS = -std::numeric_limits<double>::infinity();
+        setPattern (selected, snapshot, epoch);
+        setBankPlay (triggered, selected);
+    }
+
+    void Engine::setPattern (int slot, const core::Snapshot* snapshot, std::uint64_t epoch) noexcept
+    {
+        if (slot < 0 || slot >= kPatternSlots)
+            return;
+        PatternSlot p;
+        p.fresh = true;
         if (snapshot != nullptr)
+        {
+            p.snap = snapshot;
+            p.epoch = epoch;
+            p.searchable = true;
+            double lastS = -std::numeric_limits<double>::infinity();
             for (const core::NoteSnap& X : snapshot->notes)
             {
                 if (noteOk (X))
-                    ++noteCount;
+                    ++p.noteCount;
                 else
-                    notesSearchable = false;
+                    p.searchable = false;
                 if (! (X.s >= lastS))
-                    notesSearchable = false;
+                    p.searchable = false;
                 lastS = X.s;
             }
-        // M8 (A4): the note live keys follow. It is always the current snapshot's, which stays alive while the engine
-        // holds it, so a held key follows an edit of the template at once.
-        ctx.liveTemplate = nullptr;
-        if (snapshot != nullptr && snapshot->liveTemplate >= 0 && static_cast<std::size_t> (snapshot->liveTemplate) < snapshot->notes.size())
-        {
-            const core::NoteSnap& T = snapshot->notes[static_cast<std::size_t> (snapshot->liveTemplate)];
-            ctx.liveTemplate = noteOk (T) ? &T : nullptr;
+            // M8 (A4): the note live keys follow. It is always the current snapshot's, which stays alive while the engine
+            // holds it, so a held key follows an edit of the template at once.
+            if (snapshot->liveTemplate >= 0 && static_cast<std::size_t> (snapshot->liveTemplate) < snapshot->notes.size())
+            {
+                const core::NoteSnap& T = snapshot->notes[static_cast<std::size_t> (snapshot->liveTemplate)];
+                p.liveTemplate = noteOk (T) ? &T : nullptr;
+            }
         }
+        slots[static_cast<std::size_t> (slot)] = p;
+    }
+
+    void Engine::setBankPlay (bool nowTriggered, int nowSelected) noexcept
+    {
+        const int sel = nowSelected < 0 ? 0 : nowSelected >= kPatternSlots ? kPatternSlots - 1 : nowSelected;
+        const bool otherMode = nowTriggered != triggered;
+        const bool otherSelected = otherMode || sel != selected || slots[static_cast<std::size_t> (sel)].fresh;
+        if (otherMode)
+        {
+            letClipGo();
+            if (nowTriggered)
+            {
+                song = clock;   // the song goes on for the keys played live and for Rec
+            }
+            else
+            {
+                clock = song;   // the clip follows the song again: what sounds there now is chased
+                clock.once = false;
+            }
+            triggered = nowTriggered;
+            active = -1;
+            ctx.liveClock = triggered ? &song : &clock;
+            for (int i = 0; i < numVoices; ++i)
+            {
+                Voice& v = voiceAt (order[static_cast<std::size_t> (i)]);
+                if (v.kind == VoiceKind::live)
+                    v.clock = ctx.liveClock;
+            }
+            if (triggered)
+                playNothing();
+            pendingChase = clock.playing;
+            playStartK = k;
+            clearScanState();
+        }
+        selected = sel;
+        const PatternSlot& shown = slots[static_cast<std::size_t> (sel)];
+        if (otherSelected)
+            ctx.liveTemplate = shown.liveTemplate;
+        if (! triggered)
+        {
+            if (otherSelected)
+                playSlot (sel);
+        }
+        else
+        {
+            if (otherSelected)
+            {
+                // the song's clock counts the selected pattern's passes, as on Follow song
+                song.Lb = shown.snap != nullptr ? jsMax (1, shown.snap->bars) * jsMax (1, shown.snap->beatsPerBar) : 16;
+                song.tie = shown.snap != nullptr && shown.snap->tieAcrossLoop;
+            }
+            if (active >= 0 && slots[static_cast<std::size_t> (active)].fresh)
+                playSlot (active);   // an edit of the pattern that plays is heard at once
+        }
+        for (PatternSlot& p : slots)
+            p.fresh = false;
+    }
+
+    void Engine::playNothing() noexcept
+    {
+        snap = nullptr;
+        snapEpoch = 0;
+        noteCount = 0;
+        notesSearchable = false;
+        clock.playing = false;
+        clock.once = false;
+    }
+
+    void Engine::playSlot (int slot) noexcept
+    {
+        const PatternSlot& p = slots[static_cast<std::size_t> (slot)];
+        const core::Snapshot* const snapshot = p.snap;
+        snap = snapshot;
+        snapEpoch = p.epoch;
+        noteCount = p.noteCount;
+        notesSearchable = p.searchable;
+        ctx.slot = static_cast<std::uint8_t> (slot);
         // this.Lb = max (1, fin (bars, 4)) x max (1, fin (beatsPerBar, 4))
         const double bars = snapshot != nullptr ? static_cast<double> (snapshot->bars) : 4;
         const double bpb = snapshot != nullptr ? static_cast<double> (snapshot->beatsPerBar) : 4;
@@ -294,8 +396,8 @@ namespace sl::engine
         for (int i = 0; i < numVoices; ++i)
         {
             Voice& v = voiceAt (order[static_cast<std::size_t> (i)]);
-            if (v.kind != VoiceKind::clip || v.done)
-                continue;
+            if (v.kind != VoiceKind::clip || v.done || v.detached)
+                continue;   // (M8.5: a voice let go keeps the version it reads, as a deleted note's does)
             // this.byId.get (v.note.id): the last note with that id that the filter keeps
             const core::NoteSnap* nx = nullptr;
             if (snapshot != nullptr && v.snap != nullptr && v.note != nullptr)
@@ -327,130 +429,170 @@ namespace sl::engine
                 continue;
             }
             v.follow (snapshot, snapEpoch, nx, nx->s + static_cast<double> (v.m) * clock.Lb);   // edited notes follow at once
+            v.slot = ctx.slot;
         }
         dropReleasedChases();
     }
 
+    void Engine::letClipGo() noexcept
+    {
+        for (int i = 0; i < numVoices; ++i)
+        {
+            Voice& v = voiceAt (order[static_cast<std::size_t> (i)]);
+            if (v.kind == VoiceKind::clip && ! v.done)
+                v.letGo();
+        }
+        dropReleasedChases();
+    }
+
+    //==============================================================================================
+    // M8.5: the triggers.
+
+    void Engine::triggerPattern (int slot, double beat) noexcept
+    {
+        if (! triggered || slot < 0 || slot >= kPatternSlots)
+            return;
+        letClipGo();
+        active = slot;
+        playSlot (slot);   // no voice follows into it: letClipGo has let every one go
+        clock.playing = true;
+        clock.bpm = song.bpm;
+        clock.db = song.db;
+        clock.loop = snap == nullptr || snap->loop;
+        clock.once = ! clock.loop;
+        const double from = fin (beat, 0);
+        clock.anchorBeat = clock.wrapped (from);
+        clock.anchorK = k;
+        pendingChase = from > 0;   // at beat 0 nothing sounds yet
+        playStartK = k;
+        gridOrigin = k;            // 8.2 #21: a trigger copied to another place plays the same samples there
+        clearScanState();
+    }
+
+    void Engine::releasePattern (int slot) noexcept
+    {
+        if (triggered && active >= 0 && slot == active)
+            endPattern();
+    }
+
+    void Engine::endPattern() noexcept
+    {
+        letClipGo();
+        active = -1;
+        playNothing();
+        pendingChase = false;
+        clearScanState();
+    }
+
+    int Engine::playingPattern() const noexcept
+    {
+        if (! triggered)
+            return clock.playing ? selected : -1;
+        if (active < 0 || (clock.once && clock.uAt (k) >= clock.Lb))
+            return -1;
+        return active;
+    }
+
+    //==============================================================================================
+
     void Engine::setTransport (const Transport& t) noexcept
     {
-        Clock& C = clock;
-        const bool playing = t.playing;
-        const double bpm = clampJs (fin (t.bpm, C.bpm), 10, 999);
-        const bool loop = t.loop;
-        const double beat = fin (t.beat, std::numeric_limits<double>::quiet_NaN());
-        const bool hasBeat = beat == beat;
-        const double Lb = C.Lb;
-        // 8.2 #4: a negative beat is never wrapped into the clip (JS: loop ? floor-wrap : max (0, b)).
-        // F3 (M8): with the tie on the clock keeps the song's own beat, so the loop passes count from bar 1 and a note
-        // held over the loop end from the pass before a Play or a jump is chased there. The clip's beat, the starts and
-        // the sound are the same either way (every rule compares beats modulo the clip); only the pass numbers differ.
-        const bool tie = C.tie;
-        auto wrap = [loop, Lb, tie] (double x) { return x < 0 || ! loop || tie ? x : x - Lb * std::floor (x / Lb); };
-        const double rate = sr;
-        auto setTempo = [&C, bpm, loop, rate] {
-            C.bpm = bpm;
-            C.db = bpm / 60 / rate;
-            C.loop = loop;
-        };
+        if (! triggered)
+        {
+            moveClip (t);
+            return;
+        }
+        // M8.5: the song's clock follows the host, and the pattern a trigger holds has its own beat
+        const ClockMove moved = song.move (t, sr, k);
+        if (active < 0)
+            return;
+        if (moved.kind == ClockMove::Kind::stopped)
+        {
+            endPattern();   // the host stopped: a pattern stops with it, whether or not its note-off comes
+            return;
+        }
+        Transport p = t;
+        p.playing = true;
+        p.beat = t.patternBeat;
+        p.loop = snap == nullptr || snap->loop;
+        moveClip (p);
+        clock.once = ! clock.loop;
+    }
 
-        if (playing && ! C.playing)
+    void Engine::moveClip (const Transport& t) noexcept
+    {
+        Clock& C = clock;
+        const Clock before = C;
+        const ClockMove moved = C.move (t, sr, k);
+        switch (moved.kind)
         {
-            setTempo();
-            C.anchorBeat = hasBeat ? wrap (beat) : 0;
-            C.anchorK = k;
-            C.playing = true;
-            pendingChase = true;
-            playStartK = k;
-            gridOrigin = k;   // 8.2 #21: the control grid counts from here
-            clearScanState();
-        }
-        else if (! playing && C.playing)
-        {
-            const double was = C.loopBeat (C.uAt (k));
-            C.playing = false;
-            releaseClipVoices();   // stopping releases clip voices
-            setTempo();
-            C.freeBeat0 = hasBeat ? beat : was;
-            C.freeK0 = k;
-            pendingChase = false;
-            clearScanState();
-        }
-        else if (playing)
-        {
-            const double cur = C.uAt (k), curL = C.loopBeat (cur);
-            double d = 0;
-            if (hasBeat)
-            {
-                d = beat - curL;
-                if (loop)
-                    d -= Lb * core::jsRound (d / Lb);
-                if (std::abs (d) > 0.1)
-                {   // a jump: release clip voices and chase at the new place
-                    releaseClipVoices();
-                    setTempo();
-                    C.anchorBeat = wrap (beat);
-                    C.anchorK = k;
-                    pendingChase = true;
-                    playStartK = k;
-                    clearScanState();
-                    return;
-                }
-            }
-            if (bpm == C.bpm && loop == C.loop)
-                return;   // re-sent unchanged: the clock stays exactly as it is
-            // 8.2 #3: a tempo or loop change re-anchors to the host, cur + d. The old clock emitted every start with
-            // kOf (U) < k: a rule keeps those from starting again. The first scan after this starts at once the
-            // starts the new clock has already passed and the old one had not emitted: the notes the clock jumped
-            // over (d > 0), and, at any d, a note in the last fraction of a sample before k when the tempo falls
-            // (the old clock put it at k, the slower new one before k: the JS loses it).
-            if (numRules == kMaxScanRules)
-            {
-                // Full: drop the rule with the lowest horizon. Each rule keeps back every start below its horizon
-                // (less about one of its samples), so the rule with the highest horizon covers it exactly.
-                int lowest = 0;
-                for (int r = 1; r < numRules; ++r)
-                {
-                    const ScanRule& a = rules[static_cast<std::size_t> (r)];
-                    const ScanRule& b = rules[static_cast<std::size_t> (lowest)];
-                    if (a.horizonU - a.db < b.horizonU - b.db)
-                        lowest = r;
-                }
-                for (int r = lowest + 1; r < numRules; ++r)
-                    rules[static_cast<std::size_t> (r - 1)] = rules[static_cast<std::size_t> (r)];
-                --numRules;
-            }
-            ScanRule& rule = rules[static_cast<std::size_t> (numRules++)];
-            rule.anchorBeat = C.anchorBeat;
-            rule.anchorK = C.anchorK;
-            rule.db = C.db;
-            rule.kR = k;
-            rule.horizonU = cur;
-            // the rules keep every start the old clock emitted out of the catch-up, so it may reach back each time
-            const double lowU = cur - 2 * C.db;
-            catchUpLowU = catchUpPending ? jsMin (catchUpLowU, lowU) : lowU;
-            catchUpPending = true;
-            deferActive = false;   // a deferral's keys are samples of the old clock
-            C.anchorBeat = cur + d;
-            C.anchorK = k;
-            setTempo();
-            // a clock moved back leaves the notes that started in the last |d| beats ahead of it: they keep sounding
-            // (their voices would otherwise release at once, by the rule meant for a note edited to start later)
-            const double uNew = cur + d;
-            for (int i = 0; i < numVoices; ++i)
-            {
-                Voice& v = voiceAt (order[static_cast<std::size_t> (i)]);
-                if (v.kind == VoiceKind::clip && ! v.done && v.U > uNew)
-                    v.reanchorSlack = jsMax (v.reanchorSlack, v.U - uNew);
-            }
-        }
-        else
-        {
-            if (! hasBeat && bpm == C.bpm && loop == C.loop)
+            case ClockMove::Kind::none:
                 return;
-            const double was = C.songBeat (k);
-            setTempo();
-            C.freeBeat0 = hasBeat ? beat : was;
-            C.freeK0 = k;
+
+            case ClockMove::Kind::started:
+                pendingChase = true;
+                playStartK = k;
+                gridOrigin = k;   // 8.2 #21: the control grid counts from here
+                clearScanState();
+                return;
+
+            case ClockMove::Kind::stopped:
+                releaseClipVoices();   // stopping releases clip voices
+                pendingChase = false;
+                clearScanState();
+                return;
+
+            case ClockMove::Kind::jumped:   // release clip voices and chase at the new place
+                releaseClipVoices();
+                pendingChase = true;
+                playStartK = k;
+                clearScanState();
+                return;
+
+            case ClockMove::Kind::reanchored:
+                break;
+        }
+
+        // 8.2 #3: a tempo or loop change re-anchored to the host, cur + d. The old clock emitted every start with
+        // kOf (U) < k: a rule keeps those from starting again. The first scan after this starts at once the
+        // starts the new clock has already passed and the old one had not emitted: the notes the clock jumped
+        // over (d > 0), and, at any d, a note in the last fraction of a sample before k when the tempo falls
+        // (the old clock put it at k, the slower new one before k: the JS loses it).
+        if (numRules == kMaxScanRules)
+        {
+            // Full: drop the rule with the lowest horizon. Each rule keeps back every start below its horizon
+            // (less about one of its samples), so the rule with the highest horizon covers it exactly.
+            int lowest = 0;
+            for (int r = 1; r < numRules; ++r)
+            {
+                const ScanRule& a = rules[static_cast<std::size_t> (r)];
+                const ScanRule& b = rules[static_cast<std::size_t> (lowest)];
+                if (a.horizonU - a.db < b.horizonU - b.db)
+                    lowest = r;
+            }
+            for (int r = lowest + 1; r < numRules; ++r)
+                rules[static_cast<std::size_t> (r - 1)] = rules[static_cast<std::size_t> (r)];
+            --numRules;
+        }
+        ScanRule& rule = rules[static_cast<std::size_t> (numRules++)];
+        rule.anchorBeat = before.anchorBeat;
+        rule.anchorK = before.anchorK;
+        rule.db = before.db;
+        rule.kR = k;
+        rule.horizonU = moved.cur;
+        // the rules keep every start the old clock emitted out of the catch-up, so it may reach back each time
+        const double lowU = moved.cur - 2 * before.db;
+        catchUpLowU = catchUpPending ? jsMin (catchUpLowU, lowU) : lowU;
+        catchUpPending = true;
+        deferActive = false;   // a deferral's keys are samples of the old clock
+        // a clock moved back leaves the notes that started in the last |d| beats ahead of it: they keep sounding
+        // (their voices would otherwise release at once, by the rule meant for a note edited to start later)
+        const double uNew = moved.cur + moved.d;
+        for (int i = 0; i < numVoices; ++i)
+        {
+            Voice& v = voiceAt (order[static_cast<std::size_t> (i)]);
+            if (v.kind == VoiceKind::clip && ! v.done && ! v.detached && v.U > uNew)
+                v.reanchorSlack = jsMax (v.reanchorSlack, v.U - uNew);
         }
     }
 
@@ -531,6 +673,8 @@ namespace sl::engine
         dropReleasedChases();
         liveCount = 0;
         rawAuditionOff();   // M7 V4
+        if (active >= 0)
+            endPattern();   // M8.5: a trigger is a note too
     }
 
     void Engine::setController (Ctrl controller, double value) noexcept
@@ -735,33 +879,33 @@ namespace sl::engine
 
     std::uint64_t Engine::minEpochInUse (VersionKind kind) const noexcept
     {
-        std::uint64_t e = rt::kNoEpoch;
         if (kind == VersionKind::snapshot)
+            return snapshotEpochsInUse()[static_cast<std::size_t> (selected)];
+        std::uint64_t e = rt::kNoEpoch;
+        if (src != nullptr && srcEpoch != 0)
+            e = srcEpoch;
+        for (int i = 0; i < numVoices; ++i)
         {
-            if (snap != nullptr && snapEpoch != 0)
-                e = snapEpoch;
-            for (int i = 0; i < numVoices; ++i)
-            {
-                const Voice& v = voiceAt (order[static_cast<std::size_t> (i)]);
-                if (! v.done && v.kind == VoiceKind::clip && v.snap != nullptr && v.snapEpoch != 0 && v.snapEpoch < e)
-                    e = v.snapEpoch;
-            }
+            const Voice& v = voiceAt (order[static_cast<std::size_t> (i)]);
+            if (! v.done && v.src.data != nullptr && v.src.epoch != 0 && v.src.epoch < e)
+                e = v.src.epoch;
         }
-        else
-        {
-            if (src != nullptr && srcEpoch != 0)
-                e = srcEpoch;
-            for (int i = 0; i < numVoices; ++i)
-            {
-                const Voice& v = voiceAt (order[static_cast<std::size_t> (i)]);
-                if (! v.done && v.src.data != nullptr && v.src.epoch != 0 && v.src.epoch < e)
-                    e = v.src.epoch;
-            }
-            for (const RawPlayer& r : raw)   // M7 V4: a raw audition fading on the sound it started on
-                if (r.data != nullptr && r.epoch != 0 && r.epoch < e)
-                    e = r.epoch;
-        }
+        for (const RawPlayer& r : raw)   // M7 V4: a raw audition fading on the sound it started on
+            if (r.data != nullptr && r.epoch != 0 && r.epoch < e)
+                e = r.epoch;
         return e;
+    }
+
+    std::array<std::uint64_t, kPatternSlots> Engine::snapshotEpochsInUse() const noexcept
+    {
+        std::array<std::uint64_t, kPatternSlots> lowest;
+        lowest.fill (rt::kNoEpoch);
+        forEachSnapshotRead ([&lowest] (int slot, const core::Snapshot*, std::uint64_t epoch) {
+            std::uint64_t& e = lowest[static_cast<std::size_t> (slot)];
+            if (epoch != 0 && epoch < e)
+                e = epoch;
+        });
+        return lowest;
     }
 
     void Engine::setRampMs (double ms) noexcept

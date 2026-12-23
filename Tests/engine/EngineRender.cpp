@@ -326,6 +326,17 @@ namespace sl::test::render
             snaps.push_back (compileTied (clip, options.tieAcrossLoop, res));
             e->setSnapshot (snaps.back().get(), ++epoch);
         };
+        if (options.bankSlot >= 0)
+        {   // M8.5: 15 other patterns, all sounding at any moment if anything ever played them
+            model::Clip other = model::newClip (2);
+            for (int i = 0; i < 8; ++i)
+                other.notes.push_back (std::make_shared<const model::Note> (model::mkNote (48 + 3 * i, i, 4, "n" + std::to_string (i))));
+            snaps.push_back (compileTied (other, true, 64));
+            for (int slot = 0; slot < engine::kPatternSlots; ++slot)
+                if (slot != options.bankSlot)
+                    e->setPattern (slot, snaps.back().get(), 1000);
+            e->setBankPlay (false, options.bankSlot);
+        }
         if (c.contains ("clip"))
         {
             model::Clip clip;

@@ -191,11 +191,12 @@ namespace sl::engine
         const auto count = static_cast<std::int32_t> (notes.size());
         const double Lb = clock.Lb;
         const bool loop = clock.loop;
+        const bool cut = loop || clock.once;   // M8.5: a triggered pattern ends at its length with its loop off too
 
         // the JS tests for one note and pass, exactly as written
         auto tryPass = [&] (std::int32_t i, std::int64_t m) {
             const core::NoteSnap& X = notes[static_cast<std::size_t> (i)];
-            if (loop && (X.s >= Lb || X.s < 0))
+            if (cut && (X.s >= Lb || X.s < 0))
                 return;
             std::int64_t mA = 0, mB = 0;
             if (loop)
@@ -221,7 +222,7 @@ namespace sl::engine
                 const core::NoteSnap& X = notes[static_cast<std::size_t> (i)];
                 if (! noteOk (X))
                     continue;
-                if (loop && (X.s >= Lb || X.s < 0))
+                if (cut && (X.s >= Lb || X.s < 0))
                     continue;
                 std::int64_t mA = 0, mB = 0;
                 if (loop)

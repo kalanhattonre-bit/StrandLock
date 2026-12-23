@@ -96,9 +96,53 @@ namespace sl::doc
     }
 
     //==============================================================================================
-    SnapshotPublisher::SnapshotPublisher (rt::VersionExchange<core::Snapshot>& out)
-        : juce::Thread ("StrandLock snapshots"), exchange (out)
+    SnapshotExchanges makeSnapshotExchanges (bool poisonFreed)
     {
+        SnapshotExchanges out;
+        for (auto& e : out)
+            e = std::make_unique<SnapshotExchange> (poisonFreed);
+        return out;
+    }
+
+    std::uint32_t BankPlaySettings::pack() const noexcept
+    {
+        return (triggered ? 1u : 0u) | (locked ? 2u : 0u) | (static_cast<std::uint32_t> (selected & 0xff) << 8)
+             | (static_cast<std::uint32_t> (zoneStart & 0xff) << 16);
+    }
+
+    BankPlaySettings BankPlaySettings::unpack (std::uint32_t word) noexcept
+    {
+        BankPlaySettings s;
+        s.triggered = (word & 1u) != 0;
+        s.locked = (word & 2u) != 0;
+        s.selected = static_cast<int> ((word >> 8) & 0xffu);
+        s.zoneStart = static_cast<int> ((word >> 16) & 0xffu);
+        return s;
+    }
+
+    BankPlaySettings BankPlaySettings::of (const model::Bank& bank, int selectedSlot) noexcept
+    {
+        BankPlaySettings s;
+        s.triggered = bank.playMode() == model::BankPlay::triggered;
+        s.locked = bank.startMode() == model::BankStart::lockedToTheSong;
+        s.zoneStart = std::min (static_cast<int> (bank.triggerZoneStart), model::kMaxTriggerZoneStart);
+        s.selected = model::bankSlot (selectedSlot);
+        return s;
+    }
+
+    //==============================================================================================
+    SnapshotPublisher::SnapshotPublisher (SnapshotExchange& out)
+        : juce::Thread ("StrandLock snapshots")
+    {
+        exchanges[0] = &out;
+        startThread();
+    }
+
+    SnapshotPublisher::SnapshotPublisher (const SnapshotExchanges& out)
+        : juce::Thread ("StrandLock snapshots")
+    {
+        for (std::size_t i = 0; i < out.size(); ++i)
+            exchanges[i] = out[i].get();
         startThread();
     }
 
@@ -111,23 +155,32 @@ namespace sl::doc
     {
         if (clip == nullptr)
             return;
+        BankVersion bank;
+        bank.clips[0] = std::move (clip);
+        bank.clipVersion = bank.change = version;
+        {
+            const std::lock_guard<std::mutex> hold (lock);
+            pendingAlways = true;
+        }
+        submit (std::move (bank));
+    }
+
+    void SnapshotPublisher::submit (BankVersion bank)
+    {
         {
             const std::lock_guard<std::mutex> hold (lock);
             ++st.submitted;
-            if (version < newestSubmitted)
+            if (hasNewest && bank.change < newest.change)
             {
                 // Older than one already handed over (a state load and an edit on two threads can hand their
                 // versions over in the wrong order): it would replace the newer one (fix pass RT2-4).
                 ++st.stale;
                 return;
             }
-            newestSubmitted = version;
             if (hasPending)
                 ++st.skipped;   // the thread never took the one waiting: only the newest is compiled
-            newestClip = clip;
-            pendingClip = std::move (clip);
-            pendingVersion = version;
-            hasPending = true;
+            newest = std::move (bank);
+            hasNewest = hasPending = true;
             ++asked;
         }
         notify();
@@ -137,11 +190,9 @@ namespace sl::doc
     {
         {
             const std::lock_guard<std::mutex> hold (lock);
-            if (newestClip == nullptr)
+            if (! hasNewest)
                 return;   // no clip yet: the first submit asks for the template itself
-            pendingClip = newestClip;
-            pendingVersion = newestSubmitted;
-            hasPending = true;
+            hasPending = pendingAlways = true;
             ++asked;
         }
         notify();
@@ -180,34 +231,26 @@ namespace sl::doc
     {
         while (! threadShouldExit())
         {
-            model::ClipPtr clip;
-            std::uint64_t version = 0, taken = 0;
+            BankVersion bank;
+            bool take = false, always = false;
+            std::uint64_t taken = 0;
             {
                 const std::lock_guard<std::mutex> hold (lock);
                 taken = asked;
                 if (hasPending && ! held)
                 {
-                    clip = std::move (pendingClip);
-                    pendingClip = nullptr;
-                    version = pendingVersion;
-                    hasPending = false;
+                    bank = newest;
+                    always = pendingAlways;
+                    take = true;
+                    hasPending = pendingAlways = false;
                 }
             }
-            if (clip == nullptr)
+            if (! take)
             {
                 wait (-1.0);
                 continue;
             }
-            try
-            {
-                compileAndPublish (clip, version);
-            }
-            catch (...)
-            {
-                // Out of memory, most likely (up to 256 MiB of lane tables). The thread must live on, and the
-                // waits for this version must end (fix pass RT2-3).
-                publishFailed (*clip, version);
-            }
+            compileBank (bank, always);
             {
                 const std::lock_guard<std::mutex> hold (lock);
                 served = taken;
@@ -221,102 +264,208 @@ namespace sl::doc
         failNext.store (true);
     }
 
-    void SnapshotPublisher::publishFailed (const model::Clip& clip, std::uint64_t version)
+    //==============================================================================================
+    // The compiler thread.
+
+    std::size_t SnapshotPublisher::bytesOf (Slot& slot, const model::ClipPtr& clip, int step)
     {
-        // What a clip too detailed to play gets: its settings and no notes, so its notes are silent, not stale.
-        cache.clear();
-        bool silent = false;
-        try
+        if (clip == nullptr || step >= kResolutions)
+            return 0;
+        if (slot.measured != clip)
         {
-            model::Clip empty;
-            empty.bars = clip.bars;
-            empty.beatsPerBar = clip.beatsPerBar;
-            empty.offsetBeats = clip.offsetBeats;
-            empty.loop = clip.loop;
-            empty.tieAcrossLoop = clip.tieAcrossLoop;
-            auto snap = model::compileSnapshot (empty, 8);
-            if (snap != nullptr)
-            {
-                snap->clipVersion = version;
-                exchange.publish (std::move (snap));
-                exchange.collect();
-                silent = true;
-            }
+            slot.measured = clip;
+            slot.known.fill (false);
         }
-        catch (...)
+        const auto i = static_cast<std::size_t> (step);
+        if (! slot.known[i])
         {
-            // still no memory: the snapshot before plays on
+            slot.bytes[i] = slot.sizer.bytesAt (*clip, kSnapshotResolutions[i]);
+            slot.known[i] = true;
         }
-        {
-            const std::lock_guard<std::mutex> hold (lock);
-            ++st.failed;
-            st.publishedVersion = std::max (st.publishedVersion, version);
-            st.lastRes = 0;
-            st.lastTableBytes = 0;
-            st.tooDetailed = silent;
-            st.cachedNotes = 0;
-        }
-        published.notify_all();
+        return slot.bytes[i];
     }
 
-    void SnapshotPublisher::compileAndPublish (const model::ClipPtr& clip, std::uint64_t version)
+    std::array<int, model::kBankSlots> SnapshotPublisher::stepsFor (const BankVersion& bank)
     {
-        const auto t0 = std::chrono::steady_clock::now();
+        std::array<int, model::kBankSlots> steps {};
+        for (std::size_t i = 0; i < steps.size(); ++i)   // each as if it were alone (SnapshotSizer::resolutionFor)
+            while (steps[i] < kResolutions && bytesOf (slots[i], bank.clips[i], steps[i]) > kSnapshotBudgetBytes)
+                ++steps[i];
+
+        // Follow song: the selected pattern plays exactly as the one clip did, whatever the others hold.
+        const std::size_t first = bank.play.triggered ? steps.size() : static_cast<std::size_t> (bank.play.selected);
+        std::size_t room = kSnapshotBudgetBytes;
+        if (first < steps.size())
+            room -= std::min (room, bytesOf (slots[first], bank.clips[first], steps[first]));
+
+        for (int limit = 0; limit < kResolutions; ++limit)
+        {
+            std::size_t total = 0;
+            for (std::size_t i = 0; i < steps.size() && total <= room; ++i)
+                if (i != first)
+                    total += bytesOf (slots[i], bank.clips[i], std::max (steps[i], limit));
+            if (total > room)
+                continue;
+            for (std::size_t i = 0; i < steps.size(); ++i)
+                if (i != first)
+                    steps[i] = std::max (steps[i], limit);
+            return steps;
+        }
+
+        // Too much even at the coarsest: as many patterns as fit, from the first slot on.
+        for (std::size_t i = 0; i < steps.size(); ++i)
+        {
+            if (i == first || steps[i] >= kResolutions)
+                continue;
+            const std::size_t needs = bytesOf (slots[i], bank.clips[i], kResolutions - 1);
+            steps[i] = needs <= room ? kResolutions - 1 : kSilent;
+            room -= steps[i] == kSilent ? 0 : needs;
+        }
+        return steps;
+    }
+
+    void SnapshotPublisher::publishSilence (SnapshotExchange& out, const model::Clip& clip, std::uint64_t version)
+    {
+        // The clip's settings and no notes: silence rather than a stale clip.
+        model::Clip empty;
+        empty.bars = clip.bars;
+        empty.beatsPerBar = clip.beatsPerBar;
+        empty.offsetBeats = clip.offsetBeats;
+        empty.loop = clip.loop;
+        empty.tieAcrossLoop = clip.tieAcrossLoop;
+        if (auto snap = model::compileSnapshot (empty, 8); snap != nullptr)
+        {
+            snap->clipVersion = version;
+            out.publish (std::move (snap));
+            out.collect();
+        }
+    }
+
+    void SnapshotPublisher::compileSlot (Slot& slot, SnapshotExchange& out, const model::ClipPtr& clip, int step, const std::string& liveNote,
+                                         std::uint64_t version)
+    {
         if (failNext.exchange (false))
             throw std::bad_alloc();
 
-        int res = sizer.resolutionFor (*clip);
         std::unique_ptr<core::Snapshot> snap;
         std::size_t bytes = 0;
-        while (res != 0)
+        int at = step;
+        while (at < kResolutions)
         {
-            snap = model::compileSnapshot (*clip, res, &cache, &cache);
+            snap = model::compileSnapshot (*clip, kSnapshotResolutions[at], &slot.cache, &slot.cache);
             bytes = snap != nullptr ? snapshotTableBytes (*snap) : 0;
             if (snap == nullptr || bytes <= kSnapshotBudgetBytes)
                 break;
             // Over the budget after all (the estimate is an upper bound but for floating-point corner cases):
             // one step coarser, and nothing at all past res 8.
-            const auto* at = std::find (std::begin (kSnapshotResolutions), std::end (kSnapshotResolutions), res);
-            res = at + 1 < std::end (kSnapshotResolutions) ? *(at + 1) : 0;
+            ++at;
             snap.reset();
         }
 
-        const bool tooDetailed = res == 0;
-        if (tooDetailed)
+        slot.silent = at >= kResolutions;
+        if (slot.silent)
         {
-            // The clip's settings and no notes: silence rather than a stale clip.
-            model::Clip empty;
-            empty.bars = clip->bars;
-            empty.beatsPerBar = clip->beatsPerBar;
-            empty.offsetBeats = clip->offsetBeats;
-            empty.loop = clip->loop;
-            empty.tieAcrossLoop = clip->tieAcrossLoop;
-            snap = model::compileSnapshot (empty, 8);
-            cache.clear();
+            publishSilence (out, *clip, version);
+            slot.cache.clear();
             bytes = 0;
         }
-
-        if (snap != nullptr)
+        else if (snap != nullptr)
         {
             snap->clipVersion = version;
             // M8 (A4): the note live keys follow, found by its id (gone from the clip, or none picked: no template)
-            if (const auto id = liveTemplate ? liveTemplate() : std::string(); ! id.empty())
-                if (const auto at = std::find (snap->ids.begin(), snap->ids.end(), id); at != snap->ids.end())
-                    snap->liveTemplate = static_cast<std::int32_t> (at - snap->ids.begin());
-            exchange.publish (std::move (snap));
-            exchange.collect();
+            if (! liveNote.empty())
+                if (const auto found = std::find (snap->ids.begin(), snap->ids.end(), liveNote); found != snap->ids.end())
+                    snap->liveTemplate = static_cast<std::int32_t> (found - snap->ids.begin());
+            out.publish (std::move (snap));
+            out.collect();
         }
+        slot.clip = clip;
+        slot.step = step;
+        slot.liveTemplate = liveNote;
+        slot.tableBytes = bytes;
+    }
+
+    void SnapshotPublisher::compileBank (const BankVersion& bank, bool always)
+    {
+        const auto t0 = std::chrono::steady_clock::now();
+        const auto selected = static_cast<std::size_t> (model::bankSlot (bank.play.selected));
+        const std::string liveNote = liveTemplate ? liveTemplate() : std::string();
+        std::uint64_t compiled = 0, failed = 0;
+        std::array<int, model::kBankSlots> steps {};
+        bool measured = false;
+        try
+        {
+            steps = stepsFor (bank);
+            measured = true;
+        }
+        catch (...)
+        {
+            // no memory even to count: each pattern below gets its silence
+        }
+
+        for (std::size_t i = 0; i < slots.size(); ++i)
+        {
+            Slot& slot = slots[i];
+            SnapshotExchange* const out = exchanges[i];
+            model::ClipPtr clip = bank.clips[i];
+            if (clip == nullptr && slot.clip != nullptr)
+                clip = model::emptyPatternClip();   // cleared: its old notes must not play
+            if (out == nullptr || clip == nullptr)
+                continue;
+            const bool same = slot.clip == clip && slot.step == steps[i];
+            if (same && ! (i == selected && (always || slot.liveTemplate != liveNote)))
+                continue;
+            try
+            {
+                if (! measured)
+                    throw std::bad_alloc();
+                compileSlot (slot, *out, clip, steps[i], liveNote, bank.clipVersion);
+                ++compiled;
+            }
+            catch (...)
+            {
+                // Out of memory, most likely (up to 256 MiB of lane tables). The thread must live on, and the
+                // waits for this version must end (fix pass RT2-3). Its notes are silent, not stale, and the next change tries
+                // again.
+                slot.cache.clear();
+                slot.clip = nullptr;
+                slot.tableBytes = 0;
+                slot.silent = true;
+                ++failed;
+                try
+                {
+                    publishSilence (*out, *clip, bank.clipVersion);
+                }
+                catch (...)
+                {
+                    // still no memory: the snapshot before plays on
+                }
+            }
+        }
+        // after the snapshots: a block that sees this also finds them
+        playWord.store (bank.play.pack(), std::memory_order_release);
 
         const double ms = std::chrono::duration<double, std::milli> (std::chrono::steady_clock::now() - t0).count();
         {
             const std::lock_guard<std::mutex> hold (lock);
-            ++st.compiled;
-            st.publishedVersion = std::max (st.publishedVersion, version);
-            st.lastRes = res;
-            st.lastTableBytes = bytes;
+            st.compiled += compiled;
+            st.failed += failed;
+            st.publishedVersion = std::max (st.publishedVersion, bank.clipVersion);
+            const Slot& shown = slots[selected];
+            st.lastRes = shown.silent || shown.step >= kResolutions ? 0 : kSnapshotResolutions[shown.step];
+            st.lastTableBytes = shown.tableBytes;
             st.lastCompileMs = ms;
-            st.tooDetailed = tooDetailed;
-            st.cachedNotes = cache.size();
+            st.cachedNotes = shown.cache.size();
+            st.tooDetailed = false;
+            st.bankTableBytes = 0;
+            for (std::size_t i = 0; i < slots.size(); ++i)
+            {
+                const Slot& slot = slots[i];
+                const bool plays = bank.clips[i] != nullptr;
+                st.slotRes[i] = ! plays || slot.silent || slot.step >= kResolutions ? 0 : kSnapshotResolutions[slot.step];
+                st.bankTableBytes += slot.tableBytes;
+                st.tooDetailed = st.tooDetailed || (plays && slot.silent && (i == selected || bank.play.triggered));
+            }
         }
         published.notify_all();
     }

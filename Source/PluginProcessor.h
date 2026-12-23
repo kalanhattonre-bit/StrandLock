@@ -180,7 +180,11 @@ public:
     bool copyPattern (int slot);
     bool canPastePattern() const noexcept { return copiedPattern.used(); }
 
-    /** How Cubase plays the bank (CLPS). One undo step each. The triggers themselves come with M8.5 P3. */
+    /** The slot that plays now (any thread; as of the last block), or -1: the one a trigger holds, and with Play on Follow song the
+        selected one while the song (or Preview) runs. */
+    int getPlayingPattern() const noexcept { return playingSlot.load (std::memory_order_acquire); }
+
+    /** How Cubase plays the bank (CLPS). One undo step each. */
     PatternOutcome setBankPlay (sl::model::BankPlay play);
     PatternOutcome setBankStart (sl::model::BankStart start);
     PatternOutcome setTriggerZoneStart (int midiNote);   // 0 .. 112
@@ -567,7 +571,7 @@ public:
     sl::engine::Stats getEngineStats() const noexcept { return engine->stats(); }
 
     /** The two hand-offs to the audio thread (for the tests: the exchange test publishes into them directly). */
-    sl::rt::VersionExchange<sl::core::Snapshot>& getSnapshotExchange() noexcept { return snapshots; }
+    sl::rt::VersionExchange<sl::core::Snapshot>& getSnapshotExchange (int slot = 0) noexcept { return *snapshots[(std::size_t) sl::model::bankSlot (slot)]; }
     sl::rt::VersionExchange<sl::engine::SampleData>& getSampleExchange() noexcept { return samples; }
 
     //----------------------------------------------------------------------------------------------
@@ -591,7 +595,7 @@ public:
 
     /** The sample and the snapshot the audio thread took last (read them while it is not processing). */
     const sl::engine::SampleData* getAudioSample() const noexcept { return samples.current(); }
-    const sl::core::Snapshot* getAudioSnapshot() const noexcept { return snapshots.current(); }
+    const sl::core::Snapshot* getAudioSnapshot() const noexcept { return snapshots[(std::size_t) audioSelected]->current(); }
 
 private:
     void parameterValueChanged (int parameterIndex, float newValue) override;
@@ -661,6 +665,9 @@ private:
     // (doc/processorFootprint).
     std::unique_ptr<sl::engine::Engine> engine = std::make_unique<sl::engine::Engine>();
     sl::host::HostSync hostSync;
+    sl::host::PatternTriggers patternTriggers;                  // audio thread (M8.5): the trigger zone, and the held pattern's place in time
+    int audioSelected = 0;                                      // audio thread: the selected slot as the last block read it
+    std::atomic<int> playingSlot { -1 };                        // what getPlayingPattern shows
     std::unique_ptr<sl::engine::DisplaySlot> displaySlot = std::make_unique<sl::engine::DisplaySlot>();
     int displayInterval = sl::engine::displayEvery (48000.0);   // audio thread (set in prepareToPlay)
     int samplesSinceDisplay = 0;                                // audio thread
@@ -690,7 +697,7 @@ private:
 
     // The document and its hand-offs. Declared before the two threads below, so they outlive them.
     sl::doc::BankDocument clipDoc { nonParam };
-    sl::rt::VersionExchange<sl::core::Snapshot> snapshots { kPoisonFreedVersions };
+    sl::doc::SnapshotExchanges snapshots = sl::doc::makeSnapshotExchanges (kPoisonFreedVersions);   // one per pattern (M8.5)
     sl::rt::VersionExchange<sl::engine::SampleData> samples { kPoisonFreedVersions };
     std::unique_ptr<sl::doc::CommandQueue> commands = std::make_unique<sl::doc::CommandQueue>();   // on the heap (6 KB)
     mutable std::mutex historyLock;

@@ -43,6 +43,7 @@ namespace sl::host
         out.start.bpm = tempoOf (host);
         out.start.loop = clipLoop;
         out.start.playing = host.hasPosition && host.playing;
+        out.songBeat = hasPpq ? host.ppq : nan;
 
         if (out.start.playing)
         {
@@ -68,6 +69,7 @@ namespace sl::host
                     out.wrapAt = (int) at;
                     out.wrap = out.start;
                     out.wrap.beat = host.loopStart - offset;
+                    out.wrapSongBeat = host.loopStart;
                 }
             }
         }

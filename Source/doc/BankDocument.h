@@ -19,6 +19,8 @@
 #include "model/Bank.h"
 
 #include <array>
+#include <cstdint>
+#include <functional>
 #include <string>
 
 namespace sl::doc
@@ -41,6 +43,14 @@ namespace sl::doc
         model::Bank bank() const { return state().bank; }
         int selectedSlot() const;
 
+        /** M8.5 P3: the bank as the compiler gets it (SnapshotPublisher): every pattern's clip, how Cubase plays them, and the versions,
+            read together. Two calls never give the same count for two different banks. */
+        BankVersion bankVersion() const;
+
+        /** Called, as onClipChanged is, after a change of the bank that left the selected clip as it is: another pattern, or how
+            the bank plays. */
+        std::function<void()> onBankChanged;
+
         /** The selected pattern becomes this slot's (0 .. 15). False when it is already. A new clip version, no undo step. */
         bool select (int slot);
 
@@ -62,5 +72,6 @@ namespace sl::doc
         model::Bank stored;
         std::array<model::BankLoad, model::kBankSlots> loads {};
         int at = 0;
+        std::uint64_t holds = 0;   // how often hold changed the bank
     };
 }

@@ -14,19 +14,33 @@
 // tables do not fit even at 8 is not compiled: an empty snapshot (the clip's settings, no notes) is published
 // and tooDetailed () says so. ClipDocument refuses an edit that would make such a clip, so only a hand-made
 // state can hold one.
+//
+// M8.5: the whole bank is compiled ahead of time, so that a trigger only switches which snapshot the engine reads. Every
+// pattern has its own exchange, cache and sizer, and only what changed is compiled again. The 16 snapshots together hold at
+// most kSnapshotBudgetBytes too:
+// - on Follow song the selected pattern comes first, at the resolution it would have alone, and the others share what is left
+//   (they do not play);
+// - on Triggered every pattern has the resolution it would have alone, or one coarser limit for all of them when that is too
+//   much. It does not depend on which one is selected. When even the coarsest is too much, patterns are left silent from the
+//   last slot on, and tooDetailed () says so.
+// How the bank plays (BankPlaySettings) is told to the audio thread here too, after the snapshots it needs.
 
 #include "core/Snapshot.h"
+#include "model/Bank.h"
 #include "model/Clip.h"
 #include "model/SnapshotCompiler.h"
 #include "rt/VersionExchange.h"
 
 #include <juce_core/juce_core.h>
 
+#include <array>
 #include <atomic>
 #include <condition_variable>
 #include <cstddef>
 #include <cstdint>
 #include <functional>
+#include <iterator>
+#include <memory>
 #include <mutex>
 #include <string>
 #include <unordered_map>
@@ -63,11 +77,42 @@ namespace sl::doc
     /** The lane-table bytes a compiled snapshot holds (every table's values, as stored). */
     std::size_t snapshotTableBytes (const core::Snapshot& snapshot) noexcept;
 
+    /** One exchange per pattern of the bank. */
+    using SnapshotExchange = rt::VersionExchange<core::Snapshot>;
+    using SnapshotExchanges = std::array<std::unique_ptr<SnapshotExchange>, model::kBankSlots>;
+
+    SnapshotExchanges makeSnapshotExchanges (bool poisonFreed);
+
+    /** How the bank plays, for the audio thread: one word (CLPS play, start and zone, and the selected slot). */
+    struct BankPlaySettings
+    {
+        bool triggered = false;
+        bool locked = false;   // Start: Locked to the song
+        int zoneStart = 0;
+        int selected = 0;
+
+        std::uint32_t pack() const noexcept;
+        static BankPlaySettings unpack (std::uint32_t word) noexcept;
+        static BankPlaySettings of (const model::Bank& bank, int selected) noexcept;
+    };
+
+    /** The bank as the compiler gets it. */
+    struct BankVersion
+    {
+        std::array<model::ClipPtr, model::kBankSlots> clips;   // null = an empty slot; the selected one is never null
+        BankPlaySettings play;
+        std::uint64_t clipVersion = 0;   // the document's version of the selected clip
+        std::uint64_t change = 0;        // counts every change of the bank: an older one never replaces a newer one
+    };
+
     class SnapshotPublisher final : private juce::Thread
     {
     public:
-        /** Starts the compiler thread. */
-        explicit SnapshotPublisher (rt::VersionExchange<core::Snapshot>& out);
+        /** Starts the compiler thread, for one clip (the first slot alone). */
+        explicit SnapshotPublisher (SnapshotExchange& out);
+
+        /** The same for the whole bank. */
+        explicit SnapshotPublisher (const SnapshotExchanges& out);
 
         /** Stops the thread (a compile in progress finishes first). */
         ~SnapshotPublisher() override;
@@ -76,6 +121,13 @@ namespace sl::doc
             thread wakes, takes the newest version handed to it and compiles that one only. A version older than
             one handed over before is dropped (stats ().stale). */
         void submit (model::ClipPtr clip, std::uint64_t version);
+
+        /** The same with the whole bank: the patterns that changed are compiled. */
+        void submit (BankVersion bank);
+
+        /** How the bank plays (any thread, the audio thread's one read a block). The snapshots it needs are published before it.
+            Read it before the exchanges. */
+        BankPlaySettings playSettings() const noexcept { return BankPlaySettings::unpack (playWord.load (std::memory_order_acquire)); }
 
         /** M8 (A4): the id of the note live keys follow, empty for none; asked for on the compiler thread at every
             compile, so a snapshot always holds the newest one. Set it before the first submit. */
@@ -94,14 +146,16 @@ namespace sl::doc
         struct Stats
         {
             std::uint64_t submitted = 0;      // submit calls
-            std::uint64_t compiled = 0;       // compiles made (each one of the newest version at the time)
+            std::uint64_t compiled = 0;       // snapshots compiled (each one of the newest version at the time)
             std::uint64_t skipped = 0;        // versions replaced by a newer one before the thread took them
             std::uint64_t publishedVersion = 0;
-            int lastRes = 0;                  // the resolution of the last compile (0 = too detailed: empty snapshot)
+            int lastRes = 0;                  // the selected clip's resolution (0 = too detailed: empty snapshot)
             std::size_t lastTableBytes = 0;   // its lane tables
             double lastCompileMs = 0.0;
-            bool tooDetailed = false;         // the last clip did not fit even at res 8 (an empty snapshot plays)
-            std::size_t cachedNotes = 0;      // the SnapshotCache after the last compile
+            bool tooDetailed = false;         // it did not fit even at res 8 (an empty snapshot plays), or a pattern a trigger can play
+            std::size_t cachedNotes = 0;      // its SnapshotCache
+            std::array<int, model::kBankSlots> slotRes {};   // M8.5: each pattern's resolution (0: empty, or too detailed)
+            std::size_t bankTableBytes = 0;                  // M8.5: the lane tables of all the snapshots
             std::uint64_t stale = 0;          // versions dropped because a newer one had been handed over (fix pass)
             std::uint64_t failed = 0;         // compiles that threw (out of memory): an empty snapshot played instead
         };
@@ -115,26 +169,45 @@ namespace sl::doc
         void failNextCompile();
 
     private:
-        void run() override;
-        void compileAndPublish (const model::ClipPtr& clip, std::uint64_t version);
-        void publishFailed (const model::Clip& clip, std::uint64_t version);   // after a compile threw
+        static constexpr int kResolutions = static_cast<int> (std::size (kSnapshotResolutions));
+        static constexpr int kSilent = kResolutions;   // the step after the coarsest: no notes
 
-        rt::VersionExchange<core::Snapshot>& exchange;
+        /** What the compiler thread keeps of one pattern. */
+        struct Slot
+        {
+            model::ClipPtr clip;          // what is compiled now, or (failed) null
+            model::ClipPtr measured;      // the clip bytes belongs to
+            std::array<std::size_t, static_cast<std::size_t> (kResolutions)> bytes {};
+            std::array<bool, static_cast<std::size_t> (kResolutions)> known {};
+            int step = kSilent;           // the index of its resolution
+            std::string liveTemplate;     // the live template it was compiled with
+            std::size_t tableBytes = 0;
+            bool silent = false;          // too detailed, or its compile failed
+            model::SnapshotCache cache;
+            SnapshotSizer sizer;
+        };
+
+        void run() override;
+        void compileBank (const BankVersion& bank, bool always);
+        void compileSlot (Slot& slot, SnapshotExchange& out, const model::ClipPtr& clip, int step, const std::string& liveNote, std::uint64_t version);
+        void publishSilence (SnapshotExchange& out, const model::Clip& clip, std::uint64_t version);
+        std::size_t bytesOf (Slot& slot, const model::ClipPtr& clip, int step);
+        std::array<int, model::kBankSlots> stepsFor (const BankVersion& bank);
+
+        std::array<SnapshotExchange*, model::kBankSlots> exchanges {};
+        std::atomic<std::uint32_t> playWord { 0 };
 
         mutable std::mutex lock;                // guards pending*, stats, held; never held while compiling
         std::condition_variable published;
-        model::ClipPtr pendingClip;
-        std::uint64_t pendingVersion = 0;
-        bool hasPending = false;
+        BankVersion newest;                     // the newest bank handed over
+        bool hasNewest = false, hasPending = false;
+        bool pendingAlways = false;             // the selected pattern is compiled again whether it changed or not
         bool held = false;
-        std::uint64_t newestSubmitted = 0;
-        model::ClipPtr newestClip;              // the clip of newestSubmitted, for refresh ()
         std::uint64_t asked = 0, served = 0;    // submits and refreshes taken in, and how many of them are published
         Stats st;
         std::atomic<bool> failNext { false };
 
         // The compiler thread's own.
-        model::SnapshotCache cache;
-        SnapshotSizer sizer;
+        std::array<Slot, model::kBankSlots> slots;
     };
 }
