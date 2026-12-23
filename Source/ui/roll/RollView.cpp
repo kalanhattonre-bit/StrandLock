@@ -1155,7 +1155,7 @@ namespace sl::ui::roll
     bool RollView::isOnBadge (juce::Point<float> at) const
     {
         // the badge and the way to it from the point it stands beside
-        return badge->isVisible() && badge->getBounds().expanded (20).toFloat().contains (at + canvas->getPosition().toFloat());
+        return badge->isVisible() && badge->getBounds().expanded (DivideBadge::reach).toFloat().contains (at + canvas->getPosition().toFloat());
     }
 
     void RollView::showDivide()
@@ -1168,8 +1168,8 @@ namespace sl::ui::roll
             const auto area = canvas->getBounds().reduced (4);
             const auto at = (badgeAt + canvas->getPosition().toFloat()).roundToInt();
             const int w = badge->preferredWidth(), h = DivideBadge::height;
-            const int above = at.y - h - 12;
-            const int y = above >= area.getY() ? above : at.y + 16;
+            const int above = at.y - h - DivideBadge::gap;
+            const int y = above >= area.getY() ? above : at.y + DivideBadge::gap;
             badge->setBounds (juce::jlimit (area.getX(), juce::jmax (area.getX(), area.getRight() - w), at.x + 14),
                               juce::jlimit (area.getY(), juce::jmax (area.getY(), area.getBottom() - h), y), w, h);
         }

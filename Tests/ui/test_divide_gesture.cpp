@@ -567,7 +567,7 @@ SL_TEST ("ui", divideBadgeAndBar)
     const auto canvas = r.roll().getCanvasArea();
     const auto box = badge.getBounds();
     const auto pointer = (at + canvas.getPosition().toFloat()).roundToInt();
-    const bool beside = r.open() && r.count() == 7 && canvas.contains (box) && ! box.contains (pointer) && box.expanded (20).contains (pointer);
+    const bool beside = r.open() && r.count() == 7 && canvas.contains (box) && ! box.contains (pointer) && box.expanded (ui::roll::DivideBadge::reach).contains (pointer);
     const bool still = juce::exactlyEqual (r.geo().scrollX(), x0) && juce::exactlyEqual (r.geo().scrollY(), y0);
     check (beside && still && badge.getCount() == 7, "6 notches over a selected note: a badge with 7 beside the pointer, inside the roll, and the roll does not scroll");
 
@@ -645,6 +645,7 @@ SL_TEST ("ui", divideBadgeAndBar)
         check (false, "the Divide panel has its number box and its button");
         return;
     }
+    const bool whole = field->getWidth() == field->preferredWidth() && field->getWidth() > 90 && field->getHeight() >= 24;
     field->type ("200");
     const bool most = field->getValue() == "128";
     field->type ("5");
@@ -658,7 +659,7 @@ SL_TEST ("ui", divideBadgeAndBar)
     const bool asleep = ! go->isEnabled() && panel->getNote()->getText().contains ("locked");
     r.view().setMode (1);
     r.editor->refreshNow();
-    check (most && five && did && asleep, "the bar's Divide panel: 200 typed is 128; 5 and the button divide both notes by 5; in a lane mode it is asleep and says why");
+    check (whole && most && five && did && asleep, "the bar's Divide panel: 200 typed is 128; 5 and the button divide both notes by 5; in a lane mode it is asleep and says why");
 }
 
 //==================================================================================================

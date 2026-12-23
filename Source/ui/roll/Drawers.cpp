@@ -797,6 +797,8 @@ namespace sl::ui::roll
                 return { g, g->preferredWidth(), kItemHeight, newRow };
             if (auto* t = dynamic_cast<Caption*> (&c))
                 return { t, t->preferredWidth(), kItemHeight, newRow };
+            if (auto* f = dynamic_cast<InspectorField*> (&c))
+                return { f, f->preferredWidth(), kItemHeight, newRow };
             if (auto* box = dynamic_cast<juce::ComboBox*> (&c))
                 return { box, kFieldBoxWidth, kItemHeight, newRow };
             return { &c, c.getWidth(), kItemHeight, newRow };
@@ -987,7 +989,6 @@ namespace sl::ui::roll
                                                                               "How many equal pieces each selected note becomes: 1 to 128"));
                 count->setComponentID ("divide-count");
                 count->setBoxWidth (46);
-                count->setSize (count->preferredWidth(), kItemHeight);
                 count->onCommit = [this] (const juce::String& text) { typed (text); };
                 curves = &own (owned, *this, std::make_unique<SegButtons> (theme, juce::StringArray ("Slice", "Repeat"), 0));
                 curves->getButton (0).setTooltip ("Each piece plays its own part of the note's lines, so together they draw what the note drew");

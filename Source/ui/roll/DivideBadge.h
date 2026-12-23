@@ -54,6 +54,9 @@ namespace sl::ui::roll
         int preferredWidth() const;
         static constexpr int height = 32;
 
+        /** How far above the pointer it stands (clear of the cut lines), and how far around it the pointer may stray on its way. */
+        static constexpr int gap = 20, reach = 26;
+
         void paint (juce::Graphics&) override;
         void resized() override;
 
