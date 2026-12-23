@@ -25,6 +25,7 @@
 #include <algorithm>
 #include <array>
 #include <bit>
+#include <chrono>
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
@@ -474,4 +475,65 @@ SL_TEST ("engine", filterTypesInAVoice)
            fmt ("a 110 Hz saw keeps its bottom in Low-pass (RMS %.3f) and loses it in High-pass (%.3f); Band-pass %.3f", low.rms, high.rms, band.rms));
     const auto open = render (ToneType::low, 0, 1), openRes = render (ToneType::low, 1, 1), openBand = render (ToneType::band, 1, 1);
     check (open.hash == openRes.hash && open.hash == openBand.hash, "with the Tone line fully open Resonance and Band-pass change no bit");
+
+    // a voice that takes its place again 7 samples into a tick (Voice::retakePlace): the filter goes on from there
+    {
+        rig::VoiceRig r;
+        core::Inst I = core::defaultInst();
+        I.engine = core::Engine::tape;
+        I.shape.toneType = ToneType::high;
+        I.shape.toneRes = 1;
+        r.setInst (I);
+        r.setSample (rig::sampleOf (std::vector<float> (96000, 0.25f), 48000.0));
+        rig::RawNote n;
+        n.id = "a";
+        n.l = 0.25;   // 6000 samples: Tone moves far inside one tick
+        auto& toneLane = n.lanes[(std::size_t) core::laneIndex (core::LaneId::tone)];
+        toneLane.set = true;
+        toneLane.fn = [] (double u) { return u; };
+        r.setSnapshot (rig::rawSnapshot ({ n }, 1, false));
+        r.play (120, 0, false);
+        auto& v = r.clip (0);
+        std::vector<float> L (4000), R (4000);
+        r.render (v, L, R, 0, 71 * kCtrl + 7, 256);
+        const auto a = v.toneFilter.playing().lineStart(), b = v.toneFilter.playing().lineEnd();
+        const int at = v.ph;
+        v.retakePlace (71 * kCtrl + 7);
+        const auto c = v.toneFilter.playing().lineStart();
+        const auto here = [at] (double from, double to) { return from + (to - from) * at / kCtrl; };
+        const double off = std::max ({ std::abs (c.g - here (a.g, b.g)), std::abs (c.k - here (a.k, b.k)), std::abs (c.m0 - here (a.m0, b.m0)),
+                                       std::abs (c.m1 - here (a.m1, b.m1)), std::abs (c.m2 - here (a.m2, b.m2)) });
+        check (at == 7 && off < 1e-12 && std::abs (c.g - b.g) > 1e-4,
+               fmt ("a voice taking its place again %d samples into a tick: the filter starts at %d/32 of its line (%.2g away; the line's end is %.2g away)", at, at, off,
+                    std::abs (c.g - b.g)));
+    }
+}
+
+SL_TEST ("engine", filterTypesCost)
+{
+    section ("The Tone filter: what it costs (printed, not judged)");
+
+    const auto time = [] (double type, const OfTime& v, double res)
+    {
+        double best = 1e9;
+        const auto x = sawOf (96000, 48000);
+        for (int pass = 0; pass < 5; ++pass)
+        {
+            ToneFilter f;
+            f.init (48000.0);
+            auto L = x, R = x;
+            const auto t0 = std::chrono::steady_clock::now();
+            for (int i = 0; i < 96000; i += kCtrl)
+            {
+                f.tick (static_cast<ToneType> (static_cast<int> (type)), v (i), res);
+                f.run (L.data() + i, R.data() + i, kCtrl, 0);
+            }
+            best = std::min (best, std::chrono::duration<double> (std::chrono::steady_clock::now() - t0).count());
+        }
+        return best / 192000.0 * 1e9;
+    };
+    const OfTime moving = [] (int i) { return 0.5 + 0.4 * std::sin (i / 3000.0); };
+    const double plain = time (0, moving, 0), held = time (0, always (0.5), 0.5), low = time (0, moving, 0.5), high = time (2, moving, 0.5);
+    note (fmt ("ns a sample a channel, the tick with it: M8.5's low-pass %.1f; with Resonance, held still %.1f, Tone moving %.1f; High-pass moving %.1f", plain, held, low, high));
+    check (plain > 0 && held > 0 && low > 0 && high > 0, "each was measured");
 }

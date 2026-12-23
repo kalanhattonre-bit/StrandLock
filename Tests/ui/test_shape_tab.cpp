@@ -113,7 +113,7 @@ namespace
         model::Clip c = model::newClip (4);
         for (int i = 0; i < 2; ++i)
         {
-            model::Note n = model::mkNote (60 + 4 * i, 2.0 * i, 2.0, "n" + std::to_string (i + 1));
+            model::Note n = model::mkNote (74 + 4 * i, 2.0 * i, 2.0, "n" + std::to_string (i + 1));
             if (v < 1.0)
                 for (auto& node : n.lane (core::LaneId::tone))
                     node.v = v;
