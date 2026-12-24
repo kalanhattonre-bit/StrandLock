@@ -49,7 +49,7 @@ namespace sl::ui
         const juce::String kPreviewTitle = "Preview: while Cubase is stopped, plays the clip at Cubase's tempo from where Cubase's cursor is. It stops when Cubase plays.";
         const juce::String kPreviewOnTitle = "Stop preview: Preview is playing the clip while Cubase is stopped. Click to stop it.";
         const juce::String kPausedText = "Cubase has paused StrandLock while it is stopped, so Preview cannot play. To use Preview, turn off this option in Cubase: "
-                                         "Studio > Studio Setup > VST Plug-ins > \"Suspend VST 3 plug-in processing when no audio signals are received\".";
+                                         "Edit > Preferences > VST > Plug-ins > \"Suspend VST 3 plug-in processing when no audio signals are received\".";
         const juce::String kStoppedByCubase = "Cubase is playing, so Preview stopped. Preview plays while Cubase is stopped.";
 
         /** sl-ui-sample.js RECIPE_TIPS. */

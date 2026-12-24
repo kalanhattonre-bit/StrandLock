@@ -47,10 +47,11 @@ It is the fourth plugin in Kalan Hatton's Lock suite, after GrainLock, CycleLock
 1. **Add an Instrument track** in Cubase and choose **StrandLock** as the instrument.
 2. **Press Play.** A new StrandLock opens with a short demo and a built-in sound, a saw wave that opens up. The
    demo goes round and round in time with your song.
-3. **Play a key** on your MIDI keyboard. It plays the same sound, on top of the demo.
+3. **Play a key** on your MIDI keyboard. It plays the same sound, on top of the demo. No MIDI keyboard? Hold a key of the piano at the left
+   of the roll with the mouse. Or click **Keys** at the top and use the letters A to K of your computer keyboard.
 4. **Drop in a sound of your own.** Drag a WAV, AIFF, FLAC, MP3 or OGG file from Windows Explorer onto the window, or
    click **Browse...** at the lower left. StrandLock listens to it. For a song it offers the good parts as small
-   buttons above the waveform.
+   buttons above the waveform. No file at hand? The box above **Browse...** has eight built-in sounds, from a plain **Saw** to a **Beat loop**.
 5. **If it sounds out of tune,** look for a button such as **Use A2 as the root** above the waveform and click it. The *root* is
    the note your sound has by itself. StrandLock has to know it to play in tune.
 6. **Make your own notes.** Click **Clear all** twice. Click **1 Build**, then double-click on the empty roll. That is a
@@ -98,7 +99,7 @@ The **Keys** button in the top bar decides who gets your computer keyboard.
 
 - **Off:** every key goes to Cubase.
 - **On:** when you have clicked the StrandLock window, it takes the keys, and the shortcuts below work. The letters play notes, too.
-  **Space** always goes to Cubase, so it still starts and stops the song.
+  Two keys always go to Cubase: **Space**, so it still starts and stops the song, and **0 on the number pad**, which is Cubase's Stop.
 
 Every shortcut also has a button, a menu line or a mouse gesture. You never need Keys.
 
@@ -107,7 +108,7 @@ Every shortcut also has a button, a menu line or a mouse gesture. You never need
 | Do this | And this happens |
 | --- | --- |
 | Click a note | Selects it. |
-| Ctrl + click a note (or turn on **Multi** and click) | Adds it to the selection, or takes it out. (The one you clicked last stays in.) |
+| Ctrl + click a note (or turn on **Multi** and click) | Adds it to the selection, or takes it out. (Ctrl + click cannot take out the note you clicked last. Click another note first.) |
 | Drag on empty space | Draws a box that selects the notes it touches. With Shift it adds them; with Ctrl it adds or takes out. |
 | Click empty space | Lets go of the selection. |
 | Right-click | A menu with what you can do there. |
@@ -119,7 +120,7 @@ Every shortcut also has a button, a menu line or a mouse gesture. You never need
 
 | Key, while **Keys** is on | And this happens |
 | --- | --- |
-| 1 to 9, and 0 | Pick the mode. (On the number pad only 1 to 8 do. Its 0 stays free, because in Cubase it is Stop.) |
+| 1 to 9, and 0 | Pick the mode. (On the number pad only 1 to 8 do. Its 0 stops Cubase, and its 9 does nothing.) |
 | Ctrl + Z | Undo |
 | Ctrl + Shift + Z, or Ctrl + Y | Redo |
 | Ctrl + A | Select all |
@@ -202,6 +203,9 @@ on the waveform are the heads.
 | Click briefly inside the Region, with notes selected | Those notes now start at that spot. |
 | Mouse wheel; Shift + mouse wheel | Zooms; moves sideways. **Show all** shows the whole file. |
 
+**AT THE END**, above the waveform, is what a note does when it reaches the end of the Region. **Loop** starts the Region again, **Hold** stays on the
+last bit of sound, and **Stop** lets the note end there.
+
 ### Knobs
 
 - **Drag up or down.** **Double-click** puts the normal value back.
@@ -278,7 +282,7 @@ These settings hold for every note. The Volume, Drive and Tone lines work on top
 | Harmonics | For Harmonic only. Left is warm, like an octave on top. Right is hollow and buzzy. |
 | Mix | How much of the driven sound you hear. Below 100 % some of the clean sound comes with it. |
 | Auto Gain | Keeps the loudness about the same, so you judge the colour and not the volume. |
-| Quality | How cleanly Drive is worked out. **4x** is the cleanest and uses the most computer power. **2x** is fine for most sounds. |
+| Quality | How cleanly Drive is worked out. It starts at **2x**, which is fine for most sounds. **4x** is the cleanest and uses the most computer power. **Off** uses the least, but high notes can sound rough. |
 | Filter Type | What the Tone lines move. **Low-pass** keeps the lows, **Band-pass** the middle, **High-pass** the highs. |
 | Resonance | A peak where the filter cuts: a little adds bite, a lot whistles. |
 
@@ -357,6 +361,8 @@ Each menu ends with a line to save your own. A sound preset or a kit that you sa
 moved, or on another computer. (Choose **Link only** for a small file that only remembers where the sound is. For a sound of 20 to 50 MB,
 StrandLock asks how much of it to keep. Above that it keeps the Region.) They are ordinary files in `Documents\StrandLock\Presets`.
 
+There are no built-in kits. The **Kits** menu starts empty and fills with the ones you save.
+
 **20 sounds are built in.** They all use StrandLock's own built-in material, so you can play them before you load anything. In a small window, turn the
 mouse wheel over the menu to reach the last ones.
 
@@ -369,7 +375,7 @@ mouse wheel over the menu to reach the last ones.
 | Long and floating | **Frozen choir** and **Metal drone**. They ring on for 5 and 6 seconds after you let go, so leave them room. |
 | The bars before a chorus | **Slow riser**. Hold it for about four seconds. |
 | Drums to cut up | **Drum loop to chop up**, with **Divide** or on trigger notes; **Beat loop scatter** |
-| Something with character | **Broken tape**, **Voice on a small radio**, **Backward bells**, **Noise locked to the note** |
+| Something with character | **Worn tape that sticks**, **Voice on a small radio**, **Backward bells**, **Noise locked to the note** |
 | A plain start for your own | **Saw that opens up**, **Square sweep cloud** |
 
 The **Tone** knob on the **Macros** tab opens and closes most of them.
@@ -394,9 +400,9 @@ mod wheel, on Vibrato. For each one you choose which line it moves: Volume, Tone
 
 - **MIDI Learn:** click **Learn CC** and move a wheel, knob or fader on your keyboard. From then on it is that one.
 - The wheels move only the keys you play. The notes on the roll keep their lines.
-- **Let go** gives the line back, until you move the wheel again.
+- **Let go** hands the line back to the notes. It stays that way until you move the wheel again.
 
-**Live template.** Draw one good note, select it and click **Use as live template**. Now every key you play follows the lines of that note.
+**Live template.** Draw one good note, select it and click **Use as live template** on the **Mod wheels** tab (or right-click the note). Now every key you play follows the lines of that note.
 
 **Recording what you play:**
 
@@ -408,7 +414,7 @@ mod wheel, on Vibrato. For each one you choose which line it moves: Volume, Tone
 - When the pattern comes round, new notes are added to the ones already there. Each time round is one Undo step.
 - This is StrandLock's own **Rec**, not the record button in Cubase.
 
-**Keys that answer late.** StrandLock itself adds no delay. But Cubase works a little ahead of time on tracks you are not playing on. That is called
+**Notes that sound late when you play.** StrandLock itself adds no delay. But Cubase works a little ahead of time on tracks you are not playing on. That is called
 *ASIO-Guard*. Click the track's record or monitor button while you play, and Cubase handles it live. If it is still late, make the buffer smaller
 (**Studio → Studio Setup**, your audio driver, **Control Panel**).
 
@@ -447,8 +453,9 @@ your own there, StrandLock asks you to load it again.
 - **Lock with a long Release.** In Cloud with Lock, a note with 8 heads and long grains needs all of that power for itself. The tail of the note before it
   then ends early.
 - **Very many notes.** All patterns together hold up to 4,096 notes. Close to that, dragging notes gets slow.
-- **Crackles?** Set Drive's **Quality** to 2x, use fewer **Heads**, turn **Voices** down on the Sound tab, or make the buffer in Cubase bigger.
-- **Preview is silent?** Cubase may have paused StrandLock. Turn off **Studio → Studio Setup → VST Plug-ins → Suspend VST 3 plug-in
+- **Crackles?** Make the buffer in Cubase bigger, use fewer **Heads**, or turn **Voices** down on the Sound tab. If you use Drive, set its **Quality**
+  one step lower. It starts at 2x, so that is **Off**: much less work for the computer, but high notes can sound rough.
+- **Preview is silent?** Cubase may have paused StrandLock. Turn off **Edit → Preferences → VST → Plug-ins → Suspend VST 3 plug-in
   processing when no audio signals are received**.
 
 ## 16. Something wrong? Tell me

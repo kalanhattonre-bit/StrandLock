@@ -10,7 +10,10 @@
 // - clicks: the largest sample step of each millisecond against the largest within 40 ms on both sides (one turn of a C1 is 31 ms).
 //   A step that stands alone at more than 2.5 times all of its neighbours is a click. A preset's own edges and hits come in
 //   company: the prototype's eight reach 2.0. A waveform turned over in one sample (a loop point with no crossfade) is the control;
-// - the third-octave spectrum of the held part, each band against the whole, so a louder copy is not another sound.
+// - the third-octave spectrum of the held part, each band against the whole, so a louder copy is not another sound;
+// - the pitch of the 12 new ones, from that spectrum: the band of the played note is within 12 dB of the strongest, and nothing within
+//   12 dB of the strongest stands more than an octave under it (decision 12 (a): an organ that played two octaves too low got past every
+//   other check, and past the first half of this one, because the overtones of its low heads fell on the played note).
 
 #include "engine/EngineRender.h"
 #include "engine/VoiceRig.h"
@@ -235,6 +238,57 @@ namespace
         return power;
     }
 
+    /** The band a note's own pitch is in. */
+    std::size_t bandOf (int note)
+    {
+        const double hz = 440 * std::pow (2.0, (note - 69) / 12.0);
+        return static_cast<std::size_t> (static_cast<int> (std::floor (3 * std::log2 (hz / 1000) + 0.5)) + 16);
+    }
+
+    struct Pitch
+    {
+        double own = 0;    // the played note's band against the strongest, in dB
+        double deep = 0;   // the strongest band more than an octave under it, against the strongest
+        bool ok() const { return own >= -12 && deep < -12; }
+    };
+
+    Pitch pitchOf (const Spectrum& s, int note)
+    {
+        const std::size_t k = bandOf (note);
+        const double top = *std::max_element (s.begin(), s.end());
+        Pitch p { s[k] - top, -120 };
+        for (std::size_t b = 0; b + 4 < k; ++b)   // an octave is 3 bands, and one more for what spills over
+            p.deep = std::max (p.deep, s[b] - top);
+        return p;
+    }
+
+    /** Where a new preset may miss the pitch check, and why. Everywhere else it holds. */
+    const char* whyNoPitch (const std::string& id, std::size_t n)
+    {
+        if (id == "loop-chop")
+            return "drums have no pitch";
+        if (n != 0)
+            return nullptr;   // the others only at C1
+        if (id == "glass-pluck")
+            return "the High-pass thins the low keys";
+        if (id == "small-radio")
+            return "a small speaker has no bass";
+        if (id == "reed-lead")
+            return "Voice keeps the vowel's place, two octaves up";
+        if (id == "metal-drone")
+            return "Lock keeps the square's place: overtones of the note, without the note itself";
+        return nullptr;
+    }
+
+    std::size_t presetAt (const std::string& id)
+    {
+        const auto& list = model::soundPresets();
+        for (std::size_t i = 0; i < list.size(); ++i)
+            if (id == list[i].id)
+                return i;
+        return 0;
+    }
+
     /** The furthest two spectra are apart in a band that counts: one that holds a thousandth of the power of either. */
     double apart (const Spectrum& a, const Spectrum& b)
     {
@@ -306,6 +360,7 @@ SL_TEST ("engine", factorySoundPresetList)
     std::set<ToneType> types;
     bool locked = false, longRelease = false, slowAttack = false, plucked = false, turned = false, beat = false;
     std::string four;
+    int onTape = 0, inTune = 0;
     for (std::size_t i = 0; i < list.size(); ++i)
     {
         const auto& p = list[i];
@@ -320,6 +375,11 @@ SL_TEST ("engine", factorySoundPresetList)
             continue;
         const core::Inst I = instOf (p);
         engines.insert (I.engine);
+        if (I.engine == Engine::tape)
+        {
+            ++onTape;
+            inTune += std::abs (I.speed - 1) < 1e-9 && I.drift <= 0.08 ? 1 : 0;
+        }
         locked = locked || (I.engine == Engine::cloud && I.lock);
         if (I.shape.driveAmount > 0)
             characters.insert (I.shape.driveChar);
@@ -343,6 +403,7 @@ SL_TEST ("engine", factorySoundPresetList)
     check (ids.size() == list.size() && names.size() == list.size() && plain == 20, fmt ("%d have a plain name of at most 24 letters, no two alike", plain));
     check (calm == 12, fmt ("%d of the 12 new ones keep the macros in the middle (but Tone), Auto Gain on, Resonance within reach, and 2x (4x: %s)", calm, four.c_str()));
     check (engines.size() == 3 && locked, "the new ones use Tape, Voice, Cloud and Lock");
+    check (onTape >= 5 && inTune == onTape, fmt ("%d of the %d on Tape keep Speed 1 and a Drift of at most 0.08: there both are pitch", inTune, onTape));
     check (characters.size() == 5, fmt ("%d Drive Characters of 5", static_cast<int> (characters.size())));
     check (types.size() == 3, fmt ("%d filter types of 3", static_cast<int> (types.size())));
     check (longRelease && slowAttack && plucked, "a Release of 5 s or more, an Attack of half a second or more, a plucked envelope");
@@ -359,8 +420,9 @@ SL_TEST ("engine", factorySoundPresetsPlay)
     note (fmt ("reference: \"%s\" at C3, loudest tenth of a second %.1f dB", list.front().name, reference));
 
     std::array<std::vector<Spectrum>, 3> spectra;
-    int cases = 0, clean = 0, quiet = 0, heard = 0, alikeLoud = 0, clicksFound = 0;
-    double worstPeak = 0, worstLone = 0, worstTail = 0, furthest = 0;
+    int cases = 0, clean = 0, quiet = 0, heard = 0, alikeLoud = 0, clicksFound = 0, early = 0, over = 0;
+    double worstPeak = 0, worstLone = 0, worstTail = 0, worstEarly = 0, furthest = 0;
+    std::string missed;
     for (const auto& p : list)
     {
         const core::Inst inst = instOf (p);
@@ -373,16 +435,28 @@ SL_TEST ("engine", factorySoundPresetsPlay)
             const double loud = loudness (t, kHeld) - reference, tail = tailMs (t);
             worstPeak = std::max (worstPeak, t.peak);
             worstLone = std::max (worstLone, lone.ratio);
-            const double over = tail - inst.shape.ampRelease;
-            worstTail = std::max (worstTail, over);
-            quiet += over <= 2 && t.voicesLeft == 0 ? 1 : 0;
+            // a preset with no Sustain is over before the key is up: it has its tail when it is let go early, below
+            const double off = tail - (inst.shape.ampSustain > 0 ? static_cast<double> (inst.shape.ampRelease) : 0.0);
+            over += inst.shape.ampSustain > 0 ? 0 : 1;
+            worstTail = std::max (worstTail, std::abs (off));
+            quiet += std::abs (off) <= 2 && t.voicesLeft == 0 ? 1 : 0;
             heard += loud > -20 && loud < 6 ? 1 : 0;
             spectra[n].push_back (thirds (t, kHeld));
             if (n == 1)
             {
                 alikeLoud += std::abs (loud) <= 6 ? 1 : 0;
                 furthest = std::max (furthest, std::abs (loud));
-                clicksFound += loneStep (withClick (t)).ratio > 2.5 ? 1 : 0;
+                const double found = loneStep (withClick (t)).ratio;
+                if (found > 2.5)
+                    ++clicksFound;
+                else
+                    missed += std::string (missed.empty() ? "" : ", ") + p.name + fmt (" (%.2f)", found);
+
+                const Take shortOne = playKey (inst, p.sound, kNotes[n], 9600);   // 200 ms: a key that is only struck
+                const double offEarly = tailMs (shortOne) - inst.shape.ampRelease;
+                worstEarly = std::max (worstEarly, std::abs (offEarly));
+                early += std::abs (offEarly) <= 2 && shortOne.voicesLeft == 0 && finite (shortOne) && shortOne.broken == 0 && loneStep (shortOne).ratio <= 2.5 ? 1 : 0;
+                note (fmt ("%-24s %s let go after 200 ms: tail %.0f ms", p.name, kNoteNames[n], tailMs (shortOne)));
             }
             note (fmt ("%-24s %s peak %.2f, loudness %+.1f dB, half level after %.0f ms, tail %.0f ms, lone step %.2f at %.2f s", p.name, kNoteNames[n],
                        t.peak, loud, riseMs (t), tail, lone.ratio, lone.seconds));
@@ -391,34 +465,66 @@ SL_TEST ("engine", factorySoundPresetsPlay)
     }
     check (cases == 60 && clean == 60, fmt ("%d of %d takes are finite, with no filter or stage started again", clean, cases));
     check (worstLone <= 2.5, fmt ("no click: the step that stands out most is %.2f times its neighbours (at most 2.5)", worstLone));
-    check (clicksFound >= 16, fmt ("control: a waveform turned over in one sample is found in %d of 20 presets (at least 16)", clicksFound));
+    check (clicksFound >= 16, fmt ("control: a waveform turned over in one sample is found in %d of 20 presets (at least 16); not in: %s", clicksFound,
+                                    missed.empty() ? "none" : missed.c_str()));
     check (worstPeak <= 1.5, fmt ("the highest peak before the limiter is %.2f (at most 1.5)", worstPeak));
     check (alikeLoud == 20, fmt ("%d of 20 are within 6 dB of the first preset's loudness at C3 (the furthest %.1f dB)", alikeLoud, furthest));
     check (heard == 60, fmt ("%d of 60 are heard at every note: no more than 20 dB under it, nor 6 dB over", heard));
-    check (quiet == 60, fmt ("%d of 60 are silent, with no voice left, when the Release is over (the longest tail %.2f ms past it)", quiet, worstTail));
+    check (quiet == 60, fmt ("%d of 60 are silent, with no voice left, when the Release is over and not before (at most %.2f ms off; %d are over before the key is up: no Sustain)", quiet, worstTail, over));
+    check (early == 20 && over == 3, fmt ("%d of 20, let go after 200 ms, ring for their whole Release and are silent then, with no click (at most %.2f ms off)", early, worstEarly));
+
+    // the pitch of the new ones, and an organ at Speed 0.25 on Tape, which is two octaves too low, as the control
+    int pitched = 0, exceptions = 0, needed = 0;
+    for (std::size_t i = kOld; i < list.size(); ++i)
+        for (std::size_t n = 0; n < 3; ++n)
+        {
+            const Pitch p = pitchOf (spectra[n][i], kNotes[n]);
+            const char* why = whyNoPitch (list[i].id, n);
+            pitched += why == nullptr && p.ok() ? 1 : 0;
+            exceptions += why != nullptr ? 1 : 0;
+            needed += why != nullptr && ! p.ok() ? 1 : 0;
+            note (fmt ("%-24s %s the played note's band is %.1f dB from the strongest, the deepest one %.1f%s%s", list[i].name, kNoteNames[n], p.own, p.deep,
+                       why != nullptr ? ", not asked: " : "", why != nullptr ? why : ""));
+        }
+    check (exceptions == 7 && pitched == 36 - exceptions,
+           fmt ("%d of %d takes of the new ones sound at the key that is played: its band is within 12 dB of the strongest, and none that strong is more than an octave under it",
+                pitched, 36 - exceptions));
+    check (needed == exceptions, fmt ("the %d exceptions are all needed (%d)", exceptions, needed));
+    const std::size_t organ = presetAt ("old-organ");
+    core::Inst low = instOf (list[organ]);
+    low.speed = 0.25;
+    const Pitch lowC3 = pitchOf (thirds (playKey (low, list[organ].sound, 60, kHeld), kHeld), 60), lowC5 = pitchOf (thirds (playKey (low, list[organ].sound, 84, kHeld), kHeld), 84);
+    check (organ >= kOld && ! lowC3.ok() && ! lowC5.ok(),
+           fmt ("control: %s at Speed 0.25, two octaves too low, is found at C3 (%.1f dB) and C5 (%.1f dB)", list[organ].name, lowC3.deep, lowC5.deep));
 
     for (std::size_t n = 0; n < 3; ++n)
     {
-        double least = 1e9;
-        std::string who;
-        int pairs = 0, alike = 0;
+        double least = 1e9, leastNew = 1e9;
+        std::string who, whoNew;
+        int pairs = 0, withNew = 0, alike = 0;
         for (std::size_t i = 0; i < list.size(); ++i)
             for (std::size_t j = i + 1; j < list.size(); ++j)
             {
                 const double d = apart (spectra[n][i], spectra[n][j]);
                 ++pairs;
-                alike += d < 3 ? 1 : 0;
                 if (d < least)
                 {
                     least = d;
                     who = std::string (list[i].name) + " and " + list[j].name;
                 }
+                if (j < kOld)
+                    continue;   // two of the prototype's: they are fixed
+                ++withNew;
+                alike += d < 3 ? 1 : 0;
+                if (d < leastNew)
+                {
+                    leastNew = d;
+                    whoNew = std::string (list[i].name) + " and " + list[j].name;
+                }
             }
-        const std::string text = fmt ("%s: the two closest of %d pairs are %.1f dB apart in a third octave (%s)", kNoteNames[n], pairs, least, who.c_str());
-        if (n == 1)
-            check (pairs == 190 && alike == 0, text + ", at least 3");
-        else
-            note (text);
+        note (fmt ("%s: the two closest of all %d pairs are %.1f dB apart in a third octave (%s)", kNoteNames[n], pairs, least, who.c_str()));
+        check (pairs == 190 && withNew == 162 && alike == 0,
+               fmt ("%s: of the %d pairs with a new preset the two closest are %.1f dB apart in a third octave, at least 3 (%s)", kNoteNames[n], withNew, leastNew, whoNew.c_str()));
     }
 }
 
@@ -428,6 +534,7 @@ SL_TEST ("engine", factorySoundPresetsUseTheirSettings)
 
     const auto& list = model::soundPresets();
     int drives = 0, driven = 0, filters = 0, filtered = 0;
+    double body = 0;   // what Glass pluck's High-pass does to C3's own pitch
     for (std::size_t i = kOld; i < list.size(); ++i)
     {
         const core::Inst inst = instOf (list[i]);
@@ -449,7 +556,10 @@ SL_TEST ("engine", factorySoundPresetsUseTheirSettings)
             without.shape.toneRes = 0;
             without.shape.toneType = ToneType::low;
             without.macros[6] = 0.5;
-            const double d = apart (whole, thirds (playKey (without, list[i].sound, 60, held), held));
+            const Spectrum open = thirds (playKey (without, list[i].sound, 60, held), held);
+            const double d = apart (whole, open);
+            if (std::string (list[i].id) == "glass-pluck")
+                body = whole[bandOf (60)] - open[bandOf (60)];
             ++filters;
             filtered += d >= 1 ? 1 : 0;
             line += fmt (" filter %.1f dB", d);
@@ -458,18 +568,19 @@ SL_TEST ("engine", factorySoundPresetsUseTheirSettings)
     }
     check (drives == 11 && driven == drives, fmt ("Drive moves a third octave by 1 dB or more in %d of the %d that have it", driven, drives));
     check (filters >= 5 && filtered == filters, fmt ("the filter does in %d of %d", filtered, filters));
+    check (body <= -3, fmt ("Glass pluck: the High-pass takes %.1f dB off the body at C3 (at least 3)", -body));
 }
 
 //==================================================================================================
 namespace
 {
-    Take playClip (const model::Clip& clip, double seconds, std::size_t preset = 0)
+    Take playClip (const model::Clip& clip, double seconds, std::size_t preset = 0, double outGain = -12)   // -12 dB: the limiter rests
     {
         const auto snap = model::compileSnapshot (clip, 256);
         auto e = std::make_unique<engine::Engine>();
         e->prepare (kSr);
         core::Inst inst = instOf (model::soundPresets()[preset]);
-        inst.outGain = -12;   // the limiter rests
+        inst.outGain = outGain;
         e->setInst (inst);
         e->snapRamps();
         e->setSample (&soundOf (model::soundPresets()[preset].sound), 1);
@@ -483,6 +594,7 @@ namespace
         Take out;
         render::Script().run (*e, static_cast<std::int64_t> (seconds * kSr), render::fixedBlocks (256), out.L, out.R);
         out.broken = e->stats().nonFinite + e->stats().filterResets;
+        out.peak = e->stats().preLimiterPeak;
         return out;
     }
 
@@ -517,6 +629,46 @@ namespace
                 return true;
         return false;
     }
+}
+
+SL_TEST ("engine", factoryClipsOnFactorySounds)
+{
+    section ("The 6 new clip presets on the 12 new sounds, at the volume they come with: finite, at most 0.98, no filter or stage started again (7.13 decision 12 (e))");
+
+    const auto& presets = model::soundPresets();
+    const auto& clips = model::clipPresets();
+    int cases = 0, good = 0;
+    double most = 0;
+    for (std::size_t c = kOldClips; c < clips.size(); ++c)
+    {
+        const auto clip = model::loadClipPreset (clips[c].id);
+        if (! clip.has_value())
+            continue;
+       #if defined (STRANDLOCK_SANITIZE)
+        const double seconds = 2;                  // the sanitizers are slow: the first bar
+       #else
+        const double seconds = clip->bars * 2.0;   // the whole clip at 120 bpm
+       #endif
+        double loudest = 0, before = 0;
+        for (std::size_t s = kOld; s < presets.size(); ++s)
+        {
+            const Take t = playClip (*clip, seconds, s, 0);
+            double peak = 0;
+            for (const auto* x : { &t.L, &t.R })
+                for (const float v : *x)
+                    peak = std::max (peak, std::abs (static_cast<double> (v)));
+            const bool ok = finite (t) && t.broken == 0 && peak <= 0.98 + 1e-6 && peak > 0.01;
+            ++cases;
+            good += ok ? 1 : 0;
+            if (! ok)
+                note (fmt ("%s on %s: peak %.3f, %d started again", clips[c].name.c_str(), presets[s].name, peak, static_cast<int> (t.broken)));
+            loudest = std::max (loudest, peak);
+            before = std::max (before, t.peak);
+        }
+        most = std::max (most, loudest);
+        note (fmt ("%-18s on 12 sounds: the highest peak %.3f, before the limiter %.2f", clips[c].name.c_str(), loudest, before));
+    }
+    check (cases == 72 && good == 72, fmt ("%d of %d are heard, finite, and at most 0.98 (the highest %.3f)", good, cases, most));
 }
 
 SL_TEST ("engine", factoryClipPresets)
@@ -604,9 +756,7 @@ SL_TEST ("engine", factoryClipPresets)
     int closing = 0;
     for (const auto& n : squelch.notes)
         closing += n->lane (LaneId::tone).front().v > n->lane (LaneId::tone).back().v + 0.1 ? 1 : 0;
-    std::size_t bass = 0;   // Round tape bass has the Resonance this line is for
-    while (bass + 1 < model::soundPresets().size() && std::string (model::soundPresets()[bass].id) != "tape-bass")
-        ++bass;
+    const std::size_t bass = presetAt ("tape-bass");   // it has the Resonance this line is for
     const double toneHeard = difference (playClip (squelch, 4, bass), playClip (withoutLane (squelch, LaneId::tone), 4, bass));
     check (closing == static_cast<int> (squelch.notes.size()) && closing == 28 && instOf (model::soundPresets()[bass]).shape.toneRes >= 0.3 && toneHeard > 0.01,
            fmt ("Squelch Line: %d of %d notes close as they play, heard on %s (%.3f)", closing, static_cast<int> (squelch.notes.size()), model::soundPresets()[bass].name, toneHeard));

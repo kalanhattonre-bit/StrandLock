@@ -530,7 +530,7 @@ SL_TEST ("ui", editorTabsBoundToParameters)
 
 SL_TEST ("ui", editorKeysSwitch)
 {
-    section ("Editor: Keys off never takes the keyboard; on takes it when clicked; Space always goes to Cubase");
+    section ("Editor: Keys off never takes the keyboard; on takes it when clicked; Space and the number pad's 0 always go to Cubase");
 
     StrandLockProcessor proc;
     resetUserSettings (proc);
@@ -560,6 +560,12 @@ SL_TEST ("ui", editorKeysSwitch)
            fmt ("on: A and Ctrl+Z are kept, Space still goes to Cubase, all recorded (%d keys)", (int) keys.size()));
     check (keys.size() == 5 && keys[3].key.containsIgnoreCase ("Z") && keys[4].key.containsIgnoreCase ("space"),
            fmt ("recorded as \"%s\" and \"%s\"", keys.size() == 5 ? keys[3].key.toRawUTF8() : "", keys.size() == 5 ? keys[4].key.toRawUTF8() : ""));
+
+    const bool zeroOn = editor.keyPressed (juce::KeyPress (juce::KeyPress::numberPad0)), nineOn = editor.keyPressed (juce::KeyPress (juce::KeyPress::numberPad9));
+    editor.getView().openTab (MainView::diagTab);
+    const bool zeroHidden = editor.keyPressed (juce::KeyPress (juce::KeyPress::numberPad0));
+    editor.getView().openTab (MainView::sampleTab);
+    check (! zeroOn && nineOn && ! zeroHidden, "the number pad's 0 goes on to Cubase too (its Stop), also with the Diagnostics page open; its 9 is kept");
 
     // A theme switch rebuilds the drop-downs' labels: they still must not want the keyboard.
     editor.setThemeId (ThemeId::light);

@@ -254,7 +254,7 @@ namespace
         return { pin };
     }
 
-    const char* const kPausedOption = "Studio > Studio Setup > VST Plug-ins > \"Suspend VST 3 plug-in processing when no audio signals are received\"";
+    const char* const kPausedOption = "Edit > Preferences > VST > Plug-ins > \"Suspend VST 3 plug-in processing when no audio signals are received\"";
 }
 
 //==================================================================================================

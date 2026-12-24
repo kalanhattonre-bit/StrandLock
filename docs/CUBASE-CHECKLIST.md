@@ -21,14 +21,16 @@ a filter with resonance: its steps are in **M8.6: shaping** at the end. Please g
 
 ## Before the release: 20 minutes
 
-These 15 steps are the ones that decide something. If you have only 20 minutes, do these. The longer lists for each part of StrandLock are
+These 14 steps are the ones that decide something. If you have only 20 minutes, do these. The longer lists for each part of StrandLock are
 below; they can wait. Each step ends with one question. **Yes** or **no** is enough. When the answer is not the good one, write a few words
 about what you heard or saw.
 
 Have ready: the newest build (**Getting the test build**, right below), an older project with StrandLock in it, a sound file of your own,
 and your MIDI keyboard. Work through the steps in one project from step 2 on; some steps use what the step before made.
 
-1. **An older project (2 minutes).** Open a project that you made with an earlier build and press Play. *Listen for:* the sound you
+1. **The right build, and an older project (2 minutes).** Open StrandLock and look at its top right corner. It must say **Test build 1.0.0**. If it says
+   anything else, an older StrandLock.vst3 is still in `C:\Program Files\Common Files\VST3`. Close Cubase, delete that `StrandLock.vst3` there, copy the
+   new one in and start Cubase again. Then open a project that you made with an earlier build and press Play. *Listen for:* the sound you
    remember. (Short pieces made with **Chop** end a little sooner than in the M8 build. That is on purpose.)
    **Does it sound as it did? Yes / No**
 
@@ -37,65 +39,61 @@ and your MIDI keyboard. Work through the steps in one project from step 2 on; so
    shows above the waveform, click it. *Listen for:* your sound, in tune, and no clicks.
    **Did it load and play as you wanted? Yes / No**
 
-3. **Quick Controls (1 minute).** Open the track's **Quick Controls** in the Inspector. *Look for:* the names Speed, Spread, Heads, Refresh, Grain, Spray,
-   Tone and Formant. Turn the first one: does **SPEED** on the **Macros** tab move?
-   **Were the eight names there by themselves? Yes / No**
-
-4. **Shape: the envelope (2 minutes).** On the waveform strip choose the built-in sound **Evolving pad** and open the **Shape** tab. Set **ATTACK** to about 1 s
+3. **Shape: the envelope (2 minutes).** On the waveform strip choose the built-in sound **Evolving pad** and open the **Shape** tab. Set **ATTACK** to about 1 s
    and **RELEASE** to about 4 s. Hold a chord, then let go. Then set **ATTACK** to 1 ms, **DECAY** to 150 ms and **SUSTAIN** to 0% and play again.
    *Listen for:* first a pad that comes in slowly and rings on, then a short pluck. No clicks, no jumps.
    **Does it do both? Yes / No**
 
-5. **Shape: Drive (2 minutes).** Double-click **ATTACK**, **DECAY**, **SUSTAIN** and **RELEASE** to put them back. Choose the sound **Beat loop** and hold C3. Turn
+4. **Shape: Drive (2 minutes).** Double-click **ATTACK**, **DECAY**, **SUSTAIN** and **RELEASE** to put them back. Choose the sound **Beat loop** and hold C3. Turn
    **DRIVE** slowly up to 12 dB, then click through **Soft**, **Tape**, **Harmonic**, **Hard** and **Fold**. Leave **Auto Gain** on. *Listen for:* five different
    colours at about the same loudness.
    **Can you use at least three of them? Yes / No**
 
-6. **Shape: the filter (1 minute).** Put **DRIVE** back to 0 and choose the sound **Saw**. Click **1 Build**, click a long note, then choose **5 Tone**, and
+5. **Shape: the filter (1 minute).** Put **DRIVE** back to 0 and choose the sound **Saw**. Click **1 Build**, click a long note, then choose **5 Tone**, and
    on its small arrow **Ramp down**. Turn **RESONANCE** up to 60% and press Play. *Listen for:* a sweep that goes down with a clear edge.
    **Is it musical at 60%, and not painfully loud? Yes / No**
 
-7. **Drive and Pan on single notes (1 minute).** Select one note of the phrase and choose **9 Drive**, its arrow, **Decay**. Then select a long note in
+6. **Drive and Pan on single notes (1 minute).** Select one note of the phrase and choose **9 Drive**, its arrow, **Decay**. Then select a long note in
    **1 Build**, turn the mouse wheel over it to ÷16 and click. Choose **0 Pan**, open **Random** in the row
    above the tabs and click **Apply**. Press Play with headphones on.
    *Listen for:* one note that starts dirty, and pieces that jump from side to side.
    **Do you hear what the lines show? Yes / No**
 
-8. **Three trigger notes (2 minutes).** Slot 1 has a phrase now. Click slot 2 and draw a few other notes. Set **PLAY** to **Triggered**. On the Cubase
+7. **Three trigger notes (2 minutes).** Slot 1 has a phrase now. Click slot 2 and draw a few other notes. Set **PLAY** to **Triggered**. On the Cubase
    track draw C-2 for four bars, C#-2 for four bars, and C-2 again for eight bars. Press Play from bar 1. *Listen for:* pattern 1, pattern 2,
    then pattern 1 twice, with clean changes.
    **Does it follow the notes? Yes / No**
 
-9. **Play in the middle of a trigger note (1 minute).** Set **START** to **Locked to the song**. In Cubase, look under **Edit > Preferences > MIDI > Chase
+8. **Play in the middle of a trigger note (1 minute).** Set **START** to **Locked to the song**. In Cubase, look under **Edit > Preferences > MIDI > Chase
    Events** and see that **Note** is ticked. Put the cursor in the middle of the last, long C-2 and press Play. *Listen for:* the pattern,
    at once and in step with the song.
    **Does it play from there? Yes / No**
 
-10. **Drag a slot onto the track (half a minute).** Take slot 1 by its six small dots and drag it to an empty spot on the StrandLock track in Cubase.
-    *Look for:* a new part with one note, C-2, as long as the pattern.
-    **Did Cubase take it? Yes / No**
+9. **The length of a pattern (half a minute).** Click slot 1. Set **BARS**, at the right end of the pattern strip, to 8, click **Select all**, then
+   **Duplicate**. Play again from the middle of the long C-2, as in step 8: with **Locked to the song**, that is where bar 5 of the pattern is now.
+   **Does bar 5 start the same music again? Yes / No**
 
-11. **The length of a pattern (half a minute).** Click slot 1. Set **BARS**, at the right end of the pattern strip, to 8, click **Select all**, then
-    **Duplicate**. Play again from the middle of the long C-2, as in step 9: with **Locked to the song**, that is where bar 5 of the pattern is now.
-    **Does bar 5 start the same music again? Yes / No**
-
-12. **Save and reopen (1 minute).** Load your own sound again with **Browse...**. Save the project, close it and open it again. Press Play. *Look for:* your
+10. **Save and reopen (1 minute).** Load your own sound again with **Browse...**. Save the project, close it and open it again. Press Play. *Look for:* your
     sound, both patterns, the lines on the notes, and the **Shape** tab as you left it.
     **Is everything there, and does it sound the same? Yes / No**
 
-13. **Export (2 minutes).** Set **RELEASE** to 4 s. Put the locators around the trigger notes, with the right one two bars after the end, and export with
+11. **Export (2 minutes).** Set **RELEASE** to 4 s. Put the locators around the trigger notes, with the right one two bars after the end, and export with
     **File > Export > Audio Mixdown**. Put the file on an audio track and listen. *Listen for:* the same music as in the project, and a last
     note that rings out to the end.
     **Is the export right? Yes / No**
 
-14. **How hard your computer works (2 minutes).** Work at the buffer size you always use, and write it down. On the **Shape** tab set **DRIVE** to 12 dB and **QUALITY**
+12. **How hard your computer works (2 minutes).** Work at the buffer size you always use, and write it down. On the **Shape** tab set **DRIVE** to 12 dB and **QUALITY**
     to **2x**. Play the song and hold a chord of four keys on top, with **Studio > Audio Performance** open. *Look for:* how high the meter goes
     (write that down, too). *Listen for:* crackles.
     **Did it play without a crackle? Yes / No**
 
-15. **The new sounds, and your verdict (2 minutes).** Open **Sound presets** and play each sound from **Warm pad for a verse** down to **Old church organ**
-    for a few seconds. They were made by measuring, and nobody has heard them yet. Write down any that you do not want. Then open the **Diagnostics** tab,
-    press **Copy report** and paste the text into your reply, with your 14 answers.
+13. **The new sounds and phrases (3 minutes).** They were made by measuring, and nobody has heard them yet. Save the project first; this step changes its sound
+    and its notes. Open **Sound presets**. The 12 new ones go from **Warm pad for a verse** down to **Old church organ**. Play one key and one chord on each. Then set
+    **PLAY** to **Follow song**, open **Clip presets**, and press Play once for each of the 6 new ones, from **Drive Builds** down to **Trigger Riff**.
+    *Listen for:* clicks, a sound that is much louder than the others, and a name that does not fit.
+    **Is there one you would change, rename or take out? Yes (which one?) / No** (This is easy now. After version 1.0 they stay as they are.)
+
+14. **Your verdict (1 minute).** Open the **Diagnostics** tab, press **Copy report** and paste the text into your reply, with your 13 answers.
     **May this build become version 1.0? Yes / No** (After 1.0 the built-in sounds stay as they are, and so do the ranges of the knobs that Cubase
     sees. New sounds and new knobs can still be added.)
 
@@ -190,7 +188,7 @@ and your MIDI keyboard. Work through the steps in one project from step 2 on; so
 
 9. **While Cubase is stopped.** Stop Cubase. In the BLOCKS box, does the "stopped" number in the **Blocks** line
    keep going up? Try it with Cubase's option "Suspend VST 3 plug-in processing when no audio signals are
-   received" (Studio > Studio Setup > VST Plug-ins) on and off.
+   received" (Edit > Preferences > VST > Plug-ins) on and off.
 
 10. **Quick Controls.** Open the track's Quick Controls in the Inspector. Are QC 1 to 8 already Speed, Spread,
     Heads, Refresh, Grain, Spray, Tone, Formant? Turn QC 1: does **Last parameter Cubase changed** (in the
@@ -689,7 +687,7 @@ What is new, and where it is:
     knob while it plays: do you hear it? Press Play in Cubase: Preview stops, and a message says "Cubase is playing,
     so Preview stopped". From that moment StrandLock follows Cubase: with Cubase's metronome (click) on, do its notes
     land on the clicks from the first beat? Try it a few times, pressing Play at different moments of the Preview.
-    Now turn on Cubase's option **Studio > Studio Setup > VST Plug-ins > "Suspend VST 3 plug-in
+    Now turn on Cubase's option **Edit > Preferences > VST > Plug-ins > "Suspend VST 3 plug-in
     processing when no audio signals are received"**, stop Cubase and click **Preview** again. If Cubase pauses
     StrandLock, a box at the top of the Sample tab says so within a second and names that option. What happens on
     your computer with the option on, and with it off?

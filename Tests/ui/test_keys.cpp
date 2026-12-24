@@ -111,24 +111,38 @@ SL_TEST ("ui", keysOffPassEverything)
 
 SL_TEST ("ui", keysOnNeverTakeSpace)
 {
-    section ("Keys: with Keys on Space is never consumed, with any modifier; every other key is kept");
+    section ("Keys: with Keys on Space and the number pad's 0 (Cubase's Stop) are never consumed, with any modifier; every other key is kept");
 
     Counter counter;
     const KeyRouter router (counter.actions());
-    int spaces = 0, spaceKept = 0, others = 0, otherKept = 0;
+    int spaces = 0, spaceKept = 0, zeros = 0, zeroKept = 0, others = 0, otherKept = 0;
     for (const int code : allKeyCodes())
         for (const auto& mods : allMods())
         {
             const bool space = code == juce::KeyPress::spaceKey;
             const bool k = router.route (juce::KeyPress (code, mods, space ? (juce::juce_wchar) ' ' : 0), true);
-            (space ? spaces : others) += 1;
-            (space ? spaceKept : otherKept) += k ? 1 : 0;
+            const bool zero = code == juce::KeyPress::numberPad0;
+            (space ? spaces : zero ? zeros : others) += 1;
+            (space ? spaceKept : zero ? zeroKept : otherKept) += k ? 1 : 0;
         }
     const int ranBeforeSpace = counter.total();
     for (const auto& mods : allMods())
+    {
         (void) router.route (juce::KeyPress (juce::KeyPress::spaceKey, mods, ' '), true);
+        (void) router.route (juce::KeyPress (juce::KeyPress::numberPad0, mods, '0'), true);
+    }
     check (spaces == (int) allMods().size() && spaceKept == 0, fmt ("Space with %d modifier sets: kept %d times (0 expected)", spaces, spaceKept));
-    check (counter.total() == ranBeforeSpace, "Space runs no shortcut");
+    check (zeros == (int) allMods().size() && zeroKept == 0, fmt ("the number pad's 0 with %d modifier sets: kept %d times (0 expected)", zeros, zeroKept));
+    check (counter.total() == ranBeforeSpace, "neither runs a shortcut");
+
+    // an open Divide badge has its digit first
+    int taken = 0;
+    KeyActions open;
+    open.divideKey = [&taken] (const juce::KeyPress& k) { ++taken; return k.getKeyCode() == juce::KeyPress::numberPad0; };
+    const KeyRouter badge (open);
+    check (badge.route (key (juce::KeyPress::numberPad0), true) && taken == 1 && ! badge.route (key (juce::KeyPress::numberPad0), false)
+               && ! badge.route (key (juce::KeyPress::spaceKey), true) && taken == 1,
+           "while the Divide badge is open the number pad's 0 is its digit (with Keys on); Space still goes to Cubase");
     check (otherKept == others, fmt ("every other key is kept with Keys on, as M0's rule says (%d of %d)", otherKept, others));
 }
 
@@ -178,7 +192,8 @@ SL_TEST ("ui", keysShortcutsOnlyWithKeysOn)
         const bool keptOn = routerOn.route (key (r.code, r.mods), true);
         const bool keptOff = routerOff.route (key (r.code, r.mods), false);
         const std::string want = r.action;
-        bool ok = keptOn && ! keptOff && off.total() == 0;
+        const bool goesOn = r.code == juce::KeyPress::numberPad0;   // Cubase's Stop
+        bool ok = keptOn == ! goesOn && ! keptOff && off.total() == 0;
         if (want.empty())
             ok = ok && on.total() == 0;
         else if (want.rfind ("mode ", 0) == 0)

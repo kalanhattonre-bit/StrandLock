@@ -192,7 +192,7 @@ namespace sl::ui
 
         {
             Card c { "Keys (checklist 4 and 5)", {} };
-            c.rows.push_back ({ "Keys switch", keysOn ? juce::String ("ON: StrandLock takes the keyboard when clicked (never Space)")
+            c.rows.push_back ({ "Keys switch", keysOn ? juce::String ("ON: StrandLock takes the keyboard when clicked (never Space, nor the number pad's 0)")
                                                       : juce::String ("OFF: every key stays with Cubase") });
             c.rows.push_back ({ "Keys received", juce::String (static_cast<int> (s.keys.size())) });
             juce::String keys;

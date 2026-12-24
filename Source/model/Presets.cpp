@@ -98,7 +98,8 @@ namespace sl::model
             //--------------------------------------------------------------------------------------
             // StrandLock's own (M9, 7.13 decision 7), after the prototype's eight, which stay as they are.
             // The macros stay in the middle but Tone, which sets where a preset's filter stands: a key's own Tone
-            // is fully open, and the Tone lane moves on from there. Auto Gain is always on.
+            // is fully open, and the Tone lane moves on from there. Auto Gain is always on. On Tape the speed is the pitch and Drift
+            // is a fixed mistuning of each head, so there Speed stays 1 and Drift is at most 0.08 (decision 12 (a) and (b)).
 
             // Four detuned saws behind a soft filter, in slowly and out slowly: chords under a voice.
             {
@@ -135,14 +136,15 @@ namespace sl::model
                 s.toneRes = 0.35;
                 p.shape = s;
             }
-            // The thin part of the square sweep, struck and left to ring; the High-pass takes the body away.
+            // The thin part of the square sweep, struck and left to ring. The High-pass stands at 377 Hz for every key: at C3 it takes
+            // 4 dB off the note's own pitch, so the overtone above it is louder; low keys get thin, and high keys pass whole.
             {
                 auto& p = add ("glass-pluck", "Glass pluck", "square");
                 p.engine = Engine::tape;
                 p.region.start = 0.35;
                 p.region.end = 0.65;
                 p.region.xfadeMs = 40.0;
-                p.macros = toneMacro (0.08);
+                p.macros = toneMacro (0.0);
                 core::ShapeSettings s;
                 s.ampAttack = 1.0;
                 s.ampDecay = 1300.0;
@@ -205,14 +207,15 @@ namespace sl::model
                 s.driveChar = core::DriveCharacter::tape;
                 p.shape = s;
             }
-            // The pad on a tape that wanders, sticks now and then and has lost its treble.
+            // The pad on a tape that has lost its treble and sticks: three times a second it goes on, or jumps back and plays the
+            // last third of a second again. Two heads a little out of tune (at most 21 cents each) beat against each other.
             {
-                auto& p = add ("broken-tape", "Broken tape", "pad");
+                auto& p = add ("worn-tape", "Worn tape that sticks", "pad");
                 p.engine = Engine::tape;
                 p.motion = Motion::bounce;
                 p.heads = 2.0;
                 p.spread = 0.02;
-                p.drift = 1.0;
+                p.drift = 0.05;
                 p.refresh.mode = core::RefreshMode::free;
                 p.refresh.ms = 350.0;
                 p.refresh.skip = 0.5;
@@ -297,14 +300,13 @@ namespace sl::model
                 s.driveHarm = 0.0;
                 p.shape = s;
             }
-            // Three heads in octaves over a slow stretch of the square: held chords.
+            // Three heads over a still part of the square, on the key, an octave above and an octave below, all in tune: held chords.
             {
                 auto& p = add ("old-organ", "Old church organ", "square");
                 p.engine = Engine::tape;
                 p.heads = 3.0;
                 p.spread = 0.3;
                 p.headTune = core::HeadTune::octaves;
-                p.speed = 0.25;
                 p.region.start = 0.25;
                 p.region.end = 0.4;
                 p.region.xfadeMs = 100.0;

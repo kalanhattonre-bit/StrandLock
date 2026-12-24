@@ -67,13 +67,15 @@ namespace sl::ui
 
     bool KeyRouter::keeps (const juce::KeyPress& key, bool keysOn) noexcept
     {
-        // Keys off: everything goes to Cubase. Space always does (play and stop).
-        return keysOn && key.getKeyCode() != juce::KeyPress::spaceKey;
+        // Keys off: everything goes to Cubase. Space (play and stop) and the number pad's 0 (stop) always do.
+        return keysOn && key.getKeyCode() != juce::KeyPress::spaceKey && key.getKeyCode() != juce::KeyPress::numberPad0;
     }
 
     bool KeyRouter::route (const juce::KeyPress& key, bool keysOn) const
     {
-        if (! keeps (key, keysOn))
+        // the number pad's 0 is a digit while the Divide badge is open, and Cubase's Stop at every other time
+        const bool padZero = keysOn && key.getKeyCode() == juce::KeyPress::numberPad0;
+        if (! keeps (key, keysOn) && ! padZero)
             return false;
 
         if (actions.divideKey && actions.divideKey (key))
@@ -81,6 +83,8 @@ namespace sl::ui
             toggleKeyHeld = Shortcut::none;
             return true;
         }
+        if (padZero)
+            return false;
 
         const auto run = [] (const std::function<void()>& fn)
         {
@@ -120,7 +124,7 @@ namespace sl::ui
                     (void) actions.noteKey (key);
                 break;
         }
-        // Keys on: StrandLock keeps every key it gets but Space (M0's rule), shortcut or not.
+        // Keys on: StrandLock keeps every key it gets but Space and the number pad's 0, shortcut or not.
         return true;
     }
 }

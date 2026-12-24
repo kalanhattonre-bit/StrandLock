@@ -275,14 +275,14 @@ namespace sl::ui
         redoButton.onClick = [this] { roll.redo(); };
         themeButton.setTooltip ("Dark or light (remembered for every project)");
         themeButton.onClick = [this] { if (onThemeToggle) onThemeToggle(); };
-        keysButton.setTooltip ("Computer keyboard. Off: every key goes to Cubase. On: StrandLock takes the keys when you click it (never Space).");
+        keysButton.setTooltip ("Computer keyboard. Off: every key goes to Cubase. On: StrandLock takes the keys when you click it (never Space, nor the number pad's 0).");
         keysButton.onClick = [this]
         {
             if (onKeysToggle)
                 onKeysToggle();
             // sl-ui.js's Keys button says what the keys do now
             if (keysOn)
-                showToast ("Keys on: A to K play notes, Z / X change octave, 1 to 9 and 0 change mode, Ctrl+Z undo. Space still goes to Cubase.", 4000);
+                showToast ("Keys on: A to K play notes, Z / X change octave, 1 to 9 and 0 change mode, Ctrl+Z undo. Space and the number pad's 0 still go to Cubase.", 4500);
             else
                 showToast ("Keys off: every key goes to Cubase");
         };
@@ -902,7 +902,7 @@ namespace sl::ui
         }
 
         // While the Diagnostics tab hides the roll, no shortcut runs: the keys are only recorded there (fix pass
-        // UI4-4). With Keys on they are still kept, all but Space.
+        // UI4-4). With Keys on they are still kept, all but Space and the number pad's 0.
         if (! roll.isVisible())
             return KeyRouter::keeps (key, keysNow);
 

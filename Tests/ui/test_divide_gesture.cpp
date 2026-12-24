@@ -496,6 +496,13 @@ SL_TEST ("ui", divideKeysInTheEditor)
     const int ninety = r.count();
     const bool stillBuild = r.open() && r.view().getMode() == 1;
     r.key (juce::KeyPress::escapeKey);
+    const bool stopsCubase = ! r.key (juce::KeyPress::numberPad0);
+    r.wheel (at, 1.0);
+    r.key ('4');
+    const bool padKept = r.key (juce::KeyPress::numberPad0);
+    const int forty = r.count();
+    r.key (juce::KeyPress::escapeKey);
+    check (stopsCubase && padKept && forty == 40, fmt ("the number pad's 0 is a digit of the open badge (4 and 0 are %d), and goes on to Cubase when it is gone", forty));
     r.key ('9');
     const int driveMode = r.view().getMode();
     r.key ('0');
