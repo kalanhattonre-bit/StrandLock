@@ -399,7 +399,8 @@ namespace sl::diag
             DropItem d;
             d.isFile = true;
             d.what = path;
-            const juce::File f (path);
+            // juce::File asserts on what is no path ("vstsound:..." is a sound inside Cubase's own library)
+            const juce::File f = juce::File::isAbsolutePath (path) ? juce::File (path) : juce::File();
             if (f.existsAsFile())
             {
                 d.bytes = f.getSize();
@@ -643,7 +644,9 @@ namespace sl::diag
         for (const auto& d : s.drops)
         {
             if (! d.isFile)
-                lines.add ("Dropped text: \"" + d.what.substring (0, 200) + "\"");
+                lines.add ("Dropped text: \"" + d.what.substring (0, kReportTextMost) + "\""   // T1: whole, so a report shows what Cubase sent
+                           + (d.what.length() > kReportTextMost ? " (the first " + juce::String (kReportTextMost) + " of " + juce::String (d.what.length()) + " characters)"
+                                                                : juce::String()));
             else if (d.readable)
                 lines.add ("Dropped file: " + d.what + " (" + juce::String (d.frames) + " frames, " + fixed (d.seconds, 3) + " s at "
                            + fixed (d.sampleRate, 0) + " Hz, " + juce::String (d.channels) + " channels, " + juce::String (d.bytes) + " bytes)");

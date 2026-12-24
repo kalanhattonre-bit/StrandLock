@@ -44,6 +44,7 @@
 #include "analysis/Analysis.h"
 #include "engine/OctaveLevels.h"
 #include "engine/SampleData.h"
+#include "host/CubaseDrop.h"
 #include "rt/VersionExchange.h"
 #include "sounds/StarterSounds.h"
 #include "state/PresetFiles.h"
@@ -310,6 +311,7 @@ namespace sl::doc
         static constexpr int kStarterCacheSize = 4;
         static constexpr double kMaxFileSeconds = 600.0;      // a longer file loads a part of 10 minutes (question 9.3)
         static constexpr double kInt16Seconds = 180.0;        // a longer part is kept as 16-bit samples (plan 8.2 #14)
+        static constexpr double kPieceLeadSeconds = 5.0;     // T1: what a long file's part holds before a clip's piece
         static constexpr double kLongFileSeconds = 20.0;      // sl-ui.js LONG_FILE: a longer file is a song
         static constexpr double kDefaultPartStart = 0.35;     // a song with no suggested part: 4 s from 35 % in (plan 4 M2)
         static constexpr double kDefaultPartSeconds = 4.0;
@@ -339,6 +341,11 @@ namespace sl::doc
             (SoundView::original) for the project to keep. */
         std::uint64_t loadFile (const juce::File& file, LoadOrigin origin, std::optional<std::uint64_t> partStart = std::nullopt,
                                 bool keepOriginal = false);
+
+        /** The file of a clip dragged out of Cubase (T1, plan 7.14 decision 28): as loadFile, but the Region is the clip's piece of
+            the file, to the sample (the whole file when the piece is missing or does not fit). Of a file longer than 10 minutes
+            the part is loaded that holds the piece. */
+        std::uint64_t loadClip (const juce::File& file, host::ClipPiece piece, bool keepOriginal);
 
         /** The sound a project (or an undo state) names: a starter, or a file found (M7 V3, plan 3) at its path when its
             size and SHA-256 match, else in the library (when it is on) by its SHA-256, else in saud, the SAUD payload the
@@ -427,6 +434,9 @@ namespace sl::doc
         /** M8 W2: writes a .slsound (its SAUD made first, by the same code as the project's). Unlike the other jobs it is
             never dropped or stopped by a newer sound or job. waitJobs waits for it too. */
         std::uint64_t savePreset (PresetSave save);
+
+        /** Reset everything (T1, plan 7.14 decision 26): a whole instrument that is no file, taken up as a .slkit is. */
+        std::uint64_t loadInstrument (std::shared_ptr<const state::Kit> kit);
 
         /** The preset saves done since the last call, oldest first (any thread). */
         std::vector<PresetSaved> takePresetsSaved();
@@ -520,6 +530,7 @@ namespace sl::doc
             std::int32_t seed = 1;
             juce::File file;
             std::optional<std::uint64_t> partStart;
+            std::optional<host::ClipPiece> piece;   // T1: a clip's file
             state::SampleRef ref;                // ref: the project's sound; locate: the project's missing one
             LoadOrigin origin = LoadOrigin::user;
             bool keepOriginal = false;           // M7 V3: keep the file's bytes (at most 20 MB) with the sound
@@ -561,6 +572,8 @@ namespace sl::doc
             SoundSource source = SoundSource::file;
             state::PayloadPtr original;                  // the file's bytes as a SAUD payload (read into memory, or the project's)
             state::PayloadPtr saud;                      // the project's SAUD it was decoded from (fix pass M7R-SST-1)
+            std::optional<host::ClipPiece> clip;         // T1: the clip it is loaded for
+            std::optional<std::pair<std::int64_t, std::int64_t>> piece;   // and its frames of the loaded part (none: the whole file)
             bool excerpt = false;                        // only a part of the loaded range (a Region excerpt)
             std::uint64_t excerptStartFrame = 0, excerptFrames = 0;
             std::int64_t frames() const noexcept { return static_cast<std::int64_t> (i16 ? left16.size() : left.size()); }
@@ -583,7 +596,7 @@ namespace sl::doc
 
         /** Hashes the file (reading it into memory when keepOriginal and it is at most 20 MB) and decodes its part. */
         DecodedFile decodeFile (const juce::File& file, const state::SampleFile* expected, std::optional<std::uint64_t> partStart,
-                                std::uint64_t requestId, bool keepOriginal);
+                                std::uint64_t requestId, bool keepOriginal, const std::optional<host::ClipPiece>& clip = std::nullopt);
 
         /** The part rule and the chunked decode (16-bit above 3 minutes) of an opened reader, into out. */
         DecodedFile decodeReader (juce::AudioFormatReader& reader, DecodedFile out, const state::SampleFile* expected,

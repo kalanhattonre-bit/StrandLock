@@ -9,6 +9,7 @@
 #include <chrono>
 #include <cmath>
 #include <cstring>
+#include <tuple>
 #include <utility>
 
 namespace sl::doc
@@ -76,6 +77,19 @@ namespace sl::doc
             const double a = std::clamp (std::floor (start * n), 0.0, n);
             const double b = std::clamp (std::ceil (end * n), a, n);
             return { static_cast<std::int64_t> (a), static_cast<std::int64_t> (b) };
+        }
+
+        /** The Region edges that hold exactly these frames of a sound of n: a fraction of n can land a hair on the wrong side of
+            its frame, and the engine rounds the start down and the end up (T1). */
+        std::pair<double, double> edgesOf (std::pair<std::int64_t, std::int64_t> piece, std::int64_t frames)
+        {
+            const double n = static_cast<double> (frames);
+            double a = static_cast<double> (piece.first) / n, b = static_cast<double> (piece.second) / n;
+            while (std::floor (a * n) < static_cast<double> (piece.first))
+                a = std::nextafter (a, 1.0);
+            while (std::ceil (b * n) > static_cast<double> (piece.second))
+                b = std::nextafter (b, 0.0);
+            return { a, b };
         }
 
         /** sl-ui.js noiseLike: the median spectral flatness of the sound's louder moments (within 40 dB of the loudest)
@@ -428,6 +442,17 @@ namespace sl::doc
         return enqueue (std::move (r));
     }
 
+    std::uint64_t SampleManager::loadClip (const juce::File& file, host::ClipPiece piece, bool keepOriginal)
+    {
+        Request r;
+        r.kind = Kind::file;
+        r.file = file;
+        r.piece = std::move (piece);
+        r.origin = LoadOrigin::user;
+        r.keepOriginal = keepOriginal;
+        return enqueue (std::move (r));
+    }
+
     std::uint64_t SampleManager::loadRef (const state::SampleRef& ref, LoadOrigin origin, state::PayloadPtr saud, bool keepOriginal)
     {
         Request r;
@@ -458,6 +483,20 @@ namespace sl::doc
         r.file = file;
         r.origin = LoadOrigin::user;
         r.keepOriginal = keepOriginal;
+        return enqueue (std::move (r));
+    }
+
+    std::uint64_t SampleManager::loadInstrument (std::shared_ptr<const state::Kit> kit)
+    {
+        if (kit == nullptr)
+            return 0;
+        Request r;
+        r.kind = Kind::ref;
+        r.origin = LoadOrigin::user;
+        r.ref = kit->sound.sound;
+        r.saud = kit->sound.saud;
+        r.preset = std::shared_ptr<const state::SoundPreset> (kit, &kit->sound);
+        r.kit = std::move (kit);
         return enqueue (std::move (r));
     }
 
@@ -1063,9 +1102,11 @@ namespace sl::doc
     }
 
     SampleManager::DecodedFile SampleManager::decodeFile (const juce::File& file, const state::SampleFile* expected,
-                                                         std::optional<std::uint64_t> partStart, std::uint64_t requestId, bool keepOriginal)
+                                                         std::optional<std::uint64_t> partStart, std::uint64_t requestId, bool keepOriginal,
+                                                         const std::optional<host::ClipPiece>& clip)
     {
         DecodedFile out;
+        out.clip = clip;
         auto& rec = out.record;
         if (expected != nullptr)
             rec = *expected;
@@ -1359,6 +1400,23 @@ namespace sl::doc
             // the part the user picked: from there, 10 minutes or up to the end of the file
             start = static_cast<juce::int64> (std::min<std::uint64_t> (*partStart, static_cast<std::uint64_t> (length - kMinFileFrames)));
             count = std::min (maxFrames, length - start);
+        }
+        // T1: a clip's piece. Of a longer file the part that holds it, with a little of what comes before it.
+        std::optional<std::pair<std::int64_t, std::int64_t>> piece;
+        if (out.clip.has_value())
+            piece = host::pieceOfFile (out.clip->start, out.clip->end, static_cast<std::int64_t> (length), sr);
+        if (piece.has_value())
+        {
+            auto [from, to] = *piece;
+            to = std::min (to, from + static_cast<std::int64_t> (maxFrames));
+            if (length > maxFrames && to > static_cast<std::int64_t> (maxFrames))
+            {
+                const auto spare = static_cast<std::int64_t> (maxFrames) - (to - from);
+                const auto lead = std::min (spare, static_cast<std::int64_t> (kPieceLeadSeconds * sr));
+                start = static_cast<juce::int64> (std::min (from - lead, static_cast<std::int64_t> (length - maxFrames)));
+                count = maxFrames;
+            }
+            out.piece = std::make_pair (from - static_cast<std::int64_t> (start), to - static_cast<std::int64_t> (start));
         }
         if (count < kMinFileFrames)
         {
@@ -2137,7 +2195,7 @@ namespace sl::doc
         }
         else if (usablePath)
         {
-            decoded = decodeFile (file, fromProject ? &r.ref.file : nullptr, r.partStart, r.id, r.keepOriginal);
+            decoded = decodeFile (file, fromProject ? &r.ref.file : nullptr, r.partStart, r.id, r.keepOriginal, r.piece);
         }
         if (fromProject && decoded.error.empty() && decoded.frames() == 0)
         {
@@ -2226,6 +2284,7 @@ namespace sl::doc
         const std::uint64_t partFrom = decoded.record.loadedStartFrame;
         const double fileSeconds = static_cast<double> (decoded.record.fileFrames) / decoded.sampleRate;
         const double seconds = static_cast<double> (decoded.frames()) / decoded.sampleRate;
+        const auto piece = decoded.piece;   // T1: a clip's, in frames of the loaded part
         Made m = fileSound (std::move (decoded));
         if (m.data == nullptr)
         {
@@ -2302,10 +2361,16 @@ namespace sl::doc
         std::optional<RootHeard> heard;
         if (! fromProject && ! locating)
         {
-            if (seconds > kLongFileSeconds)
+            if (piece.has_value() || (seconds > kLongFileSeconds && ! r.piece.has_value()))
             {
-                part = pickPartOf (m.view->analysis.parts);
-                if (part.has_value())
+                if (! piece.has_value())
+                    part = pickPartOf (m.view->analysis.parts);
+                if (piece.has_value())
+                {
+                    // T1: exactly the piece of the clip that was dragged
+                    std::tie (a, b) = edgesOf (*piece, m.view->frames);
+                }
+                else if (part.has_value())
                 {
                     a = part->start;
                     b = part->end;
@@ -2355,6 +2420,14 @@ namespace sl::doc
         else if (locating)
             report.message = otherFile ? "That is not the file this project was saved with, so it may sound different. Every setting stays as it was"
                                        : "Found " + m.view->name + ": it plays with every setting as it was";
+        else if (r.piece.has_value())
+        {
+            // T1, decision 28: the clip's words, and what a long file left out
+            report.message = "Loaded " + (r.piece->which.empty() ? m.view->name : r.piece->which) + "."
+                           + (piece.has_value() ? " The Region is the part you dragged." : "");
+            if (cut)
+                report.message += " StrandLock loaded 10 minutes of the file, from " + minutesText (static_cast<double> (partFrom) / m.view->sampleRate) + ".";
+        }
         else if (cut && partFrom == 0)
             report.message = m.view->name + " is longer than 10 minutes, so StrandLock loaded its first 10 minutes";
         else if (cut)

@@ -50,6 +50,7 @@ namespace sl::diag
         static constexpr int kBuckets = 14;      // block sizes 1, 2-3, 4-7, ..., 4096-8191, 8192 and up
         static constexpr int kExactSizes = 8;    // the first 8 different block sizes are counted exactly
         static constexpr std::size_t kKeepBlockStarts = 512, kKeepWraps = 32, kKeepMidi = 128, kKeepKeys = 64, kKeepDrops = 16;
+        static constexpr int kReportTextMost = 100000;   // characters of one dropped text in the copied report (T1)
 
         /** A backward (or forward) move of the host position by more than this many beats between two playing
             blocks is a wrap or a jump; Cubase's cycle jitter is about 0.003 beat. */
