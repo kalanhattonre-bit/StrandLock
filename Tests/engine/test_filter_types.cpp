@@ -44,7 +44,7 @@ namespace
     using engine::ToneFilter;
     namespace tone = engine::tone;
 
-    constexpr double kRates[] = { 44100.0, 48000.0, 88200.0, 96000.0 };
+    constexpr double kRates[] = { 44100.0, 48000.0, 88200.0, 96000.0, 176400.0, 192000.0 };
     constexpr ToneType kTypes[] = { ToneType::low, ToneType::band, ToneType::high };
     constexpr const char* kNames[] = { "Low-pass", "Band-pass", "High-pass" };
 
@@ -159,10 +159,10 @@ SL_TEST ("engine", filterTypesReference)
     int rows = 0, wrong = 0;
     double worst = 0;
     std::string first;
-    if (settings.size() == 1)
+    if (settings.size() == 1 && (*settings[0])["rates"].size() == 6)
     {
         const auto& s = *settings[0];
-        const std::size_t perRate = s["rows"].size() / 4;
+        const std::size_t perRate = s["rows"].size() / 6;
         for (std::size_t i = 0; i < s["rows"].size(); ++i)
         {
             const auto& r = s["rows"][i];
@@ -185,7 +185,7 @@ SL_TEST ("engine", filterTypesReference)
             }
         }
     }
-    check (rows == 432 && wrong == 0, fmt ("%d of 432 settings within 1e-12 of the reference (worst %.2g, %d wrong)%s", rows, worst, wrong, first.c_str()));
+    check (rows == 648 && wrong == 0, fmt ("%d of 648 settings within 1e-12 of the reference (worst %.2g, %d wrong)%s", rows, worst, wrong, first.c_str()));
 
     const auto renders = fixture::casesOfKind (doc, "render");
     int good = 0, compared = 0;
@@ -229,7 +229,7 @@ SL_TEST ("engine", filterTypesReference)
         compared += static_cast<int> (at);
         note (fmt ("%s: %d values, at most %.2g away", std::string (r["name"].asString()).c_str(), (int) at, off));
     }
-    check (good == 7 && renders.size() == 7, fmt ("%d of 7 scripts of ticks are the reference's within 1e-9 (%d values)", good, compared));
+    check (good == 9 && renders.size() == 9, fmt ("%d of 9 scripts of ticks are the reference's within 1e-9 (%d values)", good, compared));
 }
 
 SL_TEST ("engine", filterTypesKeepsM85)
@@ -250,9 +250,9 @@ SL_TEST ("engine", filterTypesKeepsM85)
             for (const double res : { 0.0, 0.5, 1.0 })
                 badOpen += differing (filtered (x, sr, always (type), always (1), always (res)), open);
     }
-    check (badLow == 0 && samples == 96000, fmt ("Low-pass, no Resonance, Tone moving, random run lengths, 4 rates: %d of %d samples differ", badLow, samples));
-    check (badOpen == 0, fmt ("Low-pass and Band-pass at Tone 1, Resonance 0, 0.5 and 1, 4 rates: %d samples differ", badOpen));
-    check (control == 4, "with a Resonance of 20 % most samples do differ (the comparison can fail)");
+    check (badLow == 0 && samples == 144000, fmt ("Low-pass, no Resonance, Tone moving, random run lengths, 6 rates: %d of %d samples differ", badLow, samples));
+    check (badOpen == 0, fmt ("Low-pass and Band-pass at Tone 1, Resonance 0, 0.5 and 1, 6 rates: %d samples differ", badOpen));
+    check (control == 6, "with a Resonance of 20 % most samples do differ (the comparison can fail)");
 
     // any type, Resonance 1, Tone jumping: the run lengths never matter
     const auto x = sawOf (60000, 48000);
@@ -275,7 +275,7 @@ SL_TEST ("engine", filterTypesFigures)
             for (double f = 20; f <= 20000; f *= 1.01)
                 flat = std::max (flat, std::abs (dB (gainAt (p, f, sr))));
         }
-    check (flat <= 0.1, fmt ("High-pass at Tone 1: at most %.3f dB off flat, 20 Hz to 20 kHz, any Resonance, 4 rates (0.1)", flat));
+    check (flat <= 0.1, fmt ("High-pass at Tone 1: at most %.3f dB off flat, 20 Hz to 20 kHz, any Resonance, 6 rates (0.1)", flat));
 
     // the highest gain anywhere at Resonance 1
     const double wantTop[] = { 16.3, 14.4, 15.1 };

@@ -107,8 +107,16 @@ namespace sl::ui
         slider->setTitle (name);
         slider->onInput = [this, wheel] (double v)
         {
-            wheels[(std::size_t) wheel].atRest = false;
-            wheels[(std::size_t) wheel].slider->repaint();
+            auto& mine = wheels[(std::size_t) wheel];
+            mine.atRest = false;
+            const auto inst = processor.readInst();
+            if ((wheel == 1 ? inst.mod2.target : inst.mod1.target) == core::laneIndex (core::LaneId::pan) && std::abs (v - 0.5) < 0.0101)
+            {   // Pan's centre is a wheel at 64 (core::wheelOnLane), which no step of the slider is. The track has fewer pixels than
+                // steps, so the steps beside the middle count too, or some windows could not reach it.
+                mine.slider->setValue (0.5);
+                v = 64.0 / 127.0;
+            }
+            mine.slider->repaint();
             send (wheel, v);
         };
         const int sw = slider->preferredWidthFor ("at rest");

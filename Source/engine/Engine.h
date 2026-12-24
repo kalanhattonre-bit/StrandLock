@@ -225,6 +225,10 @@ namespace sl::engine
         /** JS stats (), plus the plugin's counters. */
         Stats stats() const noexcept;
 
+        /** M8.6: the longest Release (ms) among the voices that ring out with a long one, 0 when none does: what the host is told
+            the tail is, when the knob has been turned down since. */
+        double longestTailMs() const noexcept;
+
         /** JS resetStats (maxGrains, cuts, steals), plus every plugin counter and the pre-limiter peak. */
         void resetStats() noexcept;
 

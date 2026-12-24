@@ -396,24 +396,24 @@ SL_TEST ("engine", driveIsTheStageAlone)
     const std::int64_t n = 48000;
     const Bare bare = bareOf (with (0, 0), sound(), kSr, n);
     const double out = std::pow (10.0, -12 / 20.0);
-    const auto after = [&bare, out] (drive::Signal L, drive::Signal R, bool filtered) {
+    const auto after = [out] (const Bare& b, drive::Signal L, drive::Signal R, bool filtered) {
         engine::ToneFilter filter;
         filter.init (kSr);
         for (std::size_t k = 0; filtered && k < L.size(); k += static_cast<std::size_t> (kCtrl))
         {
-            filter.tick (core::ToneType::low, bare.tone, 0);
+            filter.tick (core::ToneType::low, b.tone, 0);
             filter.run (L.data() + k, R.data() + k, kCtrl, 0);
         }
         Take t;
         for (std::size_t i = 0; i < L.size(); ++i)
         {
-            t.L.push_back (static_cast<float> (L[i] * bare.gain[i] * out));
-            t.R.push_back (static_cast<float> (R[i] * bare.gain[i] * out));
+            t.L.push_back (static_cast<float> (L[i] * b.gain[i] * out));
+            t.R.push_back (static_cast<float> (R[i] * b.gain[i] * out));
         }
         return t;
     };
     const Take plain = held (with (0, 0), *data, kSr, n);
-    const double p0 = peakOf (plain.L), plainOff = furthest (plain, after (bare.L, bare.R, true), 0, n);
+    const double p0 = peakOf (plain.L), plainOff = furthest (plain, after (bare, bare.L, bare.R, true), 0, n);
     check (plainOff < 1e-6 && p0 > 0.02, fmt ("the plain key put together by hand is the engine's (%.1e away, its peak %.4f)", plainOff, p0));
 
     int same = 0, cases = 0, heard = 0;
@@ -426,7 +426,7 @@ SL_TEST ("engine", driveIsTheStageAlone)
             stage.prepare (kSr);
             drive::play (stage, L, R, drive::tickOf (c, 1, db, bare.ref));
             const Take t = held (with (db, c), *data, kSr, n);
-            const double off = furthest (t, after (L, R, true), 0, n);
+            const double off = furthest (t, after (bare, L, R, true), 0, n);
             ++cases;
             same += off < 1e-6 && t.broken == 0 ? 1 : 0;
             heard += furthest (t, plain, 0, n) > 0.005 ? 1 : 0;
@@ -438,12 +438,75 @@ SL_TEST ("engine", driveIsTheStageAlone)
                     note (fmt ("Tape %.0f, %s: the peak %.4f at sample %lld, driven %.4f at %lld: %.2f dB lower", db, what, from.first,
                                static_cast<long long> (from.second), to.first, static_cast<long long> (to.second), drive::dB (from.first / to.first)));
                 };
-                line ("the stage without the Tone filter", after (bare.L, bare.R, false).L, after (L, R, false).L);
+                line ("the stage without the Tone filter", after (bare, bare.L, bare.R, false).L, after (bare, L, R, false).L);
                 line ("the engine", plain.L, t.L);
             }
         }
     check (same == cases && cases == 10, fmt ("%d of %d: every character at 24 and 36 dB is the stage alone (%.1e away at most)", same, cases, worst));
     check (heard == cases, fmt ("control: %d of %d are far from the plain key", heard, cases));
+
+    // Hollow and Formant come after the stage: the same chain with the test's own two filters behind it, and in front of it
+    {
+        core::Inst I = with (24, 3), clean = with (0, 0);
+        for (core::Inst* x : { &I, &clean })
+        {
+            x->offsets.hollow = 1;      // a Hollow lane at 1
+            x->offsets.formant = 0.3;   // a Formant lane at 0.8
+        }
+        const Bare b = bareOf (clean, sound(), kSr, n);
+        const auto eq = [] (drive::Signal& x) {
+            engine::Biquad hollow, formant;
+            hollow.init();
+            formant.init();
+            hollow.setPeak (kSr, 950, 0.8, -28);
+            formant.setPeak (kSr, 250 * std::pow (2.0, 0.8 * 3.8), 4, 18 * 0.3);
+            return hollow.run (x.data(), static_cast<int> (x.size())) || formant.run (x.data(), static_cast<int> (x.size()));
+        };
+        const auto chain = [&] (bool eqFirst) {
+            drive::Signal L = b.L, R = b.R;
+            engine::DriveStage stage;
+            stage.prepare (kSr);
+            bool broken = false;
+            if (eqFirst)
+                broken = eq (L) || eq (R);
+            drive::play (stage, L, R, drive::tickOf (3, 1, 24, b.ref));
+            if (! eqFirst)
+                broken = eq (L) || eq (R);
+            return std::pair { after (b, L, R, true), broken };
+        };
+        const Take t = held (I, *data, kSr, n);
+        const auto behind = chain (false), before = chain (true);
+        const double off = furthest (t, behind.first, 0, n), wrong = furthest (t, before.first, 0, n);
+        check (off < 1e-6 && ! behind.second && t.broken == 0 && wrong > 1e-3,
+               fmt ("Hollow at 1 and a Formant offset: they come after the stage (%.1e away; in front of it %.3f)", off, wrong));
+    }
+
+    // the knob turned during the note: the stage hears of it at the very tick
+    {
+        const auto tone = toneSound();
+        const Bare b = bareOf (with (0, 0), toneSound(), kSr, n);
+        const int turn = 400;   // the tick of the change
+        const core::Inst from = with (24, 1), to = with (12, 1);
+        const Take t = play (from, *tone, kSr, n, { { 0, [from] (engine::Engine& e) {
+                                                       e.setRampMs (0);
+                                                       e.setInst (from);
+                                                       e.snapRamps();
+                                                   } },
+                                                    { 0, key (60) }, { turn * kCtrl, settings (to) } });
+        const auto chain = [&] (int at) {
+            drive::Signal L = b.L, R = b.R;
+            engine::DriveStage stage;
+            stage.prepare (kSr);
+            drive::play (stage, L, R, drive::tickOf (1, 1, 24, b.ref), [at] (int tick, engine::DriveTick& values) {
+                if (tick >= at)
+                    values.db = 12;
+            });
+            return after (b, L, R, true);
+        };
+        const double off = furthest (t, chain (turn), 0, n), late = furthest (t, chain (turn + 1), 0, n), never = furthest (t, chain (1000000), 0, n);
+        check (off < 1e-6 && t.broken == 0 && late > 1e-5 && never > 1e-3,
+               fmt ("the knob from 24 to 12 dB during the note: at the same tick (%.1e away; a tick later %.1e, never %.3f)", off, late, never));
+    }
 }
 
 SL_TEST ("drive", driveKeepsLoudness)

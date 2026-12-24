@@ -151,7 +151,7 @@ namespace sl::engine
         void letGo() noexcept { letGo (*clock); }
 
         /** M8.6: the same on the clock as it was, for a jump or a Stop: the engine's clock has moved already, and a long tail plays on
-            from where it was, with its lanes holding. */
+            from where it was. Its lanes hold (tick, heldPlace); its Scatter and Refresh go on by this clock's beat. */
         void letGo (const Clock& was) noexcept;
 
         /** M8.6: the rules for long tails apply to this voice (shape-spec section 2): its own Release, or the knob's while it is still
@@ -337,6 +337,10 @@ namespace sl::engine
         // is up to that much ahead of the clock; it keeps sounding (the JS rule u < U releases only a note edited to
         // start later). Set by the engine, cleared once the clock reaches U.
         double reanchorSlack = 0;
+
+        // M8.6: where in its note (0..1) a long tail stands: taken at the first tick after the voice was let go, then kept.
+        bool placeHeld = false;
+        double heldPlace = 0;
 
         // A chase spread over blocks (chaseBegin .. chaseEnd).
         bool chasing = false;

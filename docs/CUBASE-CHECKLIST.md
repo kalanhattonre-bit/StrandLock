@@ -1020,6 +1020,8 @@ What is new, and where it is:
 4. **A long release.** Set **RELEASE** to about 4 s.
    - Draw one short note near the end of the clip and play: does it ring on past its end, and through the loop point?
    - Press Stop in the middle of a note: it should ring out for the same 4 s. Do you like that, or should Stop be shorter?
+   - Draw a long note whose **2 Pitch** line falls all the way, and press Stop halfway: the pitch should stand still where it was while the
+     note rings out. The same when you let go of a key.
    - Export a few bars with File > Export > Audio Mixdown, with the right locator two bars after the last note. Then export again
      with the right locator exactly at the end of the last note. Is the whole tail in the first file? What does Cubase do with
      the tail in the second one?

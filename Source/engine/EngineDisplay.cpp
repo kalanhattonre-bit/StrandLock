@@ -120,6 +120,18 @@ namespace sl::engine
         return s;
     }
 
+    double Engine::longestTailMs() const noexcept
+    {
+        double ms = 0;
+        for (int i = 0; i < numVoices; ++i)
+        {
+            const Voice& v = voiceAt (order[static_cast<std::size_t> (i)]);
+            if (! v.done && v.ampEnv.st == EnvStage::release && v.longRelease())
+                ms = jsMax (ms, v.ampEnv.relMs);
+        }
+        return ms;
+    }
+
     void Engine::resetStats() noexcept
     {
         st.maxGrains = 0;

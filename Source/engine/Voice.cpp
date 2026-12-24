@@ -138,6 +138,8 @@ namespace sl::engine
         chaseK = 0;
         pathSteer = false;
         reanchorSlack = 0;
+        placeHeld = false;
+        heldPlace = 0;
     }
 
     void Voice::seedHeads() noexcept

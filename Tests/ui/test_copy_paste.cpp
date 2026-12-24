@@ -860,6 +860,48 @@ SL_TEST ("ui", copyPasteTabInTheEditor)
     check (e.bytes() == model::encodeClip (directPaste), "the paste went after the selected notes (t1 ends at beat 7.5): the bytes of the direct call");
 }
 
+SL_TEST ("ui", copyPasteLeavesDriveOut)
+{
+    section ("Copy / Paste with the Drive chip off: the project keeps it as a set bit, a new window shows it, and Copy leaves the lane out");
+
+    model::Clip clip = lanesClip();
+    {
+        auto n = *clip.notes[0];
+        n.lane (LaneId::drive) = { model::mkNode (0.0, 0.2), model::mkNode (1.0, 0.9) };
+        n.lane (LaneId::pan) = { model::mkNode (0.0, 0.1), model::mkNode (1.0, 0.8) };
+        clip.notes[0] = ptrOf (std::move (n));
+    }
+    EditorRig e;
+    e.use (clip);
+    e.view().openTab (MainView::copyTab);
+    auto& tab = e.view().getCopyPasteTab();
+    e.editor->refreshNow();
+    tab.getChip (LaneId::pitch).onClick();
+    tab.getChip (LaneId::drive).onClick();
+    const auto stored = (unsigned) e.proc.getUiState().copyMask;
+    {
+        StrandLockEditor again (e.proc);
+        auto& other = again.getView().getCopyPasteTab();
+        check (stored == 0x7fe && ! other.getChip (LaneId::drive).getToggleState() && ! other.getChip (LaneId::pitch).getToggleState() && other.getChip (LaneId::pan).getToggleState(),
+               fmt ("Pitch and Drive off: UIST copyMask 0x%x (0x7fe), and a new window shows both off and Pan on", stored));
+    }
+    e.select ({ "src" }, "src");
+    tab.getCopyButton().onClick();
+    e.editor->refreshNow();
+    const auto text = tab.getLanesText();
+    e.select ({ "t0", "t2" }, "t0");
+    tab.getPasteButton().onClick();
+    auto mask = allLanes();
+    mask[(std::size_t) core::laneIndex (LaneId::pitch)] = false;
+    const auto withDrive = model::pasteLanes (clip, { "t0", "t2" }, model::copyLanes (*clip.notes[0], mask));
+    mask[(std::size_t) core::laneIndex (LaneId::drive)] = false;
+    const auto without = model::pasteLanes (clip, { "t0", "t2" }, model::copyLanes (*clip.notes[0], mask));
+    check (text == "holding: 10 lanes" && e.bytes() == model::encodeClip (without) && e.bytes() != model::encodeClip (withDrive),
+           fmt ("Copy (\"%s\") and Paste: the bytes of the direct call without Drive, and with Pan", text.toRawUTF8()));
+    tab.getChip (LaneId::drive).onClick();
+    check (e.proc.getUiState().copyMask == 0x3fe, "the chip on again clears the bit");
+}
+
 SL_TEST ("ui", slidesTabAutoSlideAndTime)
 {
     section ("The Slides tab (decision 4): Auto slide and Slide time bound the M2 way: a pick is one host gesture and one undo step; the "

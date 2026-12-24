@@ -185,6 +185,19 @@ namespace sl::engine
                 t = shape->l > 0 ? clampJs (keyBeats / shape->l, 0, 1) : 1;
             keyBeats += (kCtrl / sr) * (C.bpm / 60);
         }
+        // M8.6 (plan section 4, item 1): a voice that rings out with a long Release keeps its place in the note, so every lane
+        // and a slide's glide hold the value they had. Only the beat goes on (Scatter, Refresh), and what the hand moves.
+        if (released && longRelease())
+        {
+            if (! placeHeld)
+            {
+                heldPlace = t;
+                if (clip && kAbs >= C.kOf (U + C.effLen (X)))   // at its own end: all of it, or a Volume line that ends at 0 would stop a hair above
+                    heldPlace = jsMax (t, clampJs (C.effLen (X) / X.l, 0, 1));
+                placeHeld = true;
+            }
+            t = heldPlace;
+        }
         // M8.5 fix pass: a tick on the loop point is beat 0 of the pass. Rounding could make it the clip's length less a hair,
         // by where Play began: Scatter and a Refresh locked to the beat then stepped there and once more 32 samples later.
         if (C.loop && (clip || C.playing) && beat > C.Lb - 1e-9)
@@ -634,9 +647,9 @@ namespace sl::engine
             // M8.6: a long tail with nothing left to hear is over, so it takes no voice and no grains from the notes that play
             if (released && vt > 0 && longRelease() && ampEnv.st == EnvStage::release)
             {
-                // silent, and its lines have ended (while t < 1 the Volume line may rise again; a wheel on Volume always may)
+                // silent, and its lines stand still, so only a wheel on Volume can bring it back
                 const bool wheelOnVolume = ! clip && ((E.wheelTouched[0] && I.mod1.target == L_AMP) || (E.wheelTouched[1] && I.mod2.target == L_AMP));
-                if (! (g0 > 0) && ! (g1 > 0) && t >= 1 && ! wheelOnVolume)
+                if (! (g0 > 0) && ! (g1 > 0) && ! wheelOnVolume)
                 {
                     done = true;
                 }

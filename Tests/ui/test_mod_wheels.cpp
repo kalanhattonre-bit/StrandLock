@@ -36,6 +36,7 @@ namespace
 {
     using namespace sl;
     using namespace sl::test;
+    using core::LaneId;
     using ui::MainView;
 
     struct WheelRig
@@ -266,6 +267,29 @@ SL_TEST ("ui", modWheelsTab)
            fmt ("CC 21 at 127 shows 1.00; dragging the slider to %.2f plays %.2f", dragged, (double) played));
     check (std::isnan (r.proc.getWheelValue (0)) && slider.getValueText() == "at rest" && r.view().getToastText() == "Mod 1 let go: the lanes rule again",
            "Let go: the wheel is free, and the slider is at rest");
+
+    // aimed at Pan the middle of the slider is the centre, exactly as a wheel at 64 is; aimed at another lane it is what it says
+    const auto middleOf = [&] (LaneId lane)
+    {
+        r.proc.setWheelTarget (0, core::laneIndex (lane));
+        r.run (1);
+        slider.dragTo (xFor (slider, 0.9));
+        slider.dragTo (xFor (slider, 0.5));
+        slider.release();
+        const auto shown = slider.getValue();
+        r.run (2);
+        return std::pair { shown, (double) r.proc.getWheelValue (0) };
+    };
+    const auto pan = middleOf (LaneId::pan);
+    const auto panText = slider.getValueText();
+    const auto vib = middleOf (LaneId::vib);
+    check (std::abs (pan.second - 64.0 / 127.0) < 1e-7 && std::abs (core::wheelOnLane (LaneId::pan, pan.second) - 0.5) < 1e-7 && std::abs (pan.first - 0.5) < 1e-9
+               && panText == "0.50",
+           fmt ("Mod 1 on Pan, the slider's middle: it says %s and plays %.6f, the centre (%.7f)", panText.toRawUTF8(), pan.second, core::wheelOnLane (LaneId::pan, pan.second)));
+    check (std::abs (vib.second - vib.first) < 1e-6 && std::abs (vib.second - 0.5) < 0.0101 && std::abs (vib.second - 64.0 / 127.0) > 1e-3,
+           fmt ("on Vibrato the same place plays %.2f, what it says", vib.second));
+    tab.getLetGoButton (0).onClick();
+    r.run (1);
 
     // the bend springs back; Sustain
     auto& bend = tab.getBendSlider();

@@ -21,13 +21,13 @@ const EVERY = 13;
 const saw = (i, sr, right) => 0.5 * (2 * ((i * (right ? 165 : 110)) % sr) / sr - 1);
 
 function settings() {
-  const cases = [];
-  for (const sr of [44100, 48000, 88200, 96000])
+  const cases = [], rates = [44100, 48000, 88200, 96000, 176400, 192000];
+  for (const sr of rates)
     for (const type of [R.LOW, R.BAND, R.HIGH])
       for (const v of [0, 0.1, 0.35, 0.5, 0.74, 0.76, 0.85, 0.9, 0.91, 0.95, 0.999, 1])
         for (const res of [0, 0.25, 1])
           cases.push([type, v, res, R.closed(type, v), R.toneHz(type, v), R.isPlain(type, v, res) ? 1 : 0].concat(R.svfSet([], type, sr, v, res)));
-  return { kind: 'settings', rates: [44100, 48000, 88200, 96000], rows: cases };
+  return { kind: 'settings', rates, rows: cases };
 }
 
 /** ticks: [type, v, res, cut]; cut > 0 = the tick is cut short after that many samples and the filter told so. */
@@ -58,6 +58,8 @@ function renders() {
     render('High-pass, Resonance 1, Tone up and down', 48000, all((k) => [2, wave(k, 50), 1, 0])),
     render('the type changed, twice inside one fade', 48000, all((k) => [k < 40 ? 0 : k < 50 ? 1 : k < 100 ? 2 : 0, wave(k, 90), 0.5, 0])),
     render('ticks cut short (retakePlace)', 48000, all((k) => [k < 80 ? 2 : 0, wave(k, 30), k < 130 ? 1 : 0, k % 9 === 4 ? 7 : k % 11 === 5 ? 31 : 0])),
+    render('Low-pass, Resonance 1, Tone jumping, at 192 kHz', 192000, all((k) => [0, k % 32 < 16 ? 0.25 : 0.75, 1, 0])),
+    render('High-pass, Resonance 1, Tone up and down, at 176.4 kHz', 176400, all((k) => [2, wave(k, 50), 1, 0])),
   ];
 }
 
@@ -173,7 +175,7 @@ module.exports = function () {
     'shaping/filter.json': {
       prototype: C.prototypeHashes(),
       tolerance: { settings: 'relative 1e-12', render: 'absolute 1e-9' },
-      notes: ['made from tools/shaping/shape-ref.js, not from the prototype', 'settings rows: type, Tone, Resonance, closed, Hz, plain, g, k, m0, m1, m2; the four rates one after the other'],
+      notes: ['made from tools/shaping/shape-ref.js, not from the prototype', 'settings rows: type, Tone, Resonance, closed, Hz, plain, g, k, m0, m1, m2; the six rates one after the other'],
       cases: [settings()].concat(renders()),
     },
     'shaping/envelope.json': {

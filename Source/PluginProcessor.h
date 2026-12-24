@@ -78,7 +78,8 @@ public:
     bool acceptsMidi() const override { return true; }
     bool producesMidi() const override { return false; }
     bool isMidiEffect() const override { return false; }
-    /** M8.6: how long a note rings on: the Release when it is a long tail (over 60 ms), else 0 as before. */
+    /** M8.6: how long a note rings on: the Release when it is a long tail (over 60 ms), else 0 as before. Never less than the
+        Release of a tail that still rings, so turning the knob down does not make a host cut that tail. */
     double getTailLengthSeconds() const override;
 
     int getNumPrograms() override { return 1; }
@@ -669,6 +670,7 @@ private:
     sl::host::PatternTriggers patternTriggers;                  // audio thread (M8.5): the trigger zone, and the held pattern's place in time
     int audioSelected = 0;                                      // audio thread: the selected slot as the last block read it
     std::atomic<int> playingSlot { -1 };                        // what getPlayingPattern shows
+    std::atomic<float> ringingMs { 0.0f };                      // the longest Release still ringing after the last block (getTailLengthSeconds)
     std::unique_ptr<sl::engine::DisplaySlot> displaySlot = std::make_unique<sl::engine::DisplaySlot>();
     int displayInterval = sl::engine::displayEvery (48000.0);   // audio thread (set in prepareToPlay)
     int samplesSinceDisplay = 0;                                // audio thread

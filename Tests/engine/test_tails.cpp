@@ -2,9 +2,9 @@
 // rule is off at 60 ms and below, where the engine keeps M8.5's own ways (the fixtures and the state baseline hold those bit for
 // bit; here each scene also runs once at 60 ms, and there it must still do what M8.5 did). E1 to E8 and E11 to E15 of section 7:
 //
-// - a jump, a stop, Play again, a trigger's end and an edit leave a tail as it is, on the place and the lines it has;
+// - a jump, a stop, Play again, a trigger's end and an edit leave a tail as it is, with every line at the value it had;
 // - with no room left the quietest tail goes first; a tail whose heads were thinned does not get them back;
-// - a tail with nothing left to hear ends; a tail in a silent stretch that rises again does not;
+// - a tail with nothing left to hear ends, also one stopped in a silent stretch of its Volume line;
 // - a divided note's pieces rise alike and stop like pieces, and the last one rings for the whole Release;
 // - many 20 s tails stay inside the budget and go in 5 ms on "all notes off";
 // - old snapshots are freed by the set of versions in use, so dragging a note under a 20 s tail piles nothing up.
@@ -37,6 +37,7 @@
 #include <memory>
 #include <string>
 #include <thread>
+#include <tuple>
 #include <utility>
 #include <vector>
 
@@ -167,6 +168,25 @@ namespace
 
     double loudness (const Scene& s, std::int64_t from, std::int64_t to) { return rig::rms (s.L, from, to); }
 
+    /** The pitch of a steady tone in Hz, from its rising zero crossings over [from, to). */
+    double pitchOf (const std::vector<float>& x, std::int64_t from, std::int64_t to)
+    {
+        double firstAt = -1, lastAt = -1;
+        int crossings = 0;
+        for (auto i = static_cast<std::size_t> (from) + 1; i < static_cast<std::size_t> (to); ++i)
+        {
+            const double a = static_cast<double> (x[i - 1]), b = static_cast<double> (x[i]);
+            if (! (a < 0 && b >= 0))
+                continue;
+            lastAt = static_cast<double> (i - 1) + a / (a - b);
+            if (firstAt < 0)
+                firstAt = lastAt;
+            else
+                ++crossings;
+        }
+        return crossings > 0 ? crossings * kSr / (lastAt - firstAt) : 0.0;
+    }
+
     /** One voice let go at sample `end`, whose clock then moves 4 beats on at sample `moved`: with or without a clock of its own. */
     std::vector<float> rigTail (const RawNote& note, std::int64_t end, std::int64_t moved, bool ownClock, bool moves)
     {
@@ -258,12 +278,127 @@ SL_TEST ("engine", tailsJump)
     const auto bad3 = differing (*j3, *n3, 0, kBeat + 105600);
     check (bad3 == 0 && loudness (*n3, 38400, 48000) > 1e-3, fmt ("E3: a jump 0.3 s into a tail with Scatter: %lld samples differ", (long long) bad3));
 
-    // the control: the voice alone, its clock moved under it, with and without a clock of its own
-    const RawNote held = ramped ("a", 0, 4);
+    // the control: the voice alone, its clock moved under it, with and without a clock of its own. Its lines stand still either way,
+    // so it is Scatter, which goes by the beat, that tells the two apart.
+    RawNote held = ramped ("a", 0, 4);
+    held.motion = core::Motion::scatter;
+    held.jump = 0.5;
     const auto still = rigTail (held, kBeat, 38400, false, false), own = rigTail (held, kBeat, 38400, true, true), shared = rigTail (held, kBeat, 38400, false, true);
     check (grains::largestDifference (still, own) <= 0 && grains::largestDifference (still, shared) > 0.01,
            fmt ("the control: a tail that kept the song's clock would be up to %.3f away (with its own clock %.3g)", grains::largestDifference (still, shared),
                 grains::largestDifference (still, own)));
+}
+
+SL_TEST ("engine", tailsHoldTheirLines)
+{
+    section ("A long tail holds every line at the value it had: after a stop, after a jump, after key-up and halfway in a slide");
+
+    // a Pitch line that falls an octave over 4 beats: 3 semitones down at beat 1, and 9 down at beat 3
+    const auto falling = []
+    {
+        RawNote n = grains::rawNote ("a", 60, 0, 4, core::Engine::tape);
+        setLane (n, LaneId::pitch, [] (double u) { return 0.5 - 0.5 * u; });
+        return n;
+    };
+    const double c4 = signals::midiHz (60), want = c4 * std::pow (2.0, -3 / 12.0);
+    enum class End { stop, jump, key, slide };
+    const auto hz = [&] (End end, double release)
+    {
+        Scene s (instOf (release));
+        std::int64_t at = kBeat;
+        if (end == End::slide)
+        {   // a slide down an octave over the note's second beat, stopped in its middle
+            RawNote a = grains::rawNote ("a", 60, 0, 2, core::Engine::tape);
+            a.hasGlide = true;
+            a.glideD = -12;
+            a.glideLen = 1;
+            a.glideCurve = 0;
+            a.glideTo = "b";
+            auto snap = rig::rawSnapshot ({ a, grains::rawNote ("b", 48, 2, 2, core::Engine::tape) }, 2, true);
+            snap->loop = false;
+            s.clip (std::move (snap));
+            at = 36000;
+        }
+        else
+        {
+            auto snap = clipOf ({ falling() });
+            if (end == End::key)
+                snap->liveTemplate = 0;
+            s.clip (std::move (snap));
+        }
+        if (end == End::key)
+        {
+            s.at (0, [] (engine::Engine& e) { e.noteOn (60, 1); });
+            s.at (at, [] (engine::Engine& e) { e.noteOff (60); });
+        }
+        else
+        {
+            s.play (0, 0);
+            if (end == End::jump)
+                s.play (at, 5);
+            else
+                s.stop (at);
+        }
+        s.run (at + 76800);
+        // from the third tick after the end on, 1.5 s: with the lines moving on the octave would be nearly over
+        return std::pair { pitchOf (s.L, at + 64, at + 72000), pitchOf (s.L, at + 64, at + 36000) };
+    };
+    for (const auto& [end, name, wanted] : { std::tuple { End::stop, "a stop", want }, std::tuple { End::jump, "a jump", want }, std::tuple { End::key, "key-up under a template", want },
+                                             std::tuple { End::slide, "a stop halfway in a slide", c4 * std::pow (2.0, -6 / 12.0) } })
+    {
+        const auto [all, half] = hz (end, 4000);
+        check (std::abs (all - wanted) < 0.2 && std::abs (half - wanted) < 0.2, fmt ("Release 4 s, %s: the tail stays at %.2f Hz (%.2f)", name, all, wanted));
+    }
+
+    // the voice alone, tick by tick: let go at beat 1 with a long and with a short Release, against the note still held
+    const auto rigged = [&falling] (double release, bool ends, std::vector<double>* semis, std::vector<float>& L)
+    {
+        rig::VoiceRig r;
+        r.setInst (instOf (release));
+        r.setSample (toneSample());
+        r.setSnapshot (clipOf ({ falling() }));
+        r.play (120, 0, false);
+        auto& v = r.clip (0);
+        std::vector<float> R (L.size());
+        r.render (v, L, R, 0, kBeat, 128);
+        if (ends)
+            v.letGo();
+        for (std::int64_t k = kBeat; k < static_cast<std::int64_t> (L.size()); k += engine::kCtrl)
+        {
+            r.render (v, L, R, k, k + engine::kCtrl, engine::kCtrl);
+            if (semis != nullptr)
+                semis->push_back (v.semis);
+        }
+    };
+    constexpr std::size_t kLength = static_cast<std::size_t> (kBeat) + 9600;
+    std::vector<double> longSemis, shortSemis, heldSemis;
+    std::vector<float> longL (kLength), shortL (kLength), heldL (kLength);
+    rigged (4000, true, &longSemis, longL);
+    rigged (60, true, &shortSemis, shortL);
+    rigged (60, false, &heldSemis, heldL);
+    double moved = 0;
+    for (const double x : longSemis)
+        moved = std::max (moved, std::abs (x - longSemis[0]));
+    check (longSemis.size() == 300 && moved <= 0 && std::abs (longSemis[0] + 3) < 0.01 && heldSemis[299] < longSemis[299] - 1,
+           fmt ("tick by tick the tail stays at %.4f semitones (moves by %.2g); the held note goes on to %.4f", longSemis[0], moved, heldSemis[299]));
+
+    // 60 ms: M8.5's tail. Its lines go on, and it is the held note under a straight fall of 2880 samples.
+    double lines = 0, off = 0, longOff = 0, after = 0;
+    for (std::size_t i = 0; i < 90; ++i)
+        lines = std::max (lines, std::abs (shortSemis[i] - heldSemis[i]));
+    for (std::size_t i = 0; i < 9600; ++i)
+    {
+        const std::size_t p = static_cast<std::size_t> (kBeat) + i;
+        const double fall = i < 2880 ? 1 - static_cast<double> (i + 1) / 2880 : 0.0, held = static_cast<double> (heldL[p]);
+        if (i < 2880)
+            off = std::max (off, std::abs (static_cast<double> (shortL[p]) - held * fall));
+        else
+            after = std::max (after, std::abs (static_cast<double> (shortL[p])));
+        longOff = std::max (longOff, std::abs (static_cast<double> (longL[p]) - held));
+    }
+    check (lines <= 0 && off < 1e-6 && after < 1e-6,
+           fmt ("Release 60 ms: the lines go on as in the held note (%.2g apart), and the tail is that note under the old straight fall (%.2g away)", lines, off));
+    check (longOff > 0.01, fmt ("the control: the long tail is not the held note (%.3f away)", longOff));
 }
 
 SL_TEST ("engine", tailsTriggers)
@@ -471,9 +606,15 @@ SL_TEST ("engine", tailsBudget)
     check (faded.second >= 4 * kBeat && faded.second <= 4 * kBeat + 64, fmt ("E8: a note that ended in silence: no voice %lld samples after its end", (long long) (faded.second - 4 * kBeat)));
     const auto loud = silent ([] (double) { return 0.8; }, kNever, 20000, 5 * kBeat);
     check (loud.second < 0, "the control: one that ended at full Volume rings on");
-    const auto rises = silent ([] (double u) { return u < 0.2 || u > 0.7 ? 0.8 : 0.0; }, 28800, 4000, 4 * kBeat);
-    check (rises.second < 0 && loudness (*rises.first, 48000, 60000) <= 0 && loudness (*rises.first, 72000, 84000) > 1e-3,
-           fmt ("E8: stopped in a silent stretch that rises again: the voice lives, and sounds later (%.4f)", loudness (*rises.first, 72000, 84000)));
+    const auto gap = [] (double u) { return u < 0.2 || u > 0.7 ? 0.8 : 0.0; };
+    const auto inGap = silent (gap, 28800, 4000, 4 * kBeat);
+    check (inGap.second >= 28800 && inGap.second <= 28800 + 64, fmt ("E8: stopped in a silent stretch that rises again: no voice %lld samples later", (long long) (inGap.second - 28800)));
+    // stopped before the silent stretch: the Volume line stands still too, so it rings as a note at that Volume all the way does
+    const auto beforeGap = silent (gap, 14400, 4000, 10 * kBeat), level = silent ([] (double) { return 0.8; }, 14400, 4000, 10 * kBeat);
+    const auto apart = differing (*beforeGap.first, *level.first, 0, 10 * kBeat);
+    check (std::abs (static_cast<double> (endOf (*beforeGap.first) - 14400) - 192000) <= 64 && apart == 0 && loudness (*beforeGap.first, 96000, 108000) > 1e-3,
+           fmt ("E8: stopped before the silent stretch it rings for %.4f s at the level it had (%lld samples differ from a flat line)",
+                static_cast<double> (endOf (*beforeGap.first) - 14400) / kSr, (long long) apart));
 }
 
 SL_TEST ("engine", tailsOfDividedNotes)
@@ -536,13 +677,15 @@ SL_TEST ("engine", tailsMany)
 {
     section ("E13: 8 notes a second for 30 s under a Release of 20 s");
 
-    for (const bool lock : { false, true })
+    // Voice, Cloud with 2 heads (the tails of 16 notes fit into the budget), and Lock with 8, where one note fills it
+    struct Kind { const char* name; core::Engine plays; bool lock; double heads; };
+    for (const Kind& kind : { Kind { "Voice, 1 head", core::Engine::voice, false, 1 }, Kind { "Cloud, 2 heads", core::Engine::cloud, false, 2 }, Kind { "Lock, 8 heads", core::Engine::cloud, true, 8 } })
     {
-        core::Inst I = instOf (20000, lock ? core::Engine::cloud : core::Engine::voice);
+        core::Inst I = instOf (20000, kind.plays);
         I.polyphony = 16;
-        I.lock = lock;
+        I.lock = kind.lock;
         I.grainLock = 12;
-        I.heads = lock ? 8 : 1;
+        I.heads = kind.heads;
         Scene s (I);
         for (int i = 0; i < 240; ++i)
         {
@@ -558,8 +701,8 @@ SL_TEST ("engine", tailsMany)
         });
         const auto st = s.e->stats();
         // one Lock note uses the whole budget, so a tail gives up all its heads to the next note and is soon over
-        check ((lock ? most >= 1 && most <= 16 : most == 16 && st.cuts == 0) && st.voices > 0 && st.nonFinite == 0 && st.maxGrains <= st.budget,
-               fmt ("%s: %d voices at most, load %d of %d, %lld cuts, %lld stolen, %lld broken samples", lock ? "Lock, 8 heads" : "Voice, 1 head", most, st.maxGrains, st.budget,
+        check ((kind.lock ? most >= 1 && most <= 16 : most == 16 && st.cuts == 0 && st.steals > 0) && st.voices > 0 && st.nonFinite == 0 && st.maxGrains <= st.budget,
+               fmt ("%s: %d voices at most, load %d of %d, %lld cuts, %lld stolen, %lld broken samples", kind.name, most, st.maxGrains, st.budget,
                     (long long) st.cuts, (long long) st.steals, (long long) st.nonFinite));
         s.e->allNotesOff();
         std::vector<float> L (272), R (272);

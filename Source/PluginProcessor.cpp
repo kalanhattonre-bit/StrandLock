@@ -216,6 +216,7 @@ void StrandLockProcessor::prepareToPlay (double sampleRate, int samplesPerBlock)
     hostSync.prepare (engine->sampleRate());
     patternTriggers.reset();
     playingSlot.store (-1, std::memory_order_release);
+    ringingMs.store (0.0f, std::memory_order_relaxed);
     displayInterval = engine::displayEvery (engine->sampleRate());
     samplesSinceDisplay = 0;
     clipSilenced = false;
@@ -242,6 +243,7 @@ void StrandLockProcessor::releaseResources()
     // The engine first lets go of every version (its voices stop), so the exchanges may free what they like.
     recTap->interrupted();
     engine->forgetVersions();
+    ringingMs.store (0.0f, std::memory_order_relaxed);
     for (auto& s : snapshots)
         s->setPrepared (false);
     samples.setPrepared (false);
@@ -252,6 +254,7 @@ void StrandLockProcessor::reset()
     // The host clears the plugin's tails (VST3 setProcessing (false)); never during a block.
     recTap->interrupted();
     engine->reset();
+    ringingMs.store (0.0f, std::memory_order_relaxed);
     hostSync.reset();
     patternTriggers.reset();
 }
@@ -384,6 +387,7 @@ void StrandLockProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::
     shownSustain.store (eng.isSustained(), std::memory_order_relaxed);
     previewPlaying.store (hostSync.isPreviewing(), std::memory_order_release);
     playingSlot.store (eng.playingPattern(), std::memory_order_release);
+    ringingMs.store ((float) eng.longestTailMs(), std::memory_order_relaxed);
     // M7 V4 (plan 7.9 decision 7b): Preview's switch as this block read it, and its clock's beat, for the Diagnostics
     // page and Copy report.
     diag.audioPreview (hostSync.isPreviewOn(), hostSync.isPreviewing(), hostSync.previewBeat());
@@ -904,7 +908,8 @@ StrandLockProcessor::PatternOutcome StrandLockProcessor::setTriggerZoneStart (in
 double StrandLockProcessor::getTailLengthSeconds() const
 {
     const auto* plain = paramRefs.values[(std::size_t) params::index (params::P::ampRelease)];
-    const double ms = plain != nullptr ? (double) plain->load (std::memory_order_relaxed) : 0.0;
+    const double knob = plain != nullptr ? (double) plain->load (std::memory_order_relaxed) : 0.0;
+    const double ms = juce::jmax (knob, (double) ringingMs.load (std::memory_order_relaxed));
     return ms > engine::kLongReleaseMs ? ms / 1000.0 : 0.0;
 }
 

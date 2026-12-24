@@ -203,7 +203,7 @@ the last one (51497339414).
 - **A tail whose heads were all thinned away fades out in 5 ms.** The spec ends it at once. The filters may still ring at that
   moment, so an end at once could click. The spec's 30 ms (E8) hold: it takes 13.3 ms in all.
 - **A key's tail lives on when a wheel holds its Volume at 0.** The wheel may come up again. A clip's tail follows no wheel, so
-  the spec's rule holds there as written.
+  the spec's rule holds there as written. (The rule itself changed in the fix pass: see Fix.)
 - **A long tail also keeps its own clock when the clip's length or the tie changes.** `playSlot` skips a released long tail, but the
   clock it reads belongs to the clip. A clip made one bar longer would move the tail's place at the loop. So it takes the clock as
   it was, as a jump does.
@@ -371,7 +371,7 @@ Drive at 4x on all 16 voices takes 8 to 13 % of a core more.
   voice, the recorder and the wheels, modes 9 and 0, the mode row, Pan's middle line and marks, the hints; the engine, state and
   UI tests, the Pan fixture, the pictures; the Cubase checklist; the README list.
 - Done too: the first CI runs, every picture looked at, the figures and the summary below.
-- Next: S3 on main, a rebase, a green run, the merge.
+- Done: rebased onto S3, merged to main at 81b2d50 (CI run 51537070655, all green). Nothing is open.
 
 ### Where things are
 
@@ -407,9 +407,13 @@ Drive at 4x on all 16 voices takes 8 to 13 % of a core more.
 - `test_keys`: 9 and 0 on the top row pick modes with Keys on. The number pad's keys and everything with Keys off stay.
 - `test_roll_live`, `test_box_select`: the new words of Clear all and of the two toasts.
 - `test_envelope` (E10): a Drive line and a Pan line that move are checked beside the others.
-- `VoiceRig`'s raw snapshots arm Drive as the compiler does.
+- `VoiceRig`'s raw snapshots arm Drive as the compiler does, and `EngineRender`'s give Drive and Pan their defaults.
+- `test_doc` (the memory budget: 80 notes instead of 100, 11 a pattern instead of 13), `test_bank_state` (the byte cap: 468 notes
+  instead of 560, and a file under 2.9 MB instead of 2.6), `test_pattern_strip` (12 notes instead of 15). One reason for all: a note has
+  two more lanes, so the same budgets (256 MB of tables, 32 MiB of clip) are full with fewer notes. The budgets did not change.
+- `test_inspector`: 1,212 readouts, 1,211 of them the prototype's (it was 1,010 and 1,009). `test_note_decor`: modes 1 to 10.
 
-### Figures (CI runs 51524206338 and 51532261475, Windows and Linux the same unless said)
+### Figures (CI run 51537070655, Windows and Linux the same unless said)
 
 | Figure | Got | Wanted |
 |---|---|---|
@@ -446,6 +450,48 @@ In Kalan's words, what M8.6 brings:
 - **Older projects** sound as they did. A sound preset now sets the Shape knobs too.
 - **Exports.** Put the right locator after the last note's tail.
 
+## Fix: after three reviews (branch m86-fixes)
+
+### Progress
+
+- Done: every finding checked against the code. The fixes, their tests, the spec, the checklist and these notes.
+- Next: a green run, the merge to main.
+
+### What changed
+
+- **A long tail holds its lines (ET-1).** The plan's sentence stands: after a note's end, a Stop, a jump or key-up, every lane keeps
+  the value it had while the voice rings out. The builds until now let the lines go on after a Stop, a jump and key-up. The voice now
+  keeps its place in the note from the first tick after it was let go (`heldPlace` in `VoiceTick.cpp`). A slide stands still too.
+  The heads, Scatter, a Refresh locked to the beat, the wheels, macros and automated knobs go on.
+  **This changes a sound on purpose:** any note with a line that still moves, stopped or let go before its end, with a Release over
+  60 ms. A note that plays to its end sounds as before. At 60 ms or less nothing changes, bit for bit.
+- **At its own end a note takes the end of its lines exactly.** The tick there can be a rounding error short of the end. A Volume line
+  that ends at 0 would then stand a hair above 0, and a silent tail would hold a voice for its whole Release.
+- **A tail stopped in a silent stretch ends at once.** Its Volume line cannot rise again. A live key with a wheel on Volume is the
+  exception, as before.
+- **The host is told of tails that still ring (ET-2).** Turning Release down no longer makes the reported tail shorter than the
+  longest one that sounds. It is one number, written once a block.
+- **Mod wheels tab: the middle of the slider is Pan's centre (SLU-3).** On Pan, 0.50 sends 64/127, as a wheel at 64 does. The steps
+  0.49 and 0.51 go to the middle too: the track is 78 pixels for 100 steps, so 0.50 alone could be out of the mouse's reach.
+- **Only tests:** Cloud with 2 heads under 20 s tails (ET-3). Hollow and Formant after Drive, and the knob turned during a note
+  (DFP-1). The filter at 176.4 and 192 kHz, 648 settings and 9 scripts in the fixture (DFP-2). The Drive chip off in Copy / Paste
+  (SLU-2). A picture of the smallest window with the Shape tab scrolled down (SLU-5).
+- **Only notes:** DFP-3, DFP-4, SLU-4 and SLU-6 are set right in the sections above and in the summary.
+
+### Earlier checks that changed
+
+- `test_tails`, E8 (c): the tail stopped in a silent stretch is over within 64 samples. It asked for the opposite.
+- `test_tails`, the control of E1 and E3: the note has Scatter now. With its lines held, the beat is what the clock still moves.
+- `test_filter_types`: 6 rates, 648 settings and 9 scripts (they were 4, 432 and 7).
+
+### For the architect
+
+- **A rule for later versions (SLU-1).** A version that adds something to every note raises what the loaders accept by as much, and
+  never what the editor may make. It proves this with the largest clip of the last release. M8.6 did not: its two lanes cost 124
+  bytes a note, so a clip of M8.5 within 508 KB of the 32 MiB cap would be refused. M8.5 was never released and no clip of Kalan's
+  comes near that size, so nothing was changed. From 1.0.0 on the rule matters.
+- The reported tail is still a full Release until the last long tail is over, not what is left of it. That is the safe side.
+
 ## M8.6 summary
 
 What was measured, in plain sentences:
@@ -454,11 +500,11 @@ What was measured, in plain sentences:
   nobody touches is saved again as the same bytes.
 - **The envelope.** At its defaults it is the old one, over 11 million samples. Play inside a note, inside a divided note or inside a
   loop gives the level the note would have had, to 1 part in 2,000 or better. A tail ends when its release says so, within 2
-  samples, and it never takes a voice from a playing note: 8 notes a second with a release of 20 s cut nothing.
+  samples, and holds its lines where they were, and it never takes a voice from a playing note: 8 notes a second with a release of 20 s cut nothing.
 - **The filter.** Its three types follow the design to the last bit. At full resonance the peak is 14 to 16 dB. With the Tone line
   open nothing is heard of it: High-pass is flat within 0.09 dB.
 - **Drive.** At 0 it is not there at all. All five characters match their design to the last bit. Auto Gain keeps the loudness within
-  4 dB from 3 to 36 dB of drive on every starter sound, and within 1.3 dB on pink noise. Changing any knob under a held note makes no
+  4 dB from 3 to 36 dB of drive on every starter sound, and within 1.5 dB on pink noise (1.49 at the worst setting). Changing any knob under a held note makes no
   click. At 4x with 16 voices at 96 kHz it takes about an eighth of one processor core more.
 - **Pan.** Hard left is silent on the right, exactly. The centre changes nothing, exactly. A jump from side to side takes 5 ms.
 - **Loudness guard.** The hardest case (hard left, full resonance, Drive moving) stays at 0.90. The output never passes 0.98.

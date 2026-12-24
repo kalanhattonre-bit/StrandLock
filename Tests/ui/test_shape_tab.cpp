@@ -670,6 +670,19 @@ SL_SNAPSHOT (m86_drive_used_dark_200)          { return driveShot (ui::ThemeId::
 SL_SNAPSHOT (m86_drive_narrow_dark)            { return driveShot (ui::ThemeId::dark, 900, 560, true); }
 SL_SNAPSHOT (m86_drive_narrow_light)           { return driveShot (ui::ThemeId::light, 900, 560, true); }
 
+// the smallest window with the tab scrolled down: its second row, Filter Type and Resonance
+SL_SNAPSHOT (m86_shape_scrolled_narrow_dark)
+{
+    ShapeRig r (ui::ThemeId::dark, 900, 560);
+    params::setPlainValue (r.proc.getParam (params::P::toneType), params::index (params::P::toneType), 1.0f);
+    params::setPlainValue (r.proc.getParam (params::P::toneRes), params::index (params::P::toneRes), 0.35f);
+    r.proc.editClip ("Start", clipWithTone (0.55));
+    r.editor->refreshNow();
+    r.view().getPaneViewport().setViewPosition (0, 10000);
+    r.editor->refreshNow();
+    return r.picture();
+}
+
 SL_SNAPSHOT (m86_envelope_long_dark)           { return envelopeShot (ui::ThemeId::dark, 1100, 680, kLongAdsr); }
 SL_SNAPSHOT (m86_envelope_long_light)          { return envelopeShot (ui::ThemeId::light, 1100, 680, kLongAdsr); }
 SL_SNAPSHOT (m86_envelope_long_dark_200)       { return envelopeShot (ui::ThemeId::dark, 1100, 680, kLongAdsr, false, 200); }
