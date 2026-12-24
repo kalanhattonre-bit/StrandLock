@@ -111,7 +111,7 @@ SL_TEST ("state", releaseStatesLoad)
         how.window = f == File::everything || f == File::linked || f == File::defaults;
         how.samePlace = committed == 0;
         const auto differs = states::documentDifference (made, loaded, how);
-        const bool same = did && differs.empty() && (f != File::clip || model::encodeClip (*made.getDocument().current()) == model::encodeClip (*loaded.getDocument().current()));
+        const bool same = did && differs.empty();
         check (same, fmt ("%s loads as it was made (%s)", name, differs.empty() ? "nothing differs" : differs.c_str()));
 
         // what it does with its sound: kept inside it plays, a link whose file is gone asks for it
@@ -242,7 +242,11 @@ SL_TEST ("state", releaseStatesDiffer)
     c.getDocument().replaceBank (bank, v1_0::kSelected);
     StrandLockProcessor d;
     v1_0::load (File::everything, d, bytes);
-    check (states::documentDifference (d, c) == "the patterns", "one node of the last lane in the last pattern a ten-thousandth off is found");
+    states::Compare elsewhere;
+    elsewhere.samePlace = false;
+    check (states::documentDifference (d, c) == "the patterns" && states::documentDifference (d, c, elsewhere) == "the patterns"
+               && states::documentDifference (d, a, elsewhere).empty(),
+           "one node of the last lane in the last pattern a ten-thousandth off is found, by the comparison with another platform's files too");
     c.waitForEmbed (30000);
     d.waitForEmbed (30000);
     check (v1_0::save (File::everything, c, "") != bytes && v1_0::save (File::everything, d, "") == bytes, "and its bytes differ, where the untouched one saves the same");

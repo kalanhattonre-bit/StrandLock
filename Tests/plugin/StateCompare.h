@@ -10,8 +10,11 @@
 #include "state/StateChunks.h"
 #include "state/StateFormat.h"
 
+#include <algorithm>
 #include <cmath>
+#include <cstddef>
 #include <cstring>
+#include <memory>
 #include <string>
 #include <vector>
 
@@ -27,9 +30,45 @@ namespace sl::test::states
     struct Compare
     {
         bool window = true;         // the window's settings too (a kit and a preset leave them alone)
-        bool samePlace = true;      // false: the sound's file lay somewhere else, or was heard on another platform (M9: files that
-                                    // CI's Windows run saved, compared on Linux), so its path and the last bits of its pitch may differ
+        bool samePlace = true;      // false: the one was made on another computer, perhaps on another platform (M9: files that CI's
+                                    // Windows run saved, compared on Linux). The path of its sound file may differ then, and the last
+                                    // bits of what a maths library worked out: the sound's pitch, the curves of the built-in clip
     };
+
+    /** a, or b's own value where the two are the same but for rounding. */
+    inline double rounded (double a, double b) noexcept { return std::abs (a - b) < 1.0e-9 ? b : a; }
+
+    /** The same patterns and settings, but for the last bits of the notes' numbers and nodes. */
+    inline bool nearlySameBank (model::Bank a, const model::Bank& b)
+    {
+        for (std::size_t i = 0; i < a.slots.size(); ++i)
+        {
+            const auto &from = a.slots[i].clip, &to = b.slots[i].clip;
+            if (from == nullptr || to == nullptr || from->notes.size() != to->notes.size())
+                continue;   // sameBank tells
+            auto clip = *from;
+            for (std::size_t k = 0; k < clip.notes.size(); ++k)
+            {
+                auto n = *clip.notes[k];
+                const auto& m = *to->notes[k];
+                n.p = rounded (n.p, m.p);
+                n.s = rounded (n.s, m.s);
+                n.l = rounded (n.l, m.l);
+                n.vel = rounded (n.vel, m.vel);
+                n.gc = rounded (n.gc, m.gc);
+                for (std::size_t lane = 0; lane < n.c.size(); ++lane)
+                    for (std::size_t j = 0; j < std::min (n.c[lane].size(), m.c[lane].size()); ++j)
+                    {
+                        n.c[lane][j].t = rounded (n.c[lane][j].t, m.c[lane][j].t);
+                        n.c[lane][j].v = rounded (n.c[lane][j].v, m.c[lane][j].v);
+                        n.c[lane][j].bend = rounded (n.c[lane][j].bend, m.c[lane][j].bend);
+                    }
+                clip.notes[k] = std::make_shared<const model::Note> (n);
+            }
+            a.slots[i].clip = std::make_shared<const model::Clip> (clip);
+        }
+        return model::sameBank (a, b);
+    }
 
     /** b's sound record with a's path, and a's pitch where the two are the same but for rounding. */
     inline state::SampleRef withPlaceOf (const state::SampleRef& a, state::SampleRef b)
@@ -53,7 +92,7 @@ namespace sl::test::states
                 return std::string ("parameter ") + params::kParams[i].id;
         }
         const auto da = a.getDocument().state(), db = b.getDocument().state();
-        if (! model::sameBank (da.bank, db.bank) || da.selected != db.selected)
+        if (! (how.samePlace ? model::sameBank (da.bank, db.bank) : nearlySameBank (da.bank, db.bank)) || da.selected != db.selected)
             return "the patterns";
         if (state::encodeInst (a.getInstState()) != state::encodeInst (b.getInstState()))
             return "INST";
