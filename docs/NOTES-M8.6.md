@@ -109,25 +109,16 @@ order is frozen only at the first release.
 ## D: Drive's own code (branch m86-drive)
 
 ### Progress
-Stopped on 2026-12-23 at 5:25 pm for the usage limit (5-hour window at 74 %). Continue here.
-
 Done:
-- `Source/engine/Drive.h/.cpp`: the stage and the level reference, ported from the corrected `drive-ref.js`. Not proven yet: no test calls it.
-- `tools/fixtures/drive.js` and `Tests/fixtures/drive/drive.json` (122 cases, 170 KB).
-- `node tools/shaping/drive-check.js`, the parts bits, filters, level, idle, golden, safe, tables, cost: 34 checks, all pass.
+- `Source/engine/Drive.h/.cpp`: the stage and the level reference, ported from the corrected `drive-ref.js`.
+- `tools/fixtures/drive.js` and `Tests/fixtures/drive/drive.json` (122 cases, 170 KB), listed in `tools/README-fixtures.md`.
+- `Tests/engine/test_drive.cpp` (groups `engine` and `alloc`), `test_drive_figures.cpp` (groups `drive` and `cpu`) and `DriveRig.h`
+  (the signals and measurements of `drive-check.js`).
+- The cost on Windows and Linux. No speed work was needed.
 
-Next:
-1. Read the CI run of this branch's head. Run 51480430789 stopped at one error, the name `kSlewSeconds` (`EngineConfig.h` has one too). It is
-   `kDriveSlewSeconds` now. Linux reported no other error in `Drive.cpp`; Windows was not looked at.
-2. `Tests/engine/test_drive.cpp`. Play every fixture case with the scalar path and with SSE2 (`play` in `tools/fixtures/drive.js` says how).
-   Then every row of the spec's section 9 that has a criterion, and section 11. The JS for each is in `tools/shaping/drive-check.js`.
-   Put the light tests in group `engine` (the sanitizer job runs it), the long measurements in a group of their own, the allocation test in
-   `engine` and `alloc`, the times in `cpu`.
-3. `tools/README-fixtures.md`: a line for `drive/drive.json`, and `drive` in the list of areas.
-4. The parts harmonics, gain, feel, alias and steps of `drive-check.js`, and the whole `make-fixtures.js --check`. They have not run on this
-   computer: free memory was 0.5 to 2.2 GB. CI runs the fixture check.
-5. The cost on Windows. If 16 voices at 4x and 96 kHz take more than a third of a core, make it faster.
-6. The figures and the hand-off below, then the merge to main.
+Next: nothing in this part. The merge to main waits for the green run of this commit. S3 puts the stage into the voice.
+
+No existing source file and no earlier check was changed.
 
 ### Decisions
 - One template holds the steps. It runs on a pair of plain doubles (scalar) or on one SSE2 register. So both paths have one order of
@@ -137,11 +128,46 @@ Next:
 - `coefs` is skipped only when no tracked value moved and no `retake` came since (spec, section 3).
 - A Character or Quality outside its list is held to the list. The reference does not check.
 - The level reference is the class `DriveLevels`. Its `build` takes a function that reads a sample, so `Drive.h` does not include `SampleData.h`.
+- The measurements have a group of their own, `drive`. They are too long for the sanitizer job, which runs `test_drive.cpp` in `engine`.
+- The fixture's function tables compare zeros without their sign: JSON has no -0. The renders are hashed bit for bit, signs included.
+- The figures that the spec gives in whole dB are held within 0.7 dB (1 for the table of harmonics, 1.5 for the aliasing ones), the
+  others as section 11 says.
+- Section 9's paragraph about the limiter is not tested here. A copy of the limiter in a test would prove little. S3 has the real one.
 
-### Hand-off for S3 (as the code stands)
-- `prepare (sr)` when the rate is set. `reset()` at `initClip`, `initLive` and `chaseFinishState`.
+### Figures (CI run 51491087049, Windows and Linux the same unless said)
+- The 122 cases, the 15 golden renders and the 10 rows of `coefs` match to the last bit, on the plain path and with SSE2, on both systems.
+- 300 random runs with silent, denormal, loud and broken input: the two paths agree on every bit, and nothing is infinite or runs away.
+- Aliasing, 5 kHz, Hard at 24 dB, 4x, at 44.1 / 48 / 96 kHz: -66.4 / -67.8 / -80.6 dB (limit -60).
+- Auto Gain on pink noise: 1.24 dB at worst; every rate, Quality and Mix: 1.49 dB (limit 1.5).
+- Harmonic, even against odd: 115 dB or more (limit 20). The rest of the DC: -70 dB of the RMS (limit -50).
+- The largest step at 3,258 changes: 1.15 x the largest around it. At a note's start: 1.35 x (limit 1.5).
+- A tick cut anywhere (3,872 cuts): no step in the input gain. Without the rule it is 1.6 dB.
+- The knob back to 0: bit for bit the plain sound after 26.0 ms (limit 27).
+- No figure is further from the reference than its last printed digit.
+
+Cost, ns per stereo sample, and what 16 driven voices take of one core at 96 kHz (the drive moving in every tick):
+
+| | Soft | Tape | Harmonic | Hard | Fold |
+|---|---|---|---|---|---|
+| Windows, Off | 10 (1.6 %) | 14 (2.2 %) | 15 (2.2 %) | 10 (1.5 %) | 18 (2.7 %) |
+| Windows, 2x | 29 (4.4 %) | 39 (6.0 %) | 34 (5.2 %) | 33 (5.1 %) | 45 (6.8 %) |
+| Windows, 4x | 49 (7.5 %) | 74 (11.4 %) | 61 (9.3 %) | 60 (9.1 %) | 82 (12.5 %) |
+| Linux, 4x | 49 (7.5 %) | 72 (11.1 %) | 54 (8.3 %) | 53 (8.2 %) | 67 (10.3 %) |
+
+A sample costs the same at 48 kHz, so the share there is half. The goal was a third of a core at 4x and 96 kHz; the worst is an eighth.
+
+### Hand-off for S3
+- `prepare (sr)` when the rate is set (it resets too). `reset()` at `initClip`, `initLive` and `chaseFinishState`.
 - `beginTick (DriveTick)` once per tick, last in `Voice::tick`, and not while `ff`. `process` does not call it (the JS does).
-- `if (drive.on()) resets += drive.process (bL, bR, run, ph);` after the heads. The result counts broken channels: add it to `Stats::filterResets`.
-- `drive.retake (ph)` in `Voice::retakePlace`, before `ph = 0`.
-- `SampleData` holds a `DriveLevels`, built beside the decode in all four makers:
-  `levels.build (s->n, [&] (int ch, std::int64_t i) { return s->at (ch, i); });`. The tick reads `levels.ref (reg.rs, reg.L)`.
+- `DriveTick`: `db` = the Drive knob + 24 x the lane at the tick's start; `armed` = some note of the slide chain has a Drive lane above 0
+  (one flag in the Snapshot, for a live voice from the template); `harmonics` and `mix` from the smoother; `character`, `autoGain` and
+  `quality` as they are; `ref` = `levels.ref (reg.rs, reg.L)`, 0 when there is no sound. The stage has its own limits and floors.
+- `if (drive.on()) resets += drive.process (bL, bR, run, ph);` after the heads, before `hL.run`. `ph` = samples of the tick already done.
+  The result counts broken channels: add it to `Stats::filterResets`. While `on()` is false do not touch the buffers: that is the parity rule.
+- `drive.retake (ph)` in `Voice::retakePlace`, inside its `if (ph > 0)`, before `ph = 0`.
+- `SampleData` holds a `DriveLevels`, built beside the decode in all four makers, off the audio thread:
+  `levels.build (s->n, [&] (int ch, std::int64_t i) { return s->at (ch, i); });`. It needs the frame count and `at`, nothing else, and
+  takes 16 bytes per 256 frames. `ref` allocates nothing.
+- Compare a chase with Drive on from 0.3 s after Play, not from the first sample (-32 dB apart after 5 ms, -193 after 0.3 s).
+- Check the limiter with Drive in the engine (spec, section 9): the output never over 0.98, and at total 0 about 0.9 dB of cut on Saw.
+- `DriveRig.h` has the signals and the measurements, for tests of the whole voice.
