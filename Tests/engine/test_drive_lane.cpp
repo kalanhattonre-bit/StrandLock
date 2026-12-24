@@ -237,7 +237,10 @@ SL_TEST ("engine", driveLaneLive)
     const Take without = keyOf (instOf (0), snap.get(), -1);
     snap->liveTemplate = 0;
     const Take with = keyOf (instOf (0), snap.get(), -1);
-    check (sameRange (without, untouched, 0, 24000) && sameRange (with, knob, 0, 24000), "a key follows the live template's Drive line, and plays plain without it");
+    // a table holds floats, a key's own defaults are doubles: not the same bits
+    const double plain = furthest (without, untouched, 0, 24000), driven = furthest (with, knob, 0, 24000), apart = furthest (with, without, 0, 24000);
+    check (plain < 1e-6 && driven < 1e-5 && apart > 1e-3,
+           fmt ("a key follows the live template's Drive line (%.1e from the knob at 12 dB), and plays plain without it (%.1e); they are %.3f apart", driven, plain, apart));
 }
 
 SL_TEST ("drive", driveLanePeakGuard)
