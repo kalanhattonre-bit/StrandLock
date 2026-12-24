@@ -76,6 +76,7 @@ From top to bottom:
 | Tools and boxes | Only while a note is selected: **Shapes**, **Pattern**, **Random**, **Connect** and **Tools**, and boxes to type a note's start, length, pitch and velocity (how hard it is played). |
 | Tabs | **Sample**, **Shape**, **Macros**, **Note settings**, **Slides**, **Copy / Paste**, **Mod wheels**, **Sound**, **Diagnostics**. Click a tab to open it, and click it again (or **Hide**) to give the roll its room back. |
 | Pattern strip | 16 slots, each with a pattern of its own; **BARS**, how long the pattern on screen is. |
+| Ruler | The bar numbers over the roll. Click it to play the pattern from there while Cubase is stopped. The small **play** button at its left, over the piano keys, starts and stops it. |
 | Piano roll | Your notes. The keys at its left play the sound. |
 | Waveform strip | Your sound, with the part in use (the **Region**) marked by a bar along its top. |
 | Bottom line | Help. It says what the mouse does in this mode. **Try this** suggests something to try. |
@@ -117,6 +118,16 @@ Every shortcut also has a button, a menu line or a mouse gesture. You never need
 | Ctrl + mouse wheel | Zooms in or out in time, around the mouse. |
 | **H−**, **H+**, **V−**, **V+** | Zoom in time, and make the rows lower or taller. |
 | Hold a key of the piano at the left | Plays that note. |
+| Click the ruler | Puts your **start marker** there, on the **GRID** (with Shift: exactly there), and plays the pattern from it while Cubase is stopped. |
+| Drag on the ruler | Moves the start marker. The pattern plays from there when you let go. |
+| Right-click the ruler | Takes the start marker away. |
+
+**Playing without Cubase.** The start marker is StrandLock's own: a plugin cannot move Cubase's cursor. The button over the piano keys and
+**Preview** on the Sample tab are the same switch. Both play the pattern on screen from your marker, round and round. With no marker they start at Cubase's
+cursor. When you press Play in Cubase, Cubase takes over. The marker is not saved with the project.
+
+**What you hear while you edit** is the note as your song plays it: its engine, its own spot in the sound, all its lines, its slide and its envelope.
+A long note stops after four seconds once you let go of the mouse. **Rec** does not record it, and it ends when Cubase starts.
 
 | Key, while **Keys** is on | And this happens |
 | --- | --- |
@@ -251,7 +262,8 @@ the other way), **Freeze** (they stand still) and **Scatter** (they jump to a ne
 and click a spot on the waveform. The note holds that one moment for as long as you like. Give each note of a chord its own spot.
 
 **Recipes** are eight ready-made settings, such as **Frozen choir** and **Stutter 1/16**. **Dice** rolls new settings that make musical
-sense; the small pins keep what you like. **Preview** plays your notes while Cubase is stopped.
+sense; the small pins keep what you like. **Preview** plays your notes while Cubase is stopped,
+from your start marker or from Cubase's cursor (section 5).
 
 **The Sound tab** has the root, the key and scale, **Scale lock** (new and moved notes land on the scale), the vibrato's speed, how far the
 pitch wheel bends, how many voices can sound (up to 32) and the output level. **Detect pitch & key** listens to your file and sets the
@@ -455,7 +467,7 @@ your own there, StrandLock asks you to load it again.
 - **Very many notes.** All patterns together hold up to 4,096 notes. Close to that, dragging notes gets slow.
 - **Crackles?** Make the buffer in Cubase bigger, use fewer **Heads**, or turn **Voices** down on the Sound tab. If you use Drive, set its **Quality**
   one step lower. It starts at 2x, so that is **Off**: much less work for the computer, but high notes can sound rough.
-- **Preview is silent?** Cubase may have paused StrandLock. Turn off **Edit → Preferences → VST → Plug-ins → Suspend VST 3 plug-in
+- **Preview, or the play button over the piano keys, is silent?** Cubase may have paused StrandLock. Turn off **Edit → Preferences → VST → Plug-ins → Suspend VST 3 plug-in
   processing when no audio signals are received**.
 
 ## 16. Something wrong? Tell me
