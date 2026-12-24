@@ -420,7 +420,7 @@ SL_TEST ("engine", factorySoundPresetsPlay)
     note (fmt ("reference: \"%s\" at C3, loudest tenth of a second %.1f dB", list.front().name, reference));
 
     std::array<std::vector<Spectrum>, 3> spectra;
-    int cases = 0, clean = 0, quiet = 0, heard = 0, alikeLoud = 0, clicksFound = 0, early = 0, over = 0;
+    int cases = 0, clean = 0, quiet = 0, heard = 0, alikeLoud = 0, clicksFound = 0, early = 0, whole = 0, over = 0;
     double worstPeak = 0, worstLone = 0, worstTail = 0, worstEarly = 0, furthest = 0;
     std::string missed;
     for (const auto& p : list)
@@ -453,10 +453,14 @@ SL_TEST ("engine", factorySoundPresetsPlay)
                     missed += std::string (missed.empty() ? "" : ", ") + p.name + fmt (" (%.2f)", found);
 
                 const Take shortOne = playKey (inst, p.sound, kNotes[n], 9600);   // 200 ms: a key that is only struck
-                const double offEarly = tailMs (shortOne) - inst.shape.ampRelease;
-                worstEarly = std::max (worstEarly, std::abs (offEarly));
-                early += std::abs (offEarly) <= 2 && shortOne.voicesLeft == 0 && finite (shortOne) && shortOne.broken == 0 && loneStep (shortOne).ratio <= 2.5 ? 1 : 0;
-                note (fmt ("%-24s %s let go after 200 ms: tail %.0f ms", p.name, kNoteNames[n], tailMs (shortOne)));
+                const double tailEarly = tailMs (shortOne), offEarly = tailEarly - inst.shape.ampRelease;
+                // Out of an unfinished attack the fall starts lower down on its curve, so it is over sooner: never sooner than the level's share.
+                const double level = std::min (1.0, 200.0 / inst.shape.ampAttack);
+                const bool rings = level < 1 ? offEarly <= 2 && tailEarly >= level * inst.shape.ampRelease : std::abs (offEarly) <= 2;
+                whole += level < 1 ? 0 : 1;
+                worstEarly = level < 1 ? worstEarly : std::max (worstEarly, std::abs (offEarly));
+                early += rings && shortOne.voicesLeft == 0 && finite (shortOne) && shortOne.broken == 0 && loneStep (shortOne).ratio <= 2.5 ? 1 : 0;
+                note (fmt ("%-24s %s let go after 200 ms: tail %.0f ms", p.name, kNoteNames[n], tailEarly));
             }
             note (fmt ("%-24s %s peak %.2f, loudness %+.1f dB, half level after %.0f ms, tail %.0f ms, lone step %.2f at %.2f s", p.name, kNoteNames[n],
                        t.peak, loud, riseMs (t), tail, lone.ratio, lone.seconds));
@@ -471,7 +475,9 @@ SL_TEST ("engine", factorySoundPresetsPlay)
     check (alikeLoud == 20, fmt ("%d of 20 are within 6 dB of the first preset's loudness at C3 (the furthest %.1f dB)", alikeLoud, furthest));
     check (heard == 60, fmt ("%d of 60 are heard at every note: no more than 20 dB under it, nor 6 dB over", heard));
     check (quiet == 60, fmt ("%d of 60 are silent, with no voice left, when the Release is over and not before (at most %.2f ms off; %d are over before the key is up: no Sustain)", quiet, worstTail, over));
-    check (early == 20 && over == 3, fmt ("%d of 20, let go after 200 ms, ring for their whole Release and are silent then, with no click (at most %.2f ms off)", early, worstEarly));
+    check (early == 20 && whole == 16 && over == 3,
+           fmt ("%d of 20 let go after 200 ms ring on, with no click: the %d whose attack is over for their whole Release (at most %.2f ms off), the slow ones for at least their level's share of it",
+                early, whole, worstEarly));
 
     // the pitch of the new ones, and an organ at Speed 0.25 on Tape, which is two octaves too low, as the control
     int pitched = 0, exceptions = 0, needed = 0;
