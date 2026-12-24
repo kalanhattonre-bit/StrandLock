@@ -56,6 +56,37 @@ and what the next one must know.
 
 ## T1-B Hands
 
+### Progress
+
+- Done: Backspace's order (deleteChosen, 21); spotAt (13, 14); the gestures and what is heard (2 to 5, 15 to 17); + Node and Delete node (18);
+  the drawing (19); the words and the tip (20); README; the tests and the pictures.
+- In progress: the first green run.
+- Next: rebase, main.
+
+### How it is built
+
+- `Source/ui/roll/RollSpot.*` is the one function `spotAt` with the hint, the tip and the pointer's shape that belong to what it finds. The press
+  (RollGestures::pointerDown), RollPainter::paintHover, the hint line and the Divide wheel all ask it.
+- RollGestures decides when something is heard and asks for it through `RollHost::hear` (the processor's hearNote, hearChordAt, hearTone, hearLetGo,
+  hearStop). `tick ()` runs every 15 ms while the button is down: Ctrl without a move of the mouse, and a note that rests at a place not heard yet.
+- RollGeometry's hitNote, hitNode and hitSeg are the prototype's rule. No gesture uses them any more; the fixture tests and some tests' helpers do.
+
+### Decided where the plan leaves room, and small differences from it
+
+- On a level piece of a lane there is no diamond: a pull there adds a node. (The diamond would do nothing there that the eye can see, and it
+  sat where most people press first.)
+- A short slide's diamonds lie on the end of its note. Where the end's dot is as near, the end wins.
+- A note under 12 px wide has no zone for its start: only its end, or nothing of it could be moved.
+- Two notes over each other on one row: the one whose edge is under the pointer, then the shorter one, then the one drawn last.
+- An end keeps its distance to the pointer while it is dragged, and it moves after 3 px; a note moves up or down after 3 px. So a click never changes
+  anything.
+- With Ctrl or Multi, a press on the end or the curve of a selected note waits: a drag drags it, a click takes the note out of the selection.
+- A pull on a full lane (128 nodes) says so and leaves the lane as it is. (A double-click there still thins the lane out first, as before.)
+- In Build a double-click in the band just above a note takes the note, as before: a new note 1 or 2 rows above another one needs a place beside it.
+
+### Earlier tests changed, and why
+
+
 ## T1-C Window
 
 ### Progress

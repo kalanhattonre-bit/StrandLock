@@ -56,9 +56,9 @@ It is the fourth plugin in Kalan Hatton's Lock suite, after GrainLock, CycleLock
 5. **If it sounds out of tune,** look for a button such as **Use A2 as the root** above the waveform and click it. The *root* is
    the note your sound has by itself. StrandLock has to know it to play in tune.
 6. **Make your own notes.** Click **Clear all** twice. Click **1 Build**, then double-click on the empty roll. That is a
-   note. Drag it, and pull the dot at its end to make it longer.
-7. **Draw on it.** Click **5 Tone** and double-click the orange line at the top of the note. That adds a point. Drag the point down:
-   the note gets darker there.
+   note. Drag it, and pull its end to make it longer. You hear the note whenever you click it or move it.
+7. **Draw on it.** Click **5 Tone**, press on the orange line at the top of the note and pull it down. That makes a point where you
+   pressed, and the note gets darker there.
 
 You do not need notes on the Cubase track for this. StrandLock plays its own notes whenever Cubase plays. How to place them
 in a song is in [Patterns and trigger notes](#10-patterns-and-trigger-notes).
@@ -103,9 +103,12 @@ From top to bottom:
 ## 5. The modes, with every gesture and key
 
 The rule is simple. In **1 Build** the mouse changes the notes. In every other mode the notes are locked, and the mouse
-changes one kind of line on them. So you cannot move a note by accident while you draw.
+changes one kind of line on them. So you cannot move a note by accident while you draw. Only the two ends of a note work in every mode.
 
 A line belongs to its note: move the note and the line goes along. It is made of *nodes*, the round points you drag.
+
+Rest the mouse on something in the roll, and the line at the bottom of the window says what it is and what you can do with it. Nothing has
+to be selected first: the note under the mouse shows its nodes and its ends, and you can grab them at once.
 
 ### Keys: on or off
 
@@ -122,7 +125,8 @@ Every shortcut also has a button, a menu line or a mouse gesture. You never need
 
 | Do this | And this happens |
 | --- | --- |
-| Click a note | Selects it. |
+| Click a note's line | Selects it and plays it, whatever else is selected. |
+| Drag the start or the end of a note sideways | Changes where the note starts or ends. When you let go, you hear the note as it is now. |
 | Ctrl + click a note (or turn on **Multi** and click) | Adds it to the selection, or takes it out. (Ctrl + click cannot take out the note you clicked last. Click another note first.) |
 | Drag on empty space | Draws a box that selects the notes it touches. With Shift it adds them; with Ctrl it adds or takes out. |
 | Click empty space | Lets go of the selection. |
@@ -164,9 +168,9 @@ A long note stops after four seconds once you let go of the mouse. **Rec** does 
 | Do this | And this happens |
 | --- | --- |
 | Double-click empty space | Makes a note, one beat long. Keep the button down and drag to set its length at once. |
-| Drag a note | Moves it, with every other selected note. |
-| Drag the dot at the start or the end of a selected note sideways | Changes where the note starts or ends. |
-| Drag one of those dots up or down | Bends that end of the note, by up to an octave. It goes in semitones; hold Shift to go in between. |
+| Drag a note | Moves it, with every other selected note. You hear it at every new place. |
+| Press Ctrl while you drag a note | Plays every note that sounds where it is now: the chord. |
+| Drag the start or the end of a note up or down | Bends that end of the note, by up to an octave, and plays the pitch it is going to. It goes in semitones; hold Shift to go in between. |
 | Shift + click a second note | The earlier note now *slides* into the later one, on one voice, like a singer. Do it again to remove the slide. |
 | Drag the filled diamonds ◆ on a slide | The one at its start sets how long the slide takes. The one in the middle bends it. |
 | Mouse wheel over a selected note | Shows how it would be cut into 2, 3, 4 ... pieces. Click to do it. (Section 9.) |
@@ -182,9 +186,11 @@ These gestures are the same in all of them.
 
 | Do this | And this happens |
 | --- | --- |
-| Double-click the line | Adds a node. |
-| Drag a node ● | Moves it. A small label shows the value: semitones, dB, Hz and so on. |
-| Double-click a node | Deletes it. (The first and the last one stay.) |
+| Press on the line and pull | Adds a node where you pressed, and you drag it on at once. A pale dot shows where it will be. |
+| **+ Node**, above the roll | Adds a node in the middle of the widest gap. The sound does not change until you drag it. (In Build it goes to Pitch and adds one there.) |
+| Double-click the line | Adds a node, too. |
+| Drag a node ● | Moves it. A small label shows the value: semitones, dB, Hz and so on. The first and the last one also move the start or the end of the note when you drag them sideways. |
+| **Delete node**, above the roll, or double-click a node | Deletes it. (The first and the last one stay.) |
 | Drag a small hollow diamond ◇ up or down | Curves the line between two nodes. The diamond fills in. |
 | Double-click a filled diamond ◆ | Makes that piece straight again. |
 | **Freehand**, then drag across a note | Paints the line by hand. It turns into nodes when you let go. |
