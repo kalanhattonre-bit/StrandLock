@@ -216,3 +216,108 @@ The numbers are the README's sections. The places are lines of the code at this 
 | 15 | Preview and Cubase's Suspend option | `ui/tabs/SampleTab.cpp:51` |
 | 16 | Copy report: version, host, sample rate, buffer | `diag/DiagModel.cpp:535`, `diag/DiagModel.cpp:540` |
 | dev | CMake 3.22, C++20, JUCE 8.0.15 | `CMakeLists.txt:1`, `CMakeLists.txt:5`, `CMakeLists.txt:34` |
+
+## R3: The factory presets
+
+Branch `m9-presets`. No engine code changes here, so no sound that existed before changes.
+
+### Progress
+
+- Done: 12 sound presets and 6 clip presets in `Source/model/Presets.cpp`, tuned by measuring (see "How they were made").
+- Done: `Tests/engine/test_factory_presets.cpp`, the menu test `presetMenusFit`, and the older tests that count presets.
+- Done: the menus looked at, dark and light, at 1100 x 680 and 900 x 560.
+- Next: nothing in this part.
+
+### The new sound presets
+
+They come after the prototype's eight, in this order. "Loudness" is against the first preset (Saw that opens up) at C3. "Tail" is the time
+from the end of the note to silence. The figures are CI's (run 51558068184, Linux; any later run prints them again, `factorySoundPresetsPlay`).
+
+| Name (id) | What it is for | Engine | What it shows off | Loudness, peak at C3 | Tail |
+|---|---|---|---|---|---|
+| Warm pad for a verse (verse-pad) | chords under a voice | Cloud, 4 heads | slow Attack (900 ms), long Release, a closed Low-pass | -0.2 dB, 0.65 | 2.5 s |
+| Round tape bass (tape-bass) | a bass | Tape, 2 heads | Tape Drive, Low-pass with Resonance for a Tone line | -1.3 dB, 0.53 | 0.12 s |
+| Glass pluck (glass-pluck) | arpeggios, bells on top | Tape | a plucked envelope (Sustain 0), Harmonic Drive, High-pass | -3.7 dB, 0.59 | over before the key is up; 0.5 s when let go early |
+| Reedy lead (reed-lead) | a melody | Voice | Harmonic Drive with even and odd overtones, Mirror | -2.2 dB, 0.57 | 0.18 s |
+| Frozen choir (frozen-choir) | a wide bed that hangs in the air | Cloud, 5 heads | Freeze, octaves, 5 s Release, Soft Drive | -1.0 dB, 0.49 | 5 s |
+| Drum loop to chop up (loop-chop) | Chop, Divide, trigger notes | Tape | the beat played straight, Tape Drive, a short Release | -5.6 dB, 0.34 | 0.08 s |
+| Broken tape (broken-tape) | something old and unsteady | Tape, 2 heads | full Drift, Refresh that skips, 18 dB of Tape Drive | -3.2 dB, 0.27 | 0.4 s |
+| Slow riser (slow-riser) | the bars before a chorus | Cloud, 4 heads | Attack 3.5 s, fifths, High-pass, Region that holds at its end | -3.7 dB, 0.47 | 0.4 s |
+| Metal drone (metal-drone) | long low notes, film | Cloud locked to the note | Fold Drive at 4x, Resonance, Mirror | -2.9 dB, 0.50 | 6 s |
+| Voice on a small radio (small-radio) | an effect, an intro | Tape | Band-pass and Hard Drive | -5.6 dB, 0.40 | 0.12 s |
+| Backward bells (backward-bells) | a run-up, an echo from behind | Cloud, 2 heads | Backward, reversed grains, Harmonic Drive | -4.9 dB, 0.54 | 1.8 s |
+| Old church organ (old-organ) | chords, a hymn | Tape, 3 heads | octaves, a still part of the square, Soft Drive | -2.8 dB, 0.55 | 0.35 s |
+
+Slow riser takes 1.8 s to reach half its level, Metal drone 0.9 s, Warm pad 0.7 s and Frozen choir 0.5 s. The others are there within 0.2 s.
+
+### The new clip presets
+
+After the prototype's twelve. All are made with the same helper functions, stay inside their bars and hold nothing over the loop end.
+
+| Name (id) | Bars, notes | Key | What it shows off |
+|---|---|---|---|
+| Drive Builds (drive-builds) | 4, 8 | A minor | the Drive line: every note goes on where the last one ended, up to 0.90 |
+| Side to Side (side-to-side) | 4, 36 | C, Am, F, G | the Pan line: an arpeggio left and right, over a low note that swings |
+| Scattered Pieces (scattered-pieces) | 2, 33 | D minor | Divide: 2 long notes in 32 pieces, with a random Pan (29 places) |
+| Driven Slides (driven-slides) | 4, 8 | E minor | 4 linked slides with a Drive line that rises and falls |
+| Squelch Line (squelch-line) | 2, 28 | A minor | a closing Tone line on every note, for a sound with Resonance |
+| Trigger Riff (trigger-riff) | 2, 12 | D minor | starts on beat 1 at once and leads back to its start: for a trigger note |
+
+### How they were made
+
+- By measuring, not by ear. **Nobody has listened to them yet.** Each was rendered at C1, C3 and C5, held 6 s and let go, and its level, attack,
+  tail and third-octave spectrum were read from CI's log and changed until they fit the name.
+- Changed on the way: Drive did nothing you could hear on the first Warm pad, Glass pluck, Frozen choir and Drum loop (under 1 dB in every third
+  octave). The pad now has none; the other three have more. Every Drive and every filter setting now moves a third octave by at least 1.1 dB.
+- **Macros in the middle, but for Tone.** A key's own Tone is fully open, so Resonance and the three filter types would do nothing. Seven of the
+  presets with a filter or a dark sound therefore set the Tone macro. The Tone lane moves on from there.
+- **Squelch Line is made for Round tape bass**, whose Resonance it plays. A clip preset cannot set a sound, so on a sound without Resonance it is a plain
+  Tone line.
+- Auto Slide joins two notes less than 0.13 beat apart. Notes that must not slide into each other stop earlier than that, or have a slide time of 0.
+- Quality is 2x, and 4x on Metal drone, because Fold makes the most treble.
+- **Voice on a small radio is about 15 dB quieter at C1.** A small radio has no bass; the test allows any preset 20 dB there.
+- The names have 24 letters or fewer.
+
+### The checks
+
+`factorySoundPresetsPlay` holds decision 7's numbers for all 20, at three keys (60 takes):
+
+- finite: 60 of 60; highest peak before the limiter 0.90 (limit 1.5); all 20 within 6 dB of the first preset at C3 (furthest 5.6 dB);
+- silent, with no voice left, when the Release is over: 60 of 60;
+- no click: the step that stands out most is 2.46 times its neighbours (limit 2.5). It is a drum hit in Beat loop scatter
+  at C5, one of the prototype's own. The control turns the waveform over in one sample, and that is found in 17 of 20 presets;
+- at least 3 dB apart in a third octave at C3: the closest of the 190 pairs are 4.4 dB apart, and both are the prototype's (Plain saw on tape and Square
+  sweep cloud).
+
+Two choices in it that the architect should know:
+
+- **Loudness is the loudest 100 ms, K-weighted.** With a plain average over the whole note, some of the prototype's own presets are 6.2 to 6.7 dB under the first,
+  and those may not change. A pluck and a pad can only be compared at their loudest moment.
+- **The 3 dB between presets are held at C3.** At C5 two of the prototype's own (Plain saw on tape and Evolving pad, drifting) are 2.1 dB apart. The
+  figures for C1 (5.6 dB) and C5 are printed.
+
+`factorySoundPresetsUseTheirSettings` plays each new preset without its Drive and without its filter and asks for a difference of 1 dB. `factoryClipPresets`
+holds the bars, the save and load, and what each new clip shows. `presetMenusFit` holds the menus: all 20 sounds and 18 clips in view at 680 px; at 560 px 18 of 20 sounds, and the
+wheel brings the last one in.
+
+### Earlier checks that changed
+
+- `model/test_presets.cpp`: the first 8 and 12 equal the prototype's file, by id, order and node. Before, the whole lists did.
+- `plugin/test_presets.cpp`, `ui/test_preset_menus.cpp`: 8 and 12 became 20 and 18. The prototype's eight are still compared to the bit. The new ones
+  may differ from their written numbers in a float's last digit (1e-6), which some lose on the way through the host's 0 to 1.
+- `plugin/test_shape_params.cpp`: only the prototype's eight set every Shape default. The 12 new ones must set their own Shape settings.
+- `model/test_divide.cpp`: "no note of a clip preset has a short fade" leaves out Scattered Pieces. It is made with Divide, so its 32 pieces have one.
+- `ui/test_sample_rules.cpp`: the 864 pairs are the prototype's 8 sounds and 12 clips, as its file has them.
+- Tests that go through all clip presets (codec, history, saves) now take the six new ones along.
+
+### For the README
+
+- There are 20 sounds and 18 patterns to start from. Loading a sound keeps your notes. Loading a pattern keeps your sound.
+- Want chords under a voice? Warm pad for a verse. A bass? Round tape bass. A melody? Reedy lead. Something sparkling on top? Glass pluck.
+- Long and floating: Frozen choir and Metal drone. They ring for 5 and 6 seconds after you let go, so leave them room.
+- Building up to a chorus: hold Slow riser for about four seconds.
+- Drum loop to chop up is made for cutting: draw one long note and use Divide, or put pieces on trigger notes.
+- For character: Broken tape, Voice on a small radio, Backward bells, Old church organ.
+- Try Squelch Line together with Round tape bass. Try Drive Builds with any sound: it gets dirtier as it goes.
+- Trigger Riff is made for a trigger note: one key starts the whole riff.
+- On the Mod wheels and the Macros: the Tone macro is what opens and closes most of the new sounds.
