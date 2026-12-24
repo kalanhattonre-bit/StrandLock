@@ -246,6 +246,12 @@ namespace sl::ui::roll
         juce::Component& getCanvas() noexcept;
         Ruler& getRuler() noexcept { return ruler; }
         PianoStrip& getPiano() noexcept { return piano; }
+
+        /** T1 (7.14 decision 11): Play / Stop in the corner over the piano keys, the same switch as the Sample tab's Preview. */
+        FlatButton& getPlayButton() noexcept { return *playButton; }
+
+        /** The time in milliseconds for the paused-host check (the tests; unset: the system's). */
+        std::function<double()> clock;
         juce::ScrollBar& getScrollBar (bool vertical) noexcept { return vertical ? vbar : hbar; }
 
         /** 0 H-, 1 H+, 2 V-, 3 V+. The view owns them; it places them at the right end of the ruler while they are its
@@ -321,6 +327,15 @@ namespace sl::ui::roll
         void scrollBarMoved (juce::ScrollBar*, double newRangeStart) override;
         void timerCallback() override;
 
+        // RollStart.cpp (T1): the start marker, the ruler's mouse and the corner button
+        void setupStart();
+        void syncStart();
+        bool blocksRest();
+        bool cubasePlays();
+        std::optional<double> startBeat() const;
+        void repaintBeat (std::optional<double> beat);
+        void paintStart (juce::Graphics&, double scrollX) const;
+
         void changed();
         void toast (const juce::String& text);
         void showMenu (juce::Point<float> at, double timeMs);
@@ -365,6 +380,11 @@ namespace sl::ui::roll
         std::vector<juce::Rectangle<double>> overlay;   // roll pixels the overlay covered at the last refresh
         std::optional<double> hostBpm;
         std::optional<double> playhead;
+        std::unique_ptr<FlatButton> playButton;   // T1: the corner, and what it shows
+        bool playShown = false, pausedSaid = false;
+        std::optional<double> marker;             // the start marker as drawn
+        std::uint64_t blocksSeen = 0;
+        double blocksSince = -1.0;                // when the last new block was seen
         bool firstView = true;
         juce::RectangleList<int> repaintLog;
 

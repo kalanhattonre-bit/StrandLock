@@ -599,6 +599,8 @@ namespace sl::ui::roll
             zoomButtons[(std::size_t) i] = std::move (b);
         }
 
+        setupStart();   // T1: the ruler's mouse and the corner button
+
         // the selection tools draw their ghosts here
         tools->setGhosts (&ghosts);
 
@@ -683,6 +685,8 @@ namespace sl::ui::roll
 
     void RollView::refresh()
     {
+        syncStart();   // T1: Preview's switch and the start marker
+
         // M8.5: Undo, a key, a project or a recorded note changed what the Divide preview was opened on
         if (divide->isOpen() && divide->isStale())
             divide->cancel();
@@ -879,18 +883,9 @@ namespace sl::ui::roll
         if (same)
             return;
         // the line where it was and where it is now (sl-ui.js movePH: 2 px wide, centred on the beat)
-        const auto strip = [this] (std::optional<double> beat)
-        {
-            if (! beat)
-                return;
-            const auto& geo = getGeometry();
-            const double x = *beat * geo.beatWidth() - geo.scrollX();
-            if (std::isfinite (x) && x > -8.0 && x < (double) canvas->getWidth() + 8.0)
-                repaintCanvasArea ({ (int) std::floor (x) - 2, 0, 5, canvas->getHeight() });
-        };
-        strip (playhead);
+        repaintBeat (playhead);
         playhead = now;
-        strip (playhead);
+        repaintBeat (playhead);
         ruler.setPlayhead (playhead);
     }
 
@@ -1608,6 +1603,7 @@ namespace sl::ui::roll
         const int zoomBox = ownZoom ? 4 * zoomButtonWidth + 3 * 2 + 2 * 4 : 0;
         const int zoomX = std::max (pianoWidth, W - zoomBox);
         ruler.setBounds (pianoWidth, 0, std::max (0, zoomX - pianoWidth), rulerHeight);
+        playButton->setBounds (3, 1, pianoWidth - 7, rulerHeight - 3);   // the corner over the keys
         int x = zoomX + 4;
         for (auto& b : zoomButtons)
         {
@@ -1667,6 +1663,7 @@ namespace sl::ui::roll
             painter.paintOverlay (g);
         }
         painter.paintReadout (g, v);
+        paintStart (g, v.getX());
 
         // the playhead while Cubase plays (shell.html #ph: 2 px, the playhead colour)
         if (playhead)

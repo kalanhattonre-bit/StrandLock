@@ -7,6 +7,7 @@
 #include "params/ParamBridge.h"
 #include "params/ParamText.h"
 #include "params/ParameterLayout.h"
+#include "ui/PreviewWords.h"
 #include "ui/roll/GhostPreview.h"
 #include "ui/roll/RollView.h"
 #include "ui/roll/SelectionBar.h"
@@ -46,10 +47,8 @@ namespace sl::ui
         const juce::String kScopeAll = "One click sets the Sample tab for every note. Some recipes also set Sample lines (Travel, Heads, Grain, Refresh): on every note (select notes to limit that).";
 
         // Preview (decision 3)
-        const juce::String kPreviewTitle = "Preview: while Cubase is stopped, plays the clip at Cubase's tempo from where Cubase's cursor is. It stops when Cubase plays.";
+        const juce::String kPreviewTitle = "Preview: while Cubase is stopped, plays the clip at Cubase's tempo from your start marker (click the ruler to set one), or from where Cubase's cursor is. It stops when Cubase plays.";
         const juce::String kPreviewOnTitle = "Stop preview: Preview is playing the clip while Cubase is stopped. Click to stop it.";
-        const juce::String kPausedText = "Cubase has paused StrandLock while it is stopped, so Preview cannot play. To use Preview, turn off this option in Cubase: "
-                                         "Edit > Preferences > VST > Plug-ins > \"Suspend VST 3 plug-in processing when no audio signals are received\".";
         const juce::String kStoppedByCubase = "Cubase is playing, so Preview stopped. Preview plays while Cubase is stopped.";
 
         /** sl-ui-sample.js RECIPE_TIPS. */
@@ -424,7 +423,7 @@ namespace sl::ui
         buildRecipes();
 
         // the notice that Cubase has paused StrandLock (decision 3) sits above the rows while it shows
-        notice.setText (kPausedText);
+        notice.setText (words::previewPaused);
         addChildComponent (notice);
 
         // E3 (sl-ui-sample.js sugLine): the engine suggestion, hidden until a file suggests one
