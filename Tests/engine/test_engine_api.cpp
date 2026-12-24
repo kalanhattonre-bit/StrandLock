@@ -7,6 +7,7 @@
 #include "support/AllocCounter.h"
 #include "support/Check.h"
 #include "support/FixtureJson.h"
+#include "support/LaneList.h"
 #include "support/TestRegistry.h"
 
 #include "core/Lanes.h"
@@ -97,10 +98,8 @@ SL_TEST ("engine", engineConfigMatchesDefs)
                && salts["SALT_TINY"].asNumber() == engine::kSaltTiny && salts["SALT_START"].asNumber() == engine::kSaltStart,
            "the six seed salts");
 
-    bool lanesOk = d["LANE_IDS"].size() == static_cast<std::size_t> (core::kNumLanes) && d["LANE_DEF"].size() == d["LANE_IDS"].size();
-    for (int i = 0; lanesOk && i < core::kNumLanes; ++i)
-        lanesOk = d["LANE_IDS"][i].asString() == core::kLanes[i].code && d["LANE_DEF"][i].asNumber() == core::kLanes[i].def;
-    check (lanesOk, "the engine's LANE_IDS and LANE_DEF are core's lane registry");
+    const auto lanesWrong = laneListProblem (d["LANE_IDS"], d["LANE_DEF"]);
+    check (lanesWrong.empty(), "the engine's LANE_IDS and LANE_DEF are core's first ten lanes; Drive and Pan follow" + (lanesWrong.empty() ? "" : ": " + lanesWrong));
     check (num ("F32_EPS") == core::kF32Eps, "F32_EPS is core::kF32Eps");
 
     // A change here would be a plain typo, so these come from sl-engine.js's text, not from the fixture.

@@ -8,6 +8,9 @@
 //
 // envelope.json (S2): 'values' = the bend, the falls and their closed form, the fade steps, the first piece's attack and where a
 // chase into a closing chain counts from; 'script' = calls on one AmpEnvelope in order, the level kept one sample in 13.
+//
+// pan.json (S4): 'values' = the gains of places and what a mod wheel gives; 'script' = a Pan told a place every tick, sometimes
+// with a tick cut short, both gains kept one sample in 13.
 'use strict';
 const path = require('path');
 const C = require('./common.js');
@@ -128,6 +131,43 @@ function envelopeScripts() {
   ];
 }
 
+//====================================================================================================== Pan (S4)
+
+function panValues() {
+  const gains = [], wheel = [];
+  for (const v of [-0.5, 0, 1e-9, 0.1, 0.25, 0.35, 0.499, 0.4999985, 0.4999995, 0.5, 0.5000005, 0.5000015, 0.501, 0.65, 0.75, 0.9, 1 - 1e-9, 1, 1.5]) gains.push([v].concat(R.panGains(v)));
+  for (let cc = 0; cc < 128; ++cc) wheel.push(R.wheelPan(cc / 127));
+  return { kind: 'values', gains, wheel };
+}
+
+/** ticks: [place, cut]; cut > 0 = the tick is cut short after that many samples and the stage told so. */
+function panScript(name, sr, ticks) {
+  const P = new R.Pan(); P.init(sr);
+  const out = [], on = [];
+  let i = 0;
+  for (const [v, cut] of ticks) {
+    P.tick(v);
+    on.push(P.on ? 1 : 0);
+    const n = cut > 0 ? cut : R.kCtrl, L = new Float64Array(n).fill(1), S = new Float64Array(n).fill(1);
+    P.run(L, S, n, 0);
+    if (cut > 0) P.cut(cut);
+    for (let j = 0; j < n; ++j) if ((i + j) % EVERY === 0) out.push(L[j], S[j]);
+    i += n;
+  }
+  return { kind: 'script', name, sr, every: EVERY, samples: i, ticks: ticks.map((t) => t.slice()), on, out };
+}
+
+function panScripts() {
+  const all = (N, f) => Array.from({ length: N }, (_, k) => f(k));
+  const wave = (k, len) => 0.5 + 0.5 * Math.round(1000 * Math.sin(2 * Math.PI * k / len)) / 1000;
+  return [
+    panScript('from side to side and to the centre', 48000, all(100, (k) => [k < 20 ? 0 : k < 45 ? 1 : k < 70 ? 0.5 : 0.2, 0])),
+    panScript('a slow wave', 44100, all(120, (k) => [wave(k, 60), 0])),
+    panScript('a wave too fast to follow', 96000, all(120, (k) => [wave(k, 14), 0])),
+    panScript('ticks cut short (retakePlace)', 48000, all(120, (k) => [k % 10 < 5 ? 0 : 1, k % 7 === 3 ? 7 : k % 11 === 5 ? 31 : 0])),
+  ];
+}
+
 module.exports = function () {
   return {
     'shaping/filter.json': {
@@ -142,6 +182,12 @@ module.exports = function () {
       notes: ['made from tools/shaping/shape-ref.js, not from the prototype', 'values: bends = ms, bend; falls = ms, rate, r, c, then the closed form at 0, 1, 10 %, 50 %, 95 %, 100 % and 200 % of the length',
         'steps = ms, rate, piece in samples, step, the length the bend is taken from, attack samples; pieces = Attack ms, l, attackMax, releaseMax, the ms that plays (120 bpm, 48 kHz); chases = pass, attack samples, samples a pass, N, back, again'],
       cases: [envelopeValues()].concat(envelopeScripts()),
+    },
+    'shaping/pan.json': {
+      prototype: C.prototypeHashes(),
+      tolerance: { values: 'absolute 1e-12, exact at the centre and the sides', script: 'absolute 1e-12' },
+      notes: ['made from tools/shaping/shape-ref.js, not from the prototype', 'values: gains = place, left, right; wheel = what CC 0 to 127 gives (w = cc / 127)', 'script: on = whether the stage runs in that tick'],
+      cases: [panValues()].concat(panScripts()),
     },
   };
 };

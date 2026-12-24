@@ -359,7 +359,7 @@ SL_TEST ("ui", copyPasteLanesStretch)
         auto& g = r.gestures();
         r.doc.setSelection ({ "src" }, std::string ("src"));
         g.copyLanes();
-        const bool held = g.laneClipboard().has_value() && r.lastToast().value_or ("") == "Copied 10 lanes";
+        const bool held = g.laneClipboard().has_value() && r.lastToast().value_or ("") == "Copied 12 lanes";
         r.doc.setSelection (targets, std::string ("t0"));
         g.pasteLanes();
         const auto after = r.doc.current();
@@ -389,8 +389,8 @@ SL_TEST ("ui", copyPasteLanesStretch)
         check (held && bytes && r.steps == 1 && r.lastToast().value_or ("") == "Pasted onto 3 notes" && lastLabel (r) == "Paste lanes",
                fmt ("Copy lanes from the 1-beat source, Paste onto 3 notes: one undo step \"%s\", the bytes of model::pasteLanes (%s)",
                     lastLabel (r).c_str(), bytes ? "same" : "DIFFERENT"));
-        check (lanesSame == 30 && timesSame == 3 && notesKept == 3,
-               fmt ("on the 4, 0.5 and 2 beat notes all 10 lanes are the source's (%d of 30), node times bit for bit (%d of 3), and each note keeps "
+        check (lanesSame == 36 && timesSame == 3 && notesKept == 3,
+               fmt ("on the 4, 0.5 and 2 beat notes all 12 lanes are the source's (%d of 36), node times bit for bit (%d of 3), and each note keeps "
                     "its start, length, pitch and velocity (%d of 3)", lanesSame, timesSame, notesKept));
         r.undo();
         check (model::encodeClip (*r.doc.current()) == model::encodeClip (clip), "Undo puts the targets' own lanes back");
@@ -432,9 +432,9 @@ SL_TEST ("ui", copyPasteLanesStretch)
         for (int i = 5; i < core::kNumLanes; ++i)
             five[(std::size_t) i] = false;
         const auto all = allLanes();
-        check (ui::CopyPasteTab::lanesHeld (nullptr) == "nothing copied" && ui::CopyPasteTab::lanesHeld (&all) == "holding: 10 lanes"
+        check (ui::CopyPasteTab::lanesHeld (nullptr) == "nothing copied" && ui::CopyPasteTab::lanesHeld (&all) == "holding: 12 lanes"
                    && ui::CopyPasteTab::lanesHeld (&five) == "holding: 5 lanes",
-               "the tab's text: \"nothing copied\", \"holding: Pitch, Tone\", and past four lanes \"holding: 10 lanes\"");
+               "the tab's text: \"nothing copied\", \"holding: Pitch, Tone\", and past four lanes \"holding: 12 lanes\"");
     }
 }
 
@@ -813,10 +813,10 @@ SL_TEST ("ui", copyPasteTabInTheEditor)
     int lit = 0;
     for (int i = 0; i < core::kNumLanes; ++i)
         lit += tab.getChip (static_cast<LaneId> (i)).getToggleState() ? 1 : 0;
-    check (lit == 10 && tab.getLanesText() == "nothing copied" && tab.getNotesText() == "no notes copied" && view.getPaneArea().getHeight() > 0,
-           fmt ("the tab opens with all 10 chips lit (%d), \"%s\", \"%s\"", lit, tab.getLanesText().toRawUTF8(), tab.getNotesText().toRawUTF8()));
+    check (lit == core::kNumLanes && tab.getLanesText() == "nothing copied" && tab.getNotesText() == "no notes copied" && view.getPaneArea().getHeight() > 0,
+           fmt ("the tab opens with all 12 chips lit (%d), \"%s\", \"%s\"", lit, tab.getLanesText().toRawUTF8(), tab.getNotesText().toRawUTF8()));
 
-    // the Pitch chip off: Copy takes the other 9; the project keeps the choice for the next window
+    // the Pitch chip off: Copy takes the other 11; the project keeps the choice for the next window
     tab.getChip (LaneId::pitch).onClick();
     const bool pitchOff = ! tab.getChip (LaneId::pitch).getToggleState() && e.proc.getUiState().copyMask == 0x3fe
                        && ! view.getRoll().getGestures().copyMask[(std::size_t) core::laneIndex (LaneId::pitch)];

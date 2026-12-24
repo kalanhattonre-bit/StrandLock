@@ -88,6 +88,17 @@ namespace sl::test::rig
             snap->byHash.emplace_back (n.idHash, i);
             snap->tables.push_back (std::move (tables));
         }
+        // as the compiler arms them (M8.6): a note by its own Drive lane, a chain by any of its notes'
+        bool any = false;
+        for (auto& n : snap->notes)
+        {
+            const auto& t = snap->tables[static_cast<std::size_t> (n.idIndex)]->lanes[static_cast<std::size_t> (core::laneIndex (core::LaneId::drive))];
+            n.driveArmed = std::any_of (t.begin(), t.end(), [] (float v) { return v > 0.0f; });
+            any = any || n.driveArmed;
+        }
+        for (auto& n : snap->notes)
+            for (auto& c : n.chains)
+                c.driveArmed = chained ? any : n.driveArmed;
         std::sort (snap->byHash.begin(), snap->byHash.end());
         return snap;
     }

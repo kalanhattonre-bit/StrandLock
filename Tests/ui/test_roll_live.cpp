@@ -513,10 +513,10 @@ SL_TEST ("ui", rollLiveSelectionRow)
 
     // Clear all: the first click asks for a second
     view.getClearAllButton().onClick();
-    const bool asks = view.getClearAllButton().getButtonText() == "Click again to clear" && doc.current()->notes.size() == 3;
+    const bool asks = view.getClearAllButton().getButtonText() == "Click again" && doc.current()->notes.size() == 3;
     view.getClearAllButton().onClick();
     check (asks && doc.current()->notes.empty() && label (rig.proc) == "Clear all" && view.getClearAllButton().getButtonText() == "Clear all",
-           "Clear all: the first click says \"Click again to clear\", the second removes every note (one undo step)");
+           "Clear all: the first click says \"Click again\", the second removes every note (one undo step)");
     view.getUndoButton().onClick();
 
     // Freehand: refused in Build with the prototype's toast; on in a lane mode

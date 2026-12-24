@@ -184,7 +184,7 @@ namespace
         u.scrollRow = (float) (rng.unit() * 127.0);
         u.gridBeats = grids[rng.range (0, 4)];
         u.scope = (std::uint8_t) rng.range (0, 1);
-        u.copyMask = (std::uint16_t) rng.range (0, 0x3ff);
+        u.copyMask = (std::uint16_t) rng.range (0, 0xfff);
         u.stripViewA = rng.unit() * 0.5;
         u.stripViewB = 0.5 + rng.unit() * 0.5;
         return u;

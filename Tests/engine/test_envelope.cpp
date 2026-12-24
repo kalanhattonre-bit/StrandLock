@@ -775,7 +775,7 @@ SL_TEST ("engine", envelopeChains)
 
 SL_TEST ("engine", envelopeRetakeLines)
 {
-    section ("E10: a voice that takes its place again 7 samples into a tick: Sustain, the filter and Drive go on from there");
+    section ("E10: a voice that takes its place again 7 samples into a tick: Sustain, the filter, Drive (knob and lane) and Pan go on from there");
 
     rig::VoiceRig r;
     core::Inst I = instOf ({ 8, 20, 0.9, 60 });
@@ -790,6 +790,12 @@ SL_TEST ("engine", envelopeRetakeLines)
     auto& toneLane = n.lanes[static_cast<std::size_t> (core::laneIndex (core::LaneId::tone))];
     toneLane.set = true;
     toneLane.fn = [] (double u) { return u; };
+    auto& driveLane = n.lanes[static_cast<std::size_t> (core::laneIndex (core::LaneId::drive))];
+    driveLane.set = true;
+    driveLane.fn = [] (double u) { return 0.5 * u; };
+    auto& panLane = n.lanes[static_cast<std::size_t> (core::laneIndex (core::LaneId::pan))];
+    panLane.set = true;
+    panLane.fn = [] (double u) { return u < 0.375 ? 0.0 : 1.0; };   // from side to side, just before the cut
     r.setSnapshot (rig::rawSnapshot ({ n }, 1, false));
     r.play (120, 0, false);
     auto& v = r.clip (0);
@@ -802,6 +808,7 @@ SL_TEST ("engine", envelopeRetakeLines)
     const double before0 = v.sus0, before1 = v.sus1, env = v.ampEnv.env;
     const auto g0 = v.toneFilter.playing().lineStart().g, g1 = v.toneFilter.playing().lineEnd().g;
     const double gi0 = v.drive.tickStart().gi, gi1 = v.drive.tickEnd().gi;
+    const auto p0 = v.pan.lineStart(), p1 = v.pan.lineEnd();
     const int at = v.ph;
     v.retakePlace (71 * kCtrl + 7);
     const double wantSus = before0 + (before1 - before0) * at / kCtrl, wantG = g0 + (g1 - g0) * at / kCtrl;
@@ -811,5 +818,10 @@ SL_TEST ("engine", envelopeRetakeLines)
     const double wantGi = gi0 + (gi1 - gi0) * at / kCtrl;
     check (std::abs (v.drive.tickStart().gi / wantGi - 1) < 1e-12 && std::abs (gi1 / wantGi - 1) > 0.05,
            fmt ("Drive starts at 7/32 of its line (%.3f to %.3f, from %.3f)", gi0, gi1, v.drive.tickStart().gi));
+    const double wantL = p0.l + (p1.l - p0.l) * at / kCtrl, wantR = p0.r + (p1.r - p0.r) * at / kCtrl;
+    check (std::abs (v.pan.lineStart().l - wantL) < 1e-12 && std::abs (v.pan.lineStart().r - wantR) < 1e-12 && std::abs (p1.l - wantL) > 0.1
+               && std::abs (p1.r - wantR) > 0.1,
+           fmt ("Pan starts at 7/32 of its line (left %.3f to %.3f, from %.3f; the end of the line is %.3f away)", p0.l, p1.l, v.pan.lineStart().l,
+                std::abs (p1.l - wantL)));
     check (v.ampEnv.st == EnvStage::attack && std::abs (v.ampEnv.env - env) <= 0, "the envelope starts a new attack from the level it has");
 }

@@ -93,6 +93,8 @@ namespace
             return fail ("the glide (d, len, curve or toId " + idOr (snap, r.glideTo) + ")");
 
         const JsonValue& ch = w["chain"];
+        if (x.driveArmed || r.chain.driveArmed)
+            return fail ("the note is armed for Drive without a Drive lane");
         if (! sameId (snap, r.chain.firstIndex, ch["id"]) || static_cast<double> (r.chain.index) != ch["index"].asNumber()
             || ! sameId (snap, r.chain.prevIndex, ch["prevId"]) || ! sameId (snap, r.chain.nextIndex, ch["nextId"]))
             return fail ("the chain (first " + idOr (snap, r.chain.firstIndex) + ", prev " + idOr (snap, r.chain.prevIndex) + ", next "
@@ -102,6 +104,15 @@ namespace
         for (int lane = 0; lane < core::kNumLanes; ++lane)
         {
             const auto li = static_cast<std::size_t> (lane);
+            if (lane >= core::kNumPrototypeLanes)
+            {   // Drive and Pan: the prototype has neither, so they are flat at their defaults, as long as the other lanes' tables
+                const auto& table = tables.lanes[li];
+                const auto def = static_cast<float> (core::kLanes[lane].def);
+                if (table.size() != 2 || ! fixture::same (table[0], def) || ! fixture::same (table[1], def) || x.lanes[li].data != table.data()
+                    || x.lanes[li].len != 2 || tables.fullLength[li] != tables.fullLength[0])
+                    return fail (std::string ("lane ") + core::kLanes[lane].code + " is not flat at its default");
+                continue;
+            }
             const JsonValue& want = w["lanes"][core::kLanes[lane].code];
             const bool flatWanted = want.isObject() && want.contains ("flat");
             const std::size_t length = flatWanted ? static_cast<std::size_t> (want["n"].asNumber()) : 0;
@@ -410,6 +421,6 @@ SL_TEST ("model", snapshotDeterminismAndSpeed)
     for (const auto& t : bigSnap->tables)
         for (const auto& lane : t->lanes)
             floats += lane.size();
-    check (bigSnap->notes.size() == 1024 && floats == std::size_t (1024) * (9 * 2 + 1025),
-           fmt ("its snapshot keeps 9 flat lanes as 2 values and the generator lane at full length per note (%d floats)", static_cast<int> (floats)));
+    check (bigSnap->notes.size() == 1024 && floats == std::size_t (1024) * (11 * 2 + 1025),
+           fmt ("its snapshot keeps 11 flat lanes as 2 values and the generator lane at full length per note (%d floats)", static_cast<int> (floats)));
 }

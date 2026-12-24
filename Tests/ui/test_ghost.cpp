@@ -475,7 +475,7 @@ SL_TEST ("ui", ghostsInTheEditor)
 
     // every lane menu: the mouse on each item
     int menus = 0, items = 0, itemGhosts = 0, itemGone = 0;
-    for (int m = 2; m <= 8; ++m)
+    for (int m = 2; m <= core::kNumModes; ++m)
     {
         view.getLaneArrow (m).onClick();
         const auto& menu = roll.getMenu();
@@ -535,7 +535,7 @@ SL_TEST ("ui", ghostsInTheEditor)
                 hovered, previews, goneAfter));
     check (hinted == hovered && hintGone == hovered, fmt ("%d of %d controls show their tooltip in the hint bar while the mouse is on them; %d "
                                                           "take it away after", hinted, hovered, hintGone));
-    check (menus == 7 && items > 100 && itemGhosts == items && itemGone == items,
+    check (menus == 9 && items > 100 && itemGhosts == items && itemGone == items,
            fmt ("%d lane menus: %d of %d items draw a ghost exactly when they have one and are not greyed; %d leave none after", menus, itemGhosts,
                 items, itemGone));
     check (rightShapes == 8 && rightGhosts == 8 && recipes == 8,

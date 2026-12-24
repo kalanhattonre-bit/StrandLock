@@ -186,7 +186,7 @@ SL_TEST ("engine", liveTemplateLanes)
     int atDefault = 0;
     for (int li = 0; li < core::kNumLanes; ++li)
         atDefault += std::abs (plain.lanes[li] - core::kLanes[li].def) < 1e-12 ? 1 : 0;
-    check (atDefault == core::kNumLanes, fmt ("with no template %d of 10 lanes are at their defaults", atDefault));
+    check (atDefault == core::kNumLanes, fmt ("with no template %d of 12 lanes are at their defaults", atDefault));
 }
 
 SL_TEST ("engine", liveTemplateSoundsLikeTheNote)

@@ -7,6 +7,7 @@
 #include "model/ModelFixture.h"
 #include "support/Check.h"
 #include "support/FixtureJson.h"
+#include "support/LaneList.h"
 #include "support/TestRegistry.h"
 
 #include "core/Inst.h"
@@ -109,17 +110,11 @@ namespace
             why = "a salt differs";
             return false;
         }
-        if (d["LANE_IDS"].size() != static_cast<std::size_t> (core::kNumLanes))
+        if (const auto wrong = laneListProblem (d["LANE_IDS"], d["LANE_DEF"]); ! wrong.empty())
         {
-            why = "LANE_IDS";
+            why = "LANE_IDS / LANE_DEF: " + wrong;
             return false;
         }
-        for (int i = 0; i < core::kNumLanes; ++i)
-            if (d["LANE_IDS"][i].asString() != core::kLanes[i].code || d["LANE_DEF"][i].asNumber() != core::kLanes[i].def)
-            {
-                why = "LANE_IDS / LANE_DEF";
-                return false;
-            }
         std::string w;
         if (! tableWithin (engine::hannTable(), engine::kHannN + 2, d["HANN"], 1, bitExact, w))
         {

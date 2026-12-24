@@ -1,7 +1,7 @@
 // M8 W3 on screen (PLUGIN-PLAN 7.10 decisions 1 and 3; shell.html's Rec button and "mods" pane):
 // - the Rec button before Undo: a click arms Rec (red, with the prototype's toast), a second one ends it; Undo is ready
 //   while a pass runs, and takes the whole pass;
-// - the Mod wheels tab: 11 targets a wheel (the 10 lanes and off), a pick is one undo step; Learn CC listens, says so and
+// - the Mod wheels tab: 13 targets a wheel (the 12 lanes and off), a pick is one undo step; Learn CC listens, says so and
 //   stops on a second click; the sliders play through the CommandQueue and follow the wheels on the keyboard; Let go; the
 //   bend springs back; Sustain;
 // - a note recorded while a note is dragged on the roll waits for the drag, and neither loses the other;
@@ -202,11 +202,11 @@ SL_TEST ("ui", modWheelsTab)
     WheelRig r;
     auto& tab = r.tab();
     check (r.view().getOpenTab() == MainView::modsTab && tab.isVisible() && ! tab.getSlider (0).getBounds().isEmpty()
-               && tab.getTargetBox (0).getNumItems() == 11 && tab.getTargetBox (1).getNumItems() == 11
+               && tab.getTargetBox (0).getNumItems() == 13 && tab.getTargetBox (1).getNumItems() == 13
                && tab.getTargetBox (0).getText() == "Vibrato" && tab.getTargetBox (1).getText() == "Tone"
                && tab.getTargetBox (0).getItemText (10) == "Sample: Refresh" && tab.getLearnButton (0).getButtonText() == "Learn CC 1"
                && tab.getLearnButton (1).getButtonText() == "Learn CC 2" && tab.getSlider (0).getValueText() == "at rest",
-           "11 targets each (off and the 10 lanes), Mod 1 on Vibrato and CC 1, Mod 2 on Tone and CC 2, both at rest");
+           "13 targets each (off and the 12 lanes), Mod 1 on Vibrato and CC 1, Mod 2 on Tone and CC 2, both at rest");
 
     bool together = true;
     for (const int width : { 1100, 900 })

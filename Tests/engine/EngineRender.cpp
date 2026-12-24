@@ -270,7 +270,9 @@ namespace sl::test::render
             {
                 auto& t = tables->lanes[static_cast<std::size_t> (li)];
                 const JsonValue& lane = o["lanes"][core::kLanes[li].code];
-                if (! fixture::table (lane, t) || t.size() < 2)
+                if (li >= core::kNumPrototypeLanes)
+                    t.assign (2, static_cast<float> (core::kLanes[li].def));   // Drive and Pan: the prototype has neither
+                else if (! fixture::table (lane, t) || t.size() < 2)
                 {
                     why = "note " + id + ": lane " + core::kLanes[li].code + " cannot be read";
                     return nullptr;

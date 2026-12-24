@@ -118,6 +118,7 @@ SL_TEST ("model", laneMappingTable)
         { core::LaneId::travel, &ctx, "travel speed s(v)" },         { core::LaneId::travel, &pathCtx, "travel path v" },
         { core::LaneId::heads, &ctx, "heads 3+(v-0.5)*14 in 1..8" }, { core::LaneId::grain, &ctx, "grain 2*2^((v-0.5)*4) cycles" },
         { core::LaneId::refresh, &ctx, "refresh 120/2^((v-0.5)*6) ms, Smooth below 0.06" },
+        { core::LaneId::drive, &ctx, "drive v*24 dB" },               { core::LaneId::pan, &ctx, "pan (v-0.5)*200, whole numbers" },
     };
 
     for (const Row& row : rows)
@@ -145,6 +146,8 @@ SL_TEST ("model", laneMappingTable)
                     want = f < 0.06 - 2e-8 ? 0.0 : 120.0 * std::exp2 (3.0 - 6.0 * f);
                     break;
                 }
+                case core::LaneId::drive:   want = 24.0 * v; break;
+                case core::LaneId::pan:     want = std::floor (200.0 * v - 100.0 + 0.5); break;
             }
             const double got = model::mapLane (row.lane, v, *row.ctx);
             if (! fixture::withinRel (got, want, 1e-12))

@@ -1,7 +1,7 @@
 // Rec, the mod wheels and MIDI Learn (PLUGIN-PLAN 4 M8, 7.10 decisions 1 to 3):
 // - Rec timing: every recorded start and end is the played sample's own beat, bit for bit, at any block size; with the
 //   Grid on 1/16 every start is on the Grid; the start plays back on the sample it was played on;
-// - Rec lanes: a bend of +1 at Bend Range 7 is 0.5 + 7/24 on the Pitch lane; each of the 10 lanes takes a wheel's curve
+// - Rec lanes: a bend of +1 at Bend Range 7 is 0.5 + 7/24 on the Pitch lane; each of the 12 lanes takes a wheel's curve
 //   within 0.012 of every value played; a wheel nobody moved writes nothing;
 // - Rec undo: one pass is one step, a loop pass keeps the notes before it, an edit in the middle makes two steps, the
 //   4096-note stop with its toast; the sustain pedal, Stop, a jump, Preview, a held drag, a full queue; a tempo change and
@@ -212,7 +212,7 @@ SL_TEST ("rec", recTimesAreExact)
 
 SL_TEST ("rec", recLanesFollowTheWheels)
 {
-    section ("Rec lanes: a bend of +1 at Bend Range 7 is 0.5 + 7/24 on the Pitch lane; a wheel's curve stays within 0.012 of every value played, on each of the 10 lanes");
+    section ("Rec lanes: a bend of +1 at Bend Range 7 is 0.5 + 7/24 on the Pitch lane; a wheel's curve stays within 0.012 of every value played, on each of the 12 lanes");
 
     {
         RecRig r;
@@ -269,8 +269,8 @@ SL_TEST ("rec", recLanesFollowTheWheels)
         const auto id = core::kLanes[lane].id;
         double far = std::abs (laneAt (n, id, 0.0) - core::laneDef (id));   // before the first move the lane rests at its default
         for (const auto& [at, value] : moves)
-            far = std::max (far, std::abs (laneAt (n, id, (double) (at - on) / (double) (end - on)) - value / 127.0));
-        far = std::max (far, std::abs (laneAt (n, id, 1.0) - moves.back().second / 127.0));
+            far = std::max (far, std::abs (laneAt (n, id, (double) (at - on) / (double) (end - on)) - core::wheelOnLane (id, value / 127.0)));
+        far = std::max (far, std::abs (laneAt (n, id, 1.0) - core::wheelOnLane (id, moves.back().second / 127.0)));
         worst = std::max (worst, far);
         most = std::max (most, model::noteLane (n, id).size());
         lanesOk += far <= 0.012 + 1e-9 ? 1 : 0;
@@ -279,8 +279,8 @@ SL_TEST ("rec", recLanesFollowTheWheels)
             others = others && (k == lane || strays (n, core::kLanes[k].id) < 1e-12);
         othersOk += others ? 1 : 0;
     }
-    check (lanesOk == core::kNumLanes, fmt ("%d of 10 lanes: the curve is within %.5f of the %d values played (0.012)", lanesOk, worst, (int) moves.size()));
-    check (othersOk == core::kNumLanes, fmt ("%d of 10: no other lane changes", othersOk));
+    check (lanesOk == core::kNumLanes, fmt ("%d of 12 lanes: the curve is within %.5f of the %d values played (0.012)", lanesOk, worst, (int) moves.size()));
+    check (othersOk == core::kNumLanes, fmt ("%d of 12: no other lane changes", othersOk));
     check (most > 8 && most < 100, fmt ("the curve is simplified: at most %d nodes for %d moves", (int) most, (int) moves.size()));
 
     // The curve alone, on 300 random shapes: smooth segments bow away from the lines RDP measures.

@@ -1717,7 +1717,7 @@ SL_TEST ("ui", selectionBarDrawersInTheEditor)
 
         // the lane arrows: each opens its lane's menu and shows the lane; with nothing selected a toast says how
         int menus = 0;
-        for (int m = 2; m <= 8; ++m)
+        for (int m = 2; m <= core::kNumModes; ++m)
         {
             view.getLaneArrow (m).onClick();
             const auto& items = roll.getMenu();
@@ -1730,7 +1730,7 @@ SL_TEST ("ui", selectionBarDrawersInTheEditor)
         editor.refreshNow();
         view.getLaneArrow (3).onClick();
         const bool told = roll.getMenu().empty() && view.isToastShown() && view.getToastText() == ui::roll::kLaneMenuNothingSelected;
-        check (menus == 7 && told, fmt ("%d of 7 lane arrows open their lane's menu (\"Volume on %d notes\" ...) and show the lane; with nothing "
+        check (menus == 9 && told, fmt ("%d of 9 lane arrows open their lane's menu (\"Volume on %d notes\" ...) and show the lane; with nothing "
                                         "selected the arrow says \"%s\"", menus, (int) ids.size(), view.getToastText().toRawUTF8()));
     }
 }

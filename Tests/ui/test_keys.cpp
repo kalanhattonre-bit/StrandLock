@@ -162,7 +162,9 @@ SL_TEST ("ui", keysShortcutsOnlyWithKeysOn)
         { '1', 0, "mode 1", "1" }, { '2', 0, "mode 2", "2" }, { '3', 0, "mode 3", "3" }, { '4', 0, "mode 4", "4" },
         { '5', 0, "mode 5", "5" }, { '6', 0, "mode 6", "6" }, { '7', 0, "mode 7", "7" }, { '8', 0, "mode 8", "8" },
         { juce::KeyPress::numberPad1, 0, "mode 1", "number pad 1" }, { juce::KeyPress::numberPad8, 0, "mode 8", "number pad 8" },
-        { '9', 0, "", "9 (no mode 9)" }, { '0', 0, "", "0" }, { '3', M::shiftModifier, "", "Shift+3 (types a sign)" },
+        { '9', 0, "mode 9", "9 (Drive, M8.6)" }, { '0', 0, "mode 10", "0 (Pan, M8.6)" }, { '3', M::shiftModifier, "", "Shift+3 (types a sign)" },
+        { '9', M::shiftModifier, "", "Shift+9" }, { '0', M::shiftModifier, "", "Shift+0" }, { '0', M::altModifier, "", "Alt+0" },
+        { juce::KeyPress::numberPad9, 0, "", "number pad 9 (not a mode)" }, { juce::KeyPress::numberPad0, 0, "", "number pad 0 (Cubase's Stop)" },
         { '3', M::altModifier, "", "Alt+3" }, { 'Z', 0, "", "Z alone (the live keyboard's octave key, M8)" },
         { 'Q', M::commandModifier, "", "Ctrl+Q" }, { 'A', 0, "", "A alone (a live note key, M8)" },
     };
@@ -190,7 +192,7 @@ SL_TEST ("ui", keysShortcutsOnlyWithKeysOn)
     }
     const int rowCount = (int) (sizeof (rows) / sizeof (rows[0]));
     note (fmt ("%d of %d keys as listed%s%s", right, rowCount, firstBad.empty() ? "" : "; first other: ", firstBad.c_str()));
-    check (right == rowCount, "Undo, Redo, Delete, Select all, Duplicate, Copy and Paste lanes, Escape, Slide into, Nodes and the modes 1 to 8 each "
+    check (right == rowCount, "Undo, Redo, Delete, Select all, Duplicate, Copy and Paste lanes, Escape, Slide into, Nodes and the modes 1 to 9 and 0 each "
                               "run once with Keys on and never with Keys off; other keys run nothing");
 }
 

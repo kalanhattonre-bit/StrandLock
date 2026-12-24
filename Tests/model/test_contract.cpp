@@ -11,6 +11,7 @@
 #include "rt/SpscFifo.h"
 #include "support/Check.h"
 #include "support/FixtureJson.h"
+#include "support/LaneList.h"
 #include "support/TestRegistry.h"
 
 #include <algorithm>
@@ -505,14 +506,27 @@ SL_TEST ("contract", lanesAndModes)
             || static_cast<std::size_t> (core::laneIndex (core::kLanes[i].id)) != i || ! fixture::same (core::laneDef (code), core::kLanes[i].def))
             lanes.fail (fmt ("lane %d: %s", (int) i, code.c_str()));
     }
-    check (ids.size() == (std::size_t) core::kNumLanes, fmt ("%d lanes (the engine has %d)", core::kNumLanes, (int) ids.size()));
+    const auto wrong = laneListProblem (ids, defaults);
+    check (wrong.empty(), fmt ("%d lanes: the prototype's %d, then Drive and Pan%s%s", core::kNumLanes, (int) ids.size(), wrong.empty() ? "" : "; ", wrong.c_str()));
     lanes.finish ("lane ids, indices and defaults (engine LANE_IDS, LANE_DEF)");
 
     check (core::laneIndex ("nope") == -1 && ! core::findLane ("nope").has_value() && fixture::same (core::laneDef ("nope"), 0.5),
            "an unknown lane id has index -1, no LaneId, and default 0.5 (SLModel.laneDef)");
 
     // SLModel.MODES: 1 Build, then each lane that is not a Sample sub-lane, then 8 Sample with the four.
-    const char* names[8] = { "Build", "Pitch", "Volume", "Vibrato", "Tone", "Formant", "Hollow", "Sample" };
+    // M8.6: 9 Drive, and 10 Pan on the key 0.
+    const char* names[core::kNumModes] = { "Build", "Pitch", "Volume", "Vibrato", "Tone", "Formant", "Hollow", "Sample", "Drive", "Pan" };
+    const auto& drive = core::kModes[8];
+    const auto& pan = core::kModes[9];
+    check (drive.mode == 9 && drive.key == '9' && std::string (drive.name) == names[8] && drive.numLanes == 1 && drive.lanes[0] == core::LaneId::drive
+               && pan.mode == 10 && pan.key == '0' && std::string (pan.name) == names[9] && pan.numLanes == 1 && pan.lanes[0] == core::LaneId::pan,
+           "mode 9 is Drive on the key 9, mode 10 is Pan on the key 0");
+    int sameInfo = 0;
+    std::vector<core::LaneId> listed (std::begin (core::kLaneListOrder), std::end (core::kLaneListOrder));
+    for (const auto& lane : core::kLanes)
+        sameInfo += core::kModes[lane.mode - 1].mode == lane.mode && core::kModes[lane.mode - 1].key == lane.key
+                            && std::count (listed.begin(), listed.end(), lane.id) == 1 ? 1 : 0;
+    check (sameInfo == core::kNumLanes, fmt ("%d of %d lanes have their mode's number and key, and stand once in the lists' order", sameInfo, core::kNumLanes));
     int modeErrors = 0;
     for (int m = 0; m < 8; ++m)
     {

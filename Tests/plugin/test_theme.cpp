@@ -64,7 +64,9 @@ SL_TEST ("theme", themeTokensMatchFixture)
 
     const auto& cases = doc["cases"];
     check (cases.size() == 2, fmt ("the fixture has 2 themes (%d)", (int) cases.size()));
-    check (ui::kTokens.size() == 77 && ui::kNumTokens == 77, fmt ("the plugin has 77 tokens (%d)", (int) ui::kTokens.size()));
+    check (ui::kTokens.size() == 79 && ui::kNumTokens == 79 && ui::kNumPrototypeTokens == 77 && std::string (ui::kTokens[77].name) == "lane-drive"
+               && std::string (ui::kTokens[78].name) == "lane-pan",
+           fmt ("the plugin has the prototype's 77 tokens, then lane-drive and lane-pan (%d)", (int) ui::kTokens.size()));
 
     std::set<std::string> ourNames;
     for (const auto& t : ui::kTokens)
@@ -117,7 +119,7 @@ SL_TEST ("theme", themeTokensMatchFixture)
             if (tokens.find (t.name) == nullptr)
                 ++extra;
         const int equalWanted = light ? 77 - (int) ui::kDarkenedLight.size() : 77;
-        check (missing == 0 && different == 0 && extra == 0 && outOfOrder == 0,
+        check (missing == 0 && different == 0 && extra == ui::kNumTokens - ui::kNumPrototypeTokens && outOfOrder == 0,
                fmt ("%s: %d tokens equal the fixture (%d missing, %d different, %d extra, %d out of order)%s%s",
                     light ? "light" : "dark", equalWanted, missing, different, extra, outOfOrder,
                     firstProblem.empty() ? "" : "; first: ", firstProblem.c_str()));
@@ -189,7 +191,7 @@ SL_TEST ("theme", themeLaneContrast)
            fmt ("white on black is 21:1 (%.4f)", ui::contrastRatio (juce::Colours::white, juce::Colours::black)));
 
     const Tok lanes[] = { Tok::lanePitch, Tok::laneAmp, Tok::laneVib, Tok::laneTone, Tok::laneFormant, Tok::laneHollow,
-                          Tok::laneSample, Tok::noteLine };
+                          Tok::laneSample, Tok::noteLine, Tok::laneDrive, Tok::lanePan };
     for (const ThemeId id : { ThemeId::dark, ThemeId::light })
     {
         const auto& p = ui::palette (id);
@@ -203,7 +205,7 @@ SL_TEST ("theme", themeLaneContrast)
             below += r >= 2.5 ? 0 : 1;
         }
         const double head = ui::contrastRatio (p[Tok::playhead], p[Tok::roll]);
-        check (below == 0, fmt ("%s: the 7 lane colours and the note line are %.2f to %.2f against the roll", themeName (id), lo, hi));
+        check (below == 0, fmt ("%s: the 9 lane colours and the note line are %.2f to %.2f against the roll", themeName (id), lo, hi));
         check (head >= 2.5, fmt ("%s: the playhead is %.2f against the roll", themeName (id), head));
     }
 

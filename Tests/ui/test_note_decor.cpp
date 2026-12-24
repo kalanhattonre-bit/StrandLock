@@ -169,7 +169,7 @@ SL_TEST ("ui", noteDecorAlphasByMode)
     DecorRig rig;
     // sl-ui-panels.js decorate: thumbnails (mode 8 or 1 ? .42 / .24 : .22 / .11), chevrons (mode 8 ? 1 / .8 : .8 / .5)
     int right = 0, total = 0;
-    for (int mode = 1; mode <= 8; ++mode)
+    for (int mode = 1; mode <= core::kNumModes; ++mode)
     {
         rig.view->setMode (mode, 0);
         rig.view->refresh();
@@ -182,7 +182,7 @@ SL_TEST ("ui", noteDecorAlphasByMode)
             right += std::abs (d.thumbAlpha - thumb) < 1.0e-6f && std::abs (d.strength - strong) < 1.0e-6f && ! d.chevrons.empty() ? 1 : 0;
         }
     }
-    check (right == total, fmt ("%d of %d: in modes 1 to 8, selected and not, the thumbnail's alpha and the chevrons' strength are the "
+    check (right == total, fmt ("%d of %d: in modes 1 to 10, selected and not, the thumbnail's alpha and the chevrons' strength are the "
                                 "prototype's, and the chevrons are drawn", right, total));
 
     // in pixels: the chevrons of an unselected note in Sample mode (0.8) against Volume mode (0.5); a selected one in
