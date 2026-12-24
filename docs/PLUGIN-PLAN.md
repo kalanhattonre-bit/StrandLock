@@ -2248,6 +2248,7 @@ and the tests that count presets. R5 owns the pattern strip's second row and the
     within 12 dB of the strongest one; presets made from the beat, and any other exception, are named in the test with the reason.
     (b) *Broken tape*: Drift on Tape is a fixed mistuning of each head, so at most 0.08 there (35 cents). What wanders is a slow vibrato, if a
     sound preset can carry one; if it cannot, the preset gets a name and a description of what it does.
+    Outcome: it cannot, so the preset is now *Worn tape that sticks* (`worn-tape`), with Drift 0.05.
     (c) The 3 dB of decision 7 are checked at all three notes, for every pair with a new preset in it.
     (d) *Glass pluck*: the High-pass moves up until the body is audibly thinner at C3 (measured), or the notes say what it really does.
     (e) The Release check gets a lower bound and lets each plucked preset go early; the click control names the presets it misses;
@@ -2264,7 +2265,7 @@ and the tests that count presets. R5 owns the pattern strip's second row and the
     codes still find their entry when somebody types them: without that, "1 bar" would be read as the number 1 and give the triplet.
     StrandLock's window says "1 bar" where a bar has 4 beats and "4 beats" elsewhere, in every box that shows a rate (8.2 row 31).
     (k) The longest steps are 4 beats, and 6 with "4 beats dotted". 2 and 4 bars cannot be added to these three lists after the tag; a later
-    version would need a new parameter beside them. Whether 1.0 should have them is Kalan's question.
+    version would need a new parameter beside them. Kalan, 2026-12-24: 1.0 goes without them.
 
 **M9's review lenses:** (a) a first user who has only the README and the pictures; (b) the machinery: a tag, a rehearsal, a changed
 parameter, a red Linux job, a wrong version; (c) the presets and the fingerprints, by numbers and by reading the spectra.
