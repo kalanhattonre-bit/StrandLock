@@ -474,6 +474,17 @@ void StrandLockProcessor::applyCommand (const doc::UiCommand& command) noexcept
     }
 }
 
+//==================================================================================================
+// Hearing notes (PLUGIN-PLAN 7.14): the names T1-A and T1-B share. T1-A fills them in.
+
+void StrandLockProcessor::hearNote (const std::string&) {}
+void StrandLockProcessor::hearChordAt (const std::string&) {}
+void StrandLockProcessor::hearTone (double, double, bool) {}
+void StrandLockProcessor::hearLetGo() {}
+void StrandLockProcessor::hearStop() {}
+
+//==================================================================================================
+
 void StrandLockProcessor::setPreview (bool on)
 {
     // A new click count above the on bit: the audio thread turns the switch off only while it still holds the word it

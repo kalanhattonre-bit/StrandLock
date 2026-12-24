@@ -484,6 +484,27 @@ public:
     sl::doc::CommandQueue& getCommandQueue() noexcept { return *commands; }
 
     //----------------------------------------------------------------------------------------------
+    // Hearing notes while they are edited (T1, PLUGIN-PLAN 7.14 decisions 1 to 8). Message thread. What is asked for replaces what
+    // sounds. Rec never records it, and it is no undo step.
+
+    /** The note with this id in the pattern on screen, as the song plays it: its velocity, lanes, settings and slide, from its
+        start. It waits for the clip version the document holds now, so an edit made just before is always in it. */
+    void hearNote (const std::string& noteId);
+
+    /** Every note that sounds at the beat where this note starts (Ctrl while a note is moved), each from where it is there. */
+    void hearChordAt (const std::string& noteId);
+
+    /** A plain tone of the instrument at this pitch (60 = C3; parts of a semitone too): the end of a note, or a node of the
+        Pitch lane, while it is dragged. again: a new start; else the tone that sounds moves to this pitch. */
+    void hearTone (double pitch, double velocity, bool again);
+
+    /** The mouse button went up: a tone ends, and a note plays on until 4 s after its start at most. */
+    void hearLetGo();
+
+    /** Silence now (a press on empty space, Escape, the window closes). */
+    void hearStop();
+
+    //----------------------------------------------------------------------------------------------
     // Rec (M8 W3, PLUGIN-PLAN 7.10 decisions 1 and 2; doc/Recorder.h). Message thread unless it says otherwise.
 
     /** The Rec button. On: the keys played while the clip plays (Cubase's Play or Preview) become notes of the clip. Off:
