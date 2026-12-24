@@ -1,9 +1,9 @@
 // M8 W2 "presets" (PLUGIN-PLAN 4 M8's preset rows; 3 "User presets"; 7.10 decision 5). Every sound file is made at test
 // time (none is committed), and the presets go to a folder of the test run's own.
 //   - presetParameterList (state): the parameters a sound preset touches are docs/parameters.json's, id for id.
-//   - soundPresetsLeaveTheClip (state): each of the 8 built-in sound presets changes 0 clip bytes and no other parameter,
+//   - soundPresetsLeaveTheClip (state): each of the 20 built-in sound presets changes 0 clip bytes and no other parameter,
 //     sets what SLModel.applySoundPreset sets, and is one undo step.
-//   - clipPresetsLeaveTheSound (state): each of the 12 built-in clip presets changes 0 parameters, and is one undo step.
+//   - clipPresetsLeaveTheSound (state): each of the 18 built-in clip presets changes 0 parameters, and is one undo step.
 //   - userPresetRoundTrip (state): a .slclip and a .slsound saved, loaded into another StrandLock and saved again are the
 //     same files, byte for byte.
 //   - presetCarriesItsSample (state): a .slsound of a 2 MB TestSignals WAV holds SAUD; with the original deleted and the
@@ -228,7 +228,7 @@ SL_TEST ("state", presetParameterList)
 //==================================================================================================
 SL_TEST ("state", soundPresetsLeaveTheClip)
 {
-    section ("Each of the 8 sound presets changes 0 clip bytes and no parameter but its own, as one undo step (plan 4 M8, U4)");
+    section ("Each of the 20 sound presets changes 0 clip bytes and no parameter but its own, as one undo step (plan 4 M8, U4)");
 
     int ran = 0, clipSame = 0, othersSame = 0, asPrototype = 0, oneStep = 0, undone = 0, moved = 0;
     for (const auto& preset : model::soundPresets())
@@ -282,16 +282,16 @@ SL_TEST ("state", soundPresetsLeaveTheClip)
         p.waitForSounds();
         undone += differences (valuesOf (p), before) == 0 && state::sameSound (p.getSampleRef(), soundBefore) && clipBytes (p) == clip ? 1 : 0;
     }
-    check (ran == 8 && model::soundPresets().size() == 8, fmt ("%d sound presets loaded", ran));
-    check (clipSame == 8, fmt ("%d of 8 change 0 clip bytes (the same clip version)", clipSame));
-    check (othersSame == 8 && moved >= 8 * 5, fmt ("%d of 8 leave every other parameter as it was, bit for bit; their own moved %d values in all", othersSame, moved));
-    check (asPrototype == 8, fmt ("%d of 8 give SLModel.applySoundPreset's settings and play their own starter at C3", asPrototype));
-    check (oneStep == 8 && undone == 8, fmt ("%d of 8 are one undo step, and Undo brings every value and the sound back in %d of 8", oneStep, undone));
+    check (ran == 20 && model::soundPresets().size() == 20, fmt ("%d sound presets loaded", ran));
+    check (clipSame == 20, fmt ("%d of 20 change 0 clip bytes (the same clip version)", clipSame));
+    check (othersSame == 20 && moved >= 20 * 5, fmt ("%d of 20 leave every other parameter as it was, bit for bit; their own moved %d values in all", othersSame, moved));
+    check (asPrototype == 20, fmt ("%d of 20 give SLModel.applySoundPreset's settings and play their own starter at C3", asPrototype));
+    check (oneStep == 20 && undone == 20, fmt ("%d of 20 are one undo step, and Undo brings every value and the sound back in %d of 20", oneStep, undone));
 }
 
 SL_TEST ("state", clipPresetsLeaveTheSound)
 {
-    section ("Each of the 12 clip presets changes 0 parameters and leaves the sound, as one undo step (plan 4 M8, U4)");
+    section ("Each of the 18 clip presets changes 0 parameters and leaves the sound, as one undo step (plan 4 M8, U4)");
 
     StrandLockProcessor p;
     p.waitForSounds();
@@ -319,9 +319,9 @@ SL_TEST ("state", clipPresetsLeaveTheSound)
         p.undo();
         oneStep += step && clipBytes (p) == startBytes && p.undoLabel().value_or ("") == "Start" ? 1 : 0;   // one Undo is back at the start
     }
-    check (ran == 12 && zero == 12, fmt ("%d of %d clip presets change 0 parameters, no INST field and not the sound", zero, ran));
-    check (right == 12, fmt ("%d of 12 give SLModel's bars and notes, with the clip's own \"held over the loop end\" kept", right));
-    check (oneStep == 12, fmt ("%d of 12 are one undo step, and Undo brings the notes back", oneStep));
+    check (ran == 18 && zero == 18, fmt ("%d of %d clip presets change 0 parameters, no INST field and not the sound", zero, ran));
+    check (right == 18, fmt ("%d of 18 give SLModel's bars and notes, with the clip's own \"held over the loop end\" kept", right));
+    check (oneStep == 18, fmt ("%d of 18 are one undo step, and Undo brings the notes back", oneStep));
     const auto bad = p.loadClipPreset ("no such preset");
     check (bad.refused && clipBytes (p) == startBytes && p.loadSoundPreset ("no such preset") == 0, "an unknown preset changes nothing");
 }

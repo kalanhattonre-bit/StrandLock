@@ -12,6 +12,8 @@
 #include "support/FixtureJson.h"
 #include "support/TestRegistry.h"
 
+#include <algorithm>
+#include <cstddef>
 #include <map>
 #include <optional>
 #include <set>
@@ -194,11 +196,19 @@ SL_TEST ("model", presetsFixture)
 
     std::vector<std::string> builtIds;
     for (const auto& p : model::clipPresets())
-        builtIds.push_back (p.id);
+        if (builtIds.size() < model::kPrototypeClipPresets)   // StrandLock's own follow (engine/test_factory_presets.cpp)
+            builtIds.push_back (p.id);
+    std::vector<std::string> soundIds, fixtureSounds;
+    for (const auto& p : model::soundPresets())
+        if (soundIds.size() < model::kPrototypeSoundPresets)
+            soundIds.push_back (p.id);
+    for (std::size_t ci = 0; ci < cases.size() && fixtureSounds.size() < model::kPrototypeSoundPresets; ++ci)   // the first eight cases name each once
+        if (cases[ci]["kind"].asString() == "soundPreset")
+            fixtureSounds.push_back (cases[ci]["id"].asString());
     note (fmt ("cases: %d clip presets, %d sound presets, %d recipes, %d dice", perKind["clipPreset"], perKind["soundPreset"],
                perKind["recipe"], perKind["dice"]));
-    check (builtIds == clipIds && builtIds.size() == 12, "the 12 clip presets exist in the prototype's menu order");
-    check (model::soundPresets().size() == 8 && recipesSeen.size() == 8 && model::recipes().size() == 8, "8 sound presets and recipes 1-8");
+    check (builtIds == clipIds && builtIds.size() == 12, "the first 12 clip presets are the prototype's, in its menu order");
+    check (soundIds == fixtureSounds && soundIds.size() == 8 && recipesSeen.size() == 8 && model::recipes().size() == 8, "the first 8 sound presets are the prototype's, in its order, and recipes 1-8");
     check (! model::loadClipPreset ("nope").has_value() && ! model::applySoundPreset (core::defaultInst(), "nope").has_value()
                && ! model::applyRecipe (model::newClip (4), core::defaultInst(), 9, model::Ids::all()).has_value(),
            "an unknown clip preset, sound preset or recipe gives nothing (the prototype throws)");

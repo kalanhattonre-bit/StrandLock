@@ -271,15 +271,32 @@ SL_TEST ("state", shapeInPresets)
     q.waitForSounds();
     check (atDefault (shapeOf (q)) == kShapeParams, fmt ("sets %d of %d defaults", atDefault (shapeOf (q)), kShapeParams));
 
-    int builtIn = 0;
+    // The prototype's eight name none of them, so they set the defaults; the twelve of M9 bring their own.
+    const auto valuesOfShape = [] (const core::ShapeSettings& s)
+    {
+        std::vector<double> v;
+        params::forEachShapeField (s, [&v] (params::P, const auto& field) { v.push_back (static_cast<double> (field)); });
+        return v;
+    };
+    int builtIn = 0, own = 0, ownSet = 0;
+    std::size_t index = 0;
     for (const auto& preset : model::soundPresets())
     {
         moveShape (q, 9);
         q.loadSoundPreset (preset.id);
         q.waitForSounds();
-        builtIn += atDefault (shapeOf (q)) == kShapeParams ? 1 : 0;
+        const bool prototype = index++ < model::kPrototypeSoundPresets;
+        const int defaults = atDefault (shapeOf (q));
+        builtIn += prototype && defaults == kShapeParams ? 1 : 0;
+        const auto got = valuesOfShape (q.readInst().shape), want = valuesOfShape (model::applySoundPreset (core::defaultInst(), preset.id)->inst.shape);
+        bool same = got.size() == want.size() && got.size() == (std::size_t) kShapeParams;
+        for (std::size_t i = 0; same && i < got.size(); ++i)
+            same = std::abs (got[i] - want[i]) <= 1e-6 * std::max (1.0, std::abs (want[i]));
+        own += ! prototype && same ? 1 : 0;
+        ownSet += ! prototype && defaults < kShapeParams ? 1 : 0;
     }
-    check (builtIn == 8, fmt ("%d of 8 built-in presets set every default", builtIn));
+    check (builtIn == 8, fmt ("%d of the prototype's 8 built-in presets set every default", builtIn));
+    check (own == 12 && ownSet == 12, fmt ("%d of the 12 others set the Shape settings they name, and the defaults for the rest", own));
 }
 
 SL_TEST ("state", shapeInKits)

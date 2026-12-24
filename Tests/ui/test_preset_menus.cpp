@@ -1,5 +1,5 @@
 // M8 W2's controls on screen (PLUGIN-PLAN 7.10 decisions 5 and 6, U4):
-//   - presetMenusStayApart (ui): the two menus list the 8 and the 12 built-in presets, then the person's own files; a click
+//   - presetMenusStayApart (ui): the two menus list the 20 and the 18 built-in presets, then the person's own files; a click
 //     loads one as one undo step; the mouse on a clip preset draws its ghost and changes nothing; the cross asks before
 //     a file goes.
 //   - presetSaveBox (ui): the save box's words, its Link only switch, the 20-50 MB question, Replace, and that it closes.
@@ -207,7 +207,7 @@ SL_TEST ("ui", presetMenusStayApart)
     int found = 0;
     for (const auto& p : model::soundPresets())
         found += itemNamed (menu, p.name) != nullptr ? 1 : 0;
-    check (roll.isMenuOpen() && found == 8 && itemsOf (menu) == 9 && itemNamed (menu, "Glass choir") != nullptr && itemNamed (menu, "Rusty bell") != nullptr
+    check (roll.isMenuOpen() && found == 20 && itemsOf (menu) == 21 && itemNamed (menu, "Glass choir") != nullptr && itemNamed (menu, "Rusty bell") != nullptr
                && itemNamed (menu, "Verse lead") == nullptr && itemNamed (menu, "Bloom") == nullptr && itemNamed (menu, kSaveSound) != nullptr,
            fmt ("Sound presets: the %d built-in ones, the person's two, Save; no clip among them", found));
     const auto clip0 = rig.clip();
@@ -231,7 +231,7 @@ SL_TEST ("ui", presetMenusStayApart)
     found = 0;
     for (const auto& p : model::clipPresets())
         found += itemNamed (menu, p.name == "Scatter 1/8T" ? "Scatter 1/8 triplet" : p.name) != nullptr ? 1 : 0;
-    check (found == 12 && itemsOf (menu) == 13 && itemNamed (menu, "Verse lead") != nullptr && itemNamed (menu, "Glass choir") == nullptr
+    check (found == 18 && itemsOf (menu) == 19 && itemNamed (menu, "Verse lead") != nullptr && itemNamed (menu, "Glass choir") == nullptr
                && itemNamed (menu, "Vowel voice") == nullptr && itemNamed (menu, kSaveClip) != nullptr,
            fmt ("Clip presets: the %d built-in ones, the person's one, Save; no sound among them", found));
     const auto before = rig.clip();
@@ -264,6 +264,73 @@ SL_TEST ("ui", presetMenusStayApart)
     click (rig, "Remove \"Verse lead\"");
     check (asks && kept && ordinary && ! file.existsAsFile(), "the cross asks before the file goes; Keep keeps it, Remove takes it away");
     file.replaceWithData (bytes.getData(), bytes.getSize());   // for the pictures
+}
+
+SL_TEST ("ui", presetMenusFit)
+{
+    section ("The menus' room (7.13 decision 7): at 1100 x 680 every built-in preset is in view without scrolling; at 900 x 560 the wheel brings the last sounds in");
+
+    const auto inView = [] (Rig& rig, const std::string& name)
+    {
+        const int i = indexOf (rig.roll().getMenu(), name);
+        const auto* panel = rig.roll().getMenuPanel();
+        if (i < 0 || panel == nullptr)
+            return false;
+        // the panel holds the box and the room for its shadow: 12 px above it, 24 px below, 18 px at the sides
+        const auto box = juce::Rectangle<int> (panel->getWidth(), panel->getHeight()).withTrimmedTop (12).withTrimmedBottom (24).reduced (18, 0);
+        const auto item = rig.roll().getMenuItemBounds ((std::size_t) i);
+        return ! item.isEmpty() && box.contains (item) && rig.view().getLocalBounds().contains (box + panel->getPosition());
+    };
+    for (const bool sounds : { true, false })
+    {
+        std::vector<std::string> names;
+        if (sounds)
+            for (const auto& p : model::soundPresets())
+                names.push_back (p.name);
+        else
+            for (const auto& p : model::clipPresets())
+                names.push_back (p.name == "Scatter 1/8T" ? std::string ("Scatter 1/8 triplet") : p.name);
+        const auto count = [&] (Rig& rig)
+        {
+            int n = 0;
+            for (const auto& name : names)
+                n += inView (rig, name) ? 1 : 0;
+            return n;
+        };
+        const auto open = [sounds] (Rig& rig)
+        {
+            if (sounds)
+                rig.view().getStrip().getPresetsButton().onClick();
+            else
+                rig.view().getClipPresetsButton().onClick();
+        };
+        const char* const what = sounds ? "Sound presets" : "Clip presets";
+        const int all = (int) names.size();
+        {
+            Rig rig;
+            open (rig);
+            check (count (rig) == all, fmt ("%s at 680 px: %d of %d in view", what, count (rig), all));
+        }
+        if (! sounds)
+            continue;   // 18 rows end just inside the smallest window
+        Rig rig (ThemeId::dark, 900, 560);
+        open (rig);
+        const int before = count (rig);
+        const bool firstBefore = inView (rig, names.front()), lastBefore = inView (rig, names.back());
+        if (auto* panel = rig.roll().getMenuPanel())
+        {
+            juce::MouseWheelDetails wheel {};
+            wheel.deltaY = -0.25f;
+            const auto middle = panel->getLocalBounds().toFloat().getCentre();
+            const juce::MouseEvent e (juce::Desktop::getInstance().getMainMouseSource(), middle, juce::ModifierKeys(), juce::MouseInputSource::defaultPressure,
+                                      juce::MouseInputSource::defaultOrientation, juce::MouseInputSource::defaultRotation, juce::MouseInputSource::defaultTiltX,
+                                      juce::MouseInputSource::defaultTiltY, panel, panel, juce::Time::getCurrentTime(), middle, juce::Time::getCurrentTime(), 1, false);
+            for (int turns = 0; turns < 40 && ! inView (rig, names.back()); ++turns)
+                panel->mouseWheelMove (e, wheel);
+        }
+        check (before < all && firstBefore && ! lastBefore && inView (rig, names.back()),
+               fmt ("%s at 560 px: %d of %d in view, and the wheel brings \"%s\" in", what, before, all, names.back().c_str()));
+    }
 }
 
 //==================================================================================================
@@ -495,8 +562,10 @@ SL_TEST ("ui", presetPictures)
 SL_SNAPSHOT (w2_sound_menu_dark)        { return shoot (Subject::soundMenu, ThemeId::dark).image; }
 SL_SNAPSHOT (w2_sound_menu_light)       { return shoot (Subject::soundMenu, ThemeId::light).image; }
 SL_SNAPSHOT (w2_sound_menu_narrow_dark) { return shoot (Subject::soundMenu, ThemeId::dark, 900, 560).image; }
+SL_SNAPSHOT (w2_sound_menu_narrow_light) { return shoot (Subject::soundMenu, ThemeId::light, 900, 560).image; }
 SL_SNAPSHOT (w2_clip_menu_dark)         { return shoot (Subject::clipMenu, ThemeId::dark).image; }
 SL_SNAPSHOT (w2_clip_menu_light)        { return shoot (Subject::clipMenu, ThemeId::light).image; }
+SL_SNAPSHOT (w2_clip_menu_narrow_light) { return shoot (Subject::clipMenu, ThemeId::light, 900, 560).image; }
 SL_SNAPSHOT (w2_save_box_dark)          { return shoot (Subject::saveBox, ThemeId::dark).image; }
 SL_SNAPSHOT (w2_save_box_light)         { return shoot (Subject::saveBox, ThemeId::light).image; }
 SL_SNAPSHOT (w2_link_only_dark)         { return shoot (Subject::linkOnly, ThemeId::dark).image; }

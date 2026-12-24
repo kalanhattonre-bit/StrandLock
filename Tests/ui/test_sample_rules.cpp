@@ -451,7 +451,7 @@ SL_TEST ("ui", sampleRulesMatchFixture)
 
 SL_TEST ("ui", sampleRulesWholeProduct)
 {
-    section ("Fade rules: every sound preset x recipe x clip preset (864 pairs) gives the prototype's fades, contexts and grain kind");
+    section ("Fade rules: every sound preset x recipe x clip preset of the prototype (864 pairs) gives the prototype's fades, contexts and grain kind");
 
     core::JsonValue doc;
     if (! fixture::load ("ui/sample-rules.json", doc))
@@ -469,9 +469,9 @@ SL_TEST ("ui", sampleRulesWholeProduct)
                 clipIds.push_back (c["output"][k].asString());
         productCases += c["fn"].asString() == "product" ? 1 : 0;
     }
-    check (clipIds.size() == model::clipPresets().size() && productCases == model::soundPresets().size() * (model::recipes().size() + 1),
-           fmt ("the file lists the %zu clip presets and %zu sound preset x recipe cases (%zu x %zu)", clipIds.size(), productCases,
-                model::soundPresets().size(), model::recipes().size() + 1));
+    check (clipIds.size() == model::kPrototypeClipPresets && productCases == model::kPrototypeSoundPresets * (model::recipes().size() + 1),
+           fmt ("the file lists the prototype's %zu clip presets and %zu sound preset x recipe cases (%zu x %zu)", clipIds.size(), productCases,
+                model::kPrototypeSoundPresets, model::recipes().size() + 1));
 
     std::vector<model::Clip> presetClips;
     for (const auto& id : clipIds)

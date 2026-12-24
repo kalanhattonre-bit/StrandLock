@@ -370,13 +370,20 @@ SL_TEST ("model", divideShortFades)
     round.tieAcrossLoop = false;
     check (capped (*meets) == 2 && capped (*model::compileSnapshot (round)) == 0, "and one that ends on the loop end is cut by a piece at the clip's start, while the clip ties");
 
-    int presets = 0, presetNotes = 0, presetCapped = 0;
+    int presets = 0, presetNotes = 0, presetCapped = 0, pieces = 0;
     for (const auto& p : model::clipPresets())
         if (const auto c = model::loadClipPreset (p.id))
         {
+            const int shortFades = capped (*model::compileSnapshot (*c));
+            if (p.id == "scattered-pieces")   // M9: made with Divide, so its pieces are cut by each other
+            {
+                pieces = shortFades;
+                continue;
+            }
             ++presets;
             presetNotes += (int) c->notes.size();
-            presetCapped += capped (*model::compileSnapshot (*c));
+            presetCapped += shortFades;
         }
-    check (presets > 5 && presetCapped == 0, fmt ("no note of the %d clip presets has a short fade (%d of %d notes)", presets, presetCapped, presetNotes));
+    check (presets == 17 && presetCapped == 0, fmt ("no note of the %d clip presets without pieces has a short fade (%d of %d notes)", presets, presetCapped, presetNotes));
+    check (pieces >= 30, fmt ("%d of the 32 pieces of Scattered Pieces have one", pieces));
 }
