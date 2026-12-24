@@ -500,6 +500,7 @@ namespace sl::engine
         // T1: hearing notes
         bool anyHeard = false;                  // a voice may be a heard one
         bool hearingHeld = false;               // the mouse button is down: a heard note plays to its end
+        std::int64_t hearChaseK = kChaseNotBegun;   // where the last chord's chase ran: it goes on at the next grid cell, as doChase's
         int toneKey = 0;                        // the semitone the tone started at
 
         double sr = kDefaultSampleRate;

@@ -548,7 +548,7 @@ namespace sl::engine
     {
         std::int64_t budget32 = kChaseTicksPer32;
         chaseSome (kNow, budget32, false);
-        if (anyHeard)
+        if (anyHeard && kNow != hearChaseK)
             chaseSome (kNow, budget32, true);   // T1: a heard chord takes what the song's chases leave
     }
 

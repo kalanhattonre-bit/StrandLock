@@ -93,6 +93,7 @@ namespace sl::engine
         };
         if (chord)
         {
+            hearChaseK = k;
             chaseNotes (own, p.snap, p.epoch, k, true);   // those under way, each from where it is
             int left = kVoicePool;
             for (const core::NoteSnap& N : p.snap->notes)

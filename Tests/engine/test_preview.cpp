@@ -115,6 +115,8 @@ namespace
         std::unique_ptr<core::Snapshot> snap;
         juce::MidiBuffer midi;
         bool previewSwitch = false;
+        double marker = std::numeric_limits<double>::quiet_NaN();   // T1: the start marker, and the presses that play from it
+        std::uint32_t jumps = 0;
         int previewBlocks = 0, ended = 0, blocks = 0;
         std::vector<host::BlockTransport> transports;   // every block's plan, when keep is set
         bool keep = false;
@@ -149,6 +151,7 @@ namespace
             head.info.setLoopPoints (juce::nullopt);
 
             sync.setPreview (previewSwitch);
+            sync.setStart (marker, jumps);
             const auto hb = diag::readHostBlock (&head, n, false);
             const auto t = sync.plan (hb, n, snap != nullptr ? snap->offsetBeats : 0.0, snap == nullptr || snap->loop, clipBeats());
             if (t.previewEnded)
@@ -434,6 +437,98 @@ SL_TEST ("engine", previewFollowsTheHost)
         const bool fourStarts = startsOnTime (soundStarts (out.L, out.R), { 0, 24000, 48000, 72000 }, why);
         check (fourStarts && rig.ended == 1 && ! rig.previewSwitch && ! rig.sync.isPreviewing(),
                fmt ("loop off: the 4 notes once, then Preview ended at the clip's end (%d end) and the switch went off %s", rig.ended, why.c_str()));
+    }
+}
+
+SL_TEST ("engine", previewStartsAtTheMarker)
+{
+    section ("T1, the start marker: Preview from beat 2 renders bit for bit what the host playing from beat 2 renders, round the loop to bar 1; a press "
+             "jumps there as a moved cursor does; Cubase's Play wins");
+
+    auto demo = model::loadClipPreset ("strand-demo");
+    check (demo.has_value(), "Strand Demo loads");
+    if (! demo.has_value())
+        return;
+    const double lb = (double) demo->bars * 4.0;
+    const auto n = static_cast<std::int64_t> ((lb + 3.0) * 0.5 * kSr);   // past the loop end at 120 bpm
+    const auto playingFrom = [] (double start) {
+        return [start] (std::int64_t k) { return Song { true, true, start + (double) k * (2.0 / kSr), 120.0 }; };
+    };
+    {
+        Rig a (core::defaultInst(), sawSample(), &*demo);
+        a.previewSwitch = true;
+        a.marker = 2.0;
+        const auto got = run (a, n, 480, stoppedAt (7.3, 120.0));   // Cubase's cursor is somewhere else
+        Rig b (core::defaultInst(), sawSample(), &*demo);
+        const auto want = run (b, n, 480, playingFrom (2.0));
+        double rms = 0;
+        for (const float x : got.L)
+            rms += (double) x * (double) x;
+        check (got.L == want.L && got.R == want.R && std::sqrt (rms / (double) got.L.size()) > 0.01 && a.previewBlocks == a.blocks, "from the marker, bit for bit, and on from bar 1");
+        Rig c (core::defaultInst(), sawSample(), &*demo);
+        c.marker = 2.0;
+        c.previewSwitch = true;
+        const auto host = run (c, n, 480, playingFrom (5.0));
+        Rig d (core::defaultInst(), sawSample(), &*demo);
+        const auto plain = run (d, n, 480, playingFrom (5.0));
+        check (host.L == plain.L && host.R == plain.R && c.previewBlocks == 0 && ! c.previewSwitch, "Cubase's Play plays from Cubase's cursor, marker or not");
+    }
+    {
+        // the press at block 100, against the cursor moved there at block 100
+        const auto at = [] (std::int64_t k) { return k / 480 >= 100; };
+        Rig a (core::defaultInst(), sawSample(), &*demo);
+        a.previewSwitch = a.keep = true;
+        const auto got = run (a, n, 480, [&] (std::int64_t k) {
+            if (at (k))
+            {
+                a.marker = 3.5;
+                a.jumps = 1;
+            }
+            return Song { true, false, 1.0, 120.0 };
+        });
+        Rig b (core::defaultInst(), sawSample(), &*demo);
+        b.previewSwitch = true;
+        const auto want = run (b, n, 480, [&] (std::int64_t k) { return Song { true, false, at (k) ? 3.5 : 1.0, 120.0 }; });
+        const auto& t = a.transports[100];
+        check (got.L == want.L && got.R == want.R && t.restart && std::abs (t.start.beat - 3.5) < 1e-12 && ! a.transports[99].restart && ! a.transports[101].restart,
+               "a press while Preview runs jumps at that block's first sample");
+        // moved without a press (a drag): nothing yet
+        Rig c (core::defaultInst(), sawSample(), &*demo);
+        c.previewSwitch = true;
+        const auto dragged = run (c, n, 480, [&] (std::int64_t k) {
+            c.marker = at (k) ? 3.5 : c.marker;
+            return Song { true, false, 1.0, 120.0 };
+        });
+        Rig d (core::defaultInst(), sawSample(), &*demo);
+        d.previewSwitch = true;
+        const auto still = run (d, n, 480, stoppedAt (1.0, 120.0));
+        check (dragged.L == still.L && dragged.R == still.R && dragged.L != got.L, "a marker that only moves changes nothing that plays");
+    }
+    {
+        Rig r (core::defaultInst(), sawSample(), &*demo);
+        std::vector<float> L (480), R (480);
+        const auto beatOf = [&] (const Song& s) {
+            r.keep = true;
+            r.block (s, L.data(), R.data(), 480);
+            return r.transports.back().start.beat;
+        };
+        r.previewSwitch = true;
+        r.marker = lb + 4.0;
+        const double tooFar = beatOf ({ true, false, 6.0, 120.0 });
+        const double moved = beatOf ({ true, false, 5.0, 120.0 });
+        r.previewSwitch = false;
+        beatOf ({ true, false, 5.0, 120.0 });
+        r.previewSwitch = true;
+        r.marker = 1.5;
+        const double again = beatOf ({ true, false, 5.0, 120.0 });
+        r.previewSwitch = false;
+        beatOf ({ true, false, 5.0, 120.0 });
+        r.previewSwitch = true;
+        r.marker = std::numeric_limits<double>::quiet_NaN();
+        const double cursor = beatOf ({ true, false, 5.0, 120.0 });
+        check (std::abs (tooFar) < 1e-12 && std::abs (moved - 5.0) < 1e-12 && std::abs (again - 1.5) < 1e-12 && std::abs (cursor - 5.0) < 1e-12,
+               fmt ("a marker past the pattern's end is bar 1 (%.2f); a moved cursor is followed (%.2f); each start is at the marker (%.2f); without one at the cursor (%.2f)",
+                    tooFar, moved, again, cursor));
     }
 }
 
