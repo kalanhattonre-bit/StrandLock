@@ -269,8 +269,12 @@ the last one (51497339414).
 - Done: the level tables in every maker of a sound; the stage in the voice, with its start, the chase, a chain's hand-over and
   its line in `retakePlace`; the six parameters; the Shape tab's Drive group.
 - Done: the engine tests, the allocation run with 16 driven voices, the CPU rows, the pictures looked at.
-- The merge: this goes to main by fast-forward once its own run is green. If you read this on main, that is done, and S3 has
-  nothing open. Next: S4 joins the Drive lane.
+- **Open, not on main yet** (stopped for the usage limit, 2026-12-23): one check of `driveKeepsLoudness` is red, 237 of 240 cases.
+  With the shortest Attack the loudest peak of the one hit comes down by 9.1 dB (limit 8; the stage by itself: 7.0 dB, Tape 24).
+  Its loudness is right (-1.50 dB, the spec's figure). Find out which three cases, and why, before the limit is touched. First
+  guess: the 0.5 ms Attack moves the plain hit's peak to another sample of its noise. Then: a green run, and the merge.
+- Open too: the places in `shapeTabDriveGroup` and `shapeTabEnvelopeGroup` were given room for the font after they were red. No
+  finished log has shown them green yet.
 
 ### Where things are
 
@@ -299,6 +303,12 @@ the last one (51497339414).
 - **At 900 px the Shape tab has two rows**, as the UI spec says: Filter Type and Resonance stand on the second. A tall window shows
   both rows (162 px), a low one the first and a scroll bar.
 
+- **A hit's figures hold without an envelope, as the spec measured them.** So the engine test plays the hit and the drum loop with
+  the shortest Attack (0.5 ms). At the default 8 ms the Attack takes the front off the hit, driven or not, and what is left of a
+  driven one is up to 2.3 dB louder. That has a limit of its own, 3 dB.
+- **Saw goes 0.5 dB over the limiter's ceiling with the stage on at total 0**, not 0.9. Our key (C3, two seconds) peaks lower than
+  the spec's, with the stage and without it. The stage adds 0.7 dB to its peaks.
+
 No error was found in the reference or the spec.
 
 ### Earlier checks that changed
@@ -310,7 +320,7 @@ No error was found in the reference or the spec.
   Harmonics is as wide as its name in the system's font. At 900 px a pane of 162 px, the two whole rows, is right too.
 - `test_envelope` (E10): Drive's line is checked beside Sustain's and the filter's.
 
-### Figures (CI run 51516602342, Windows and Linux the same unless said)
+### Figures (CI run 51522988967, the CPU rows run 51516602342; Windows and Linux the same unless said)
 
 | Figure | Got | Wanted |
 |---|---|---|
@@ -318,17 +328,18 @@ No error was found in the reference or the spec.
 | Ticks at Drive 0 with the stage on, of 150 | 0 | 0 |
 | Level tables, 8 sounds (float and 16-bit, owned and borrowed) | 0 off | 1e-9 |
 | A Region moved to a stretch 28 dB louder | 2.00 dB a tick at most | 2 |
-| Loudness, 3 to 36 dB, five characters: seven starter sounds / Square | 3.75 dB (Noise, Tape 36) / 1.62 | 4 / 3.5 |
-| the same: Pluck | 2.45 dB | 3 |
-| the same: one hit in 2 s / a drum loop | 1.72 / 1.26 dB | 2 |
-| their loudest peak comes down by | 6.4 dB | 8 |
+| Loudness, 3 to 36 dB, five characters: seven starter sounds / Square | 3.77 dB (Noise, Tape 36) / 1.67 | 4 / 3.5 |
+| the same: Pluck | 2.53 dB | 3 |
+| the same: one hit in 2 s and a drum loop, the shortest Attack: loudness / peak down by | 1.54 / 9.1 dB (open, see Progress) | 2 / 8 dB |
+| the same at the default Attack, 8 ms | 2.30 / 8.0 dB | 3 / 9 |
 | Play inside a driven note, from 0.3 s on, 15 kinds | 1.5e-8 away | 1e-6 |
 | A chain's hand-over against one long note | 0 away | 1e-6 |
 | Armed at total 0, the level against the plain sound | 0.000 dB | 0.05 |
 | 53 changes under a held key: the largest step | 1.00 x the largest around it | 1.5 |
 | Another sound under a driven key | no step (0.81 x) | 1.5 |
 | The limiter with Drive on, 56 cases | 0.900 | never over 0.98 |
-| Saw armed at total 0 / plain, turned down by | gated: 0.9 / 0.4 dB, as the spec has them | +- 0.4 / 0.3 |
+| The same changes made at once (the control) | 47 of 53 step by more, 11.0 x at most | 3 or more |
+| Saw armed at total 0 / plain, its peak over the ceiling of 0.9 | 0.52 / -0.22 dB (the spec: 0.9 / 0.4) | 0 to 1.5 / under 0.6 |
 | 16 driven voices, 75 changes of every setting: allocations | 0 | 0 |
 | 16 voices x 8 heads, 96 kHz, 4x (Windows): Tape 10.0 x real time without Drive | 4.4 (Fold) to 5.7 (Soft) | over 1 |
 | the same: Cloud 7.9 x / Lock 9.2 x without Drive | 3.9 / 4.2 (Fold) | over 1 |
