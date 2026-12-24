@@ -103,6 +103,15 @@ namespace
         std::size_t selected() const { return proc.getDocument().rollState().selected.size(); }
         std::string undoName() const { return proc.undoLabel().value_or (""); }
 
+        /** This bank as a project the host just loaded: Undo starts from here. */
+        void open (const model::Bank& bank, int slot)
+        {
+            proc.getDocument().replaceBank (bank, slot);
+            songs::loadInto (proc, songs::saveOf (proc));
+            proc.waitForSounds (60000);
+            editor->refreshNow();
+        }
+
         /** Chooses a length in the box, as its menu does. */
         void choose (int bars)
         {
@@ -181,7 +190,7 @@ SL_TEST ("ui", patternLengthBox)
     for (int i = 0; i < model::kBankSlots; ++i)
         if (i != 6)
             bank.slots[(std::size_t) i].clip = shared (clipOf (i == 15 ? 32 : 2 * i + 1, { model::mkNote (60, 0, 1, "n") }));
-    r.proc.getDocument().replaceBank (bank, 0);
+    r.open (bank, 0);
     int right = 0;
     for (int i = model::kBankSlots - 1; i >= 0; --i)
     {
@@ -241,7 +250,7 @@ SL_TEST ("ui", patternLengthEdit)
     c.offsetBeats = 0.5;
     model::Bank bank = model::bankOf (shared (*model::loadClipPreset ("bloom")));
     bank.slots[3] = { "Refrain", shared (std::move (c)) };
-    r.proc.getDocument().replaceBank (bank, 3);
+    r.open (bank, 3);
     r.editor->refreshNow();
     const auto before = r.clip();
     const auto other = r.proc.getDocument().bank().slots[0].clip;
@@ -308,7 +317,7 @@ SL_TEST ("ui", patternLengthEmpty)
 
     Rig r;
     model::Bank bank = model::bankOf (shared (sixNotes()));
-    r.proc.getDocument().replaceBank (bank, 4);
+    r.open (bank, 4);
     const auto plain = r.draw();
     const auto slot = r.view().getLocalArea (&r.strip().getSlot (4), r.strip().getSlot (4).getLocalBounds());
     const auto steps = r.proc.historySize();
@@ -336,7 +345,7 @@ SL_TEST ("ui", patternLengthEmpty)
            "saved and loaded: 6 bars, no notes, empty to look at");
 
     // the first pattern is saved in a place of its own
-    other.proc.getDocument().replaceBank ({}, 0);
+    other.open ({}, 0);
     other.choose (12);
     Rig third;
     songs::loadInto (third.proc, songs::saveOf (other.proc));
