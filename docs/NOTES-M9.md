@@ -364,3 +364,32 @@ bring, such notes do play under Follow song, so there they are not hidden.)
 ### Earlier checks that changed
 
 - `Tests/ui/test_pattern_strip.cpp`: the status line without the bars ("Pattern 2, Refrain"), and the places now cover the Bars box too.
+
+## R4: The release candidate
+
+Branch `m9-candidate`. No sound changes and no parameter changes.
+
+### Progress
+
+- Done: all 62 parameters read once as someone who has to live with them in version 2 (see below).
+- In progress: a green run on this branch, for the tables and the six files of version 1.0.
+- Next: the frozen copy, the tables and the files in one commit; then, after R5 is on main, the README, the short test and the pictures;
+  then the rehearsal and the figures of the last row of M9's table.
+
+### For the architect: the parameters before they are frozen
+
+`docs/parameters.json` was read from the first entry to the last: ids, types, ranges, steps, defaults and the texts of the choices.
+Nothing in it is wrong. Nothing was changed. These are the places that version 2 may regret. The first two are cheap to change today
+and cannot be changed after the tag.
+
+1. **"1 bar" means 4 beats, in every time signature.** This is the first text in `jump` and `refreshRate`, and the second in `vibSync`.
+   StrandLock's own window writes "4 beats" when a bar has another length. Cubase shows the parameter's own text, so its automation
+   lane says "1 bar" in a 3/4 song and means 4 beats. "4 beats" would always be true. The texts are frozen with the list.
+2. **The longest rate is 4 beats.** There is no 2 bars and no 4 bars for Jump Every, Refresh Every or Vibrato Sync. A list cannot grow
+   after the release, so slower rates would need a second parameter beside each one.
+3. **`grainLock` goes to 16, but the engine plays at most 12 waves.** From 12 to 16 the knob alone changes nothing. It counts only when the
+   Grain lane or the Grain macro makes the grain shorter. The range is the prototype's.
+4. **Closed lists that people will ask to extend:** `driveChar` (5), `toneType` (3, no notch and one slope), `headTune` (4), `engine` (3).
+   Each new option needs a new parameter. That is the plan's rule, and it is only written here so that it is a choice.
+
+Not a worry: names may change later, and new parameters may follow after the last one. So an offset for the Drive lane or the Pan lane can still come.
