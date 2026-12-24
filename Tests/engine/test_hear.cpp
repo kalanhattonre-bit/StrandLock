@@ -425,7 +425,9 @@ SL_TEST ("engine", hearingATone)
         {
             core::Inst inst = grains::instWith (kind.engine);
             inst.lock = kind.lock;
-            grains::Play p (kSr, inst, toneSample());
+            // Lock from noise, as its own tuning rows measure it: from a tone of another pitch each new capture has another phase, and the
+            // period measured is off by 10 cents and more for the song's notes too
+            grains::Play p (kSr, inst, kind.lock ? grains::mono (signals::noise (6, kSr, 5), kSr) : toneSample());
             p.e->hearTone (pitch, 0.8, true);
             p.render (static_cast<std::int64_t> (2.2 * kSr));
             const double c = centsOff (p.L, kind.lock, pitch);
@@ -435,6 +437,30 @@ SL_TEST ("engine", hearingATone)
             worst = std::max (worst, std::abs (c));
         }
     check (ok == 9 && total == 9, fmt ("%d of %d within 3 cents (the worst %.3f)", ok, total, worst));
+    {
+        // what that comment says: on the tone source a heard tone in Lock is where the song's own note at that pitch is
+        double furthest = 0;
+        for (const double pitch : { 57.4, 60.37, 66.81 })
+        {
+            core::Inst inst = grains::instWith (core::Engine::cloud);
+            inst.lock = true;
+            model::Clip clip = model::newClip (4);
+            model::Note n = model::mkNote (pitch, 0, 16, "n");
+            n.sample.engine = core::Engine::cloud;
+            n.sample.lock = true;
+            addNote (clip, std::move (n));
+            grains::Play song (kSr, inst, toneSample()), tone (kSr, inst, toneSample());
+            song.snapshot (render::compile (clip));
+            song.play (120, 0, true);
+            song.render (static_cast<std::int64_t> (2.2 * kSr));
+            tone.e->hearTone (pitch, 0.8, true);
+            tone.render (static_cast<std::int64_t> (2.2 * kSr));
+            const double a = centsOff (song.L, true, pitch), b = centsOff (tone.L, true, pitch);
+            note (fmt ("Lock from a tone at %.2f: the song's note %+.3f cents, the heard tone %+.3f", pitch, a, b));
+            furthest = std::max (furthest, std::abs (a - b));
+        }
+        check (furthest < 1, fmt ("Lock from a tone: the heard tone is within %.3f cents of the song's note at the same pitch", furthest));
+    }
 
     {
         core::Inst inst = grains::instWith (core::Engine::tape);

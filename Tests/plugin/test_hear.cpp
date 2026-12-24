@@ -1,7 +1,7 @@
 // Hearing notes while they are edited, through the processor (T1, PLUGIN-PLAN 7.14 decisions 1 and 5). Rows:
 // - the newest edit: 200 edits, each followed at once by its hearing, with the compiler held back: nothing older is heard, and what
 //   is heard then has the edit's pitch; a clip version that never comes leaves silence, and the request ends after 1 s;
-// - outside: Rec records nothing of it; all notes off, Cubase's start and jump, Preview's start, another pattern on screen and a
+// - outside: Rec records nothing of it; all notes off, Cubase's start, Preview's start, another pattern on screen and a
 //   project load end it; the project load takes the start marker away;
 // - a hearing asked for while Cubase gave StrandLock no time for a second is dropped;
 // - no allocation on the audio thread (group "alloc", so the Debug-CRT run checks it too).
@@ -193,7 +193,7 @@ SL_TEST ("plugin", hearingTheNewestEdit)
 
 SL_TEST ("plugin", hearingEnds)
 {
-    section ("What ends a hearing: stop, all notes off, Cubase's start and jump, Preview, another pattern, a project; Rec records none of it");
+    section ("What ends a hearing: stop, all notes off, Cubase's start, Preview, another pattern, a project; Rec records none of it");
 
     {
         Rig r;
@@ -202,7 +202,7 @@ SL_TEST ("plugin", hearingEnds)
         check (r.endsWith ([&] { r.p.getCommandQueue().push (doc::UiCommand::allNotesOff()); }), "all notes off");
         check (r.endsWith ([&] { r.playing = true; }), "Cubase starts (where the pattern has no note)");
         check (! r.endsWith ([] {}), "while Cubase plays a note can be heard beside the song");
-        check (r.endsWith ([&] { r.ppq = 1.0; }), "Cubase jumps");
+        check (! r.endsWith ([&] { r.ppq = 1.0; }), "and it rings on when Cubase's cycle comes round");
         r.playing = false;
         r.ppq = 2.0;
         r.run (0.1);

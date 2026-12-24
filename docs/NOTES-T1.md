@@ -31,6 +31,8 @@ and what the next one must know.
 - *The line in the roll* is dashed and stands on whole pixels. The marker in the ruler is wider than the playhead's triangle and has a rim, so both
   can be seen where they meet.
 - *The paused notice* comes once each time Preview is turned on, not every 250 ms.
+- *Cubase's cycle* coming round, or a jump while Cubase plays, does not end a heard note. Only Cubase's start does. With a one-bar cycle running every
+  note heard while editing would be cut off otherwise.
 - *A marker is not saved* and a project load takes it away. A marker past the end of a short pattern counts as bar 1, and is back when the pattern is
   long enough again.
 
