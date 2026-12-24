@@ -301,8 +301,8 @@ namespace sl::test::v1_0
     }
 
     /** Four seconds at 126 bpm with Cubase playing: two patterns by their trigger notes (keys, where the patterns follow the song),
-        a live chord on the pedal, both wheels and the bend, and the last second let go. */
-    inline harness::Rendered play (StrandLockProcessor& p)
+        a live chord on the pedal, both wheels and the bend, and the last second let go. chord false: the patterns alone. */
+    inline harness::Rendered play (StrandLockProcessor& p, bool chord = true)
     {
         p.waitForSounds();
         p.waitForSnapshot();
@@ -319,6 +319,8 @@ namespace sl::test::v1_0
                                                  harness::pitchBend (at (1.4), 12000), harness::controller (at (2.8), 64, 0) };
         for (const int note : { 60, 67, 76 })
         {
+            if (! chord)
+                break;
             events.push_back (harness::noteOn (at (0.2) + note, note, 100));
             events.push_back (harness::noteOff (at (2.5), note));
         }

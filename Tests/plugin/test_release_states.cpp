@@ -203,6 +203,18 @@ SL_TEST ("state", releaseEverythingIsAll)
     check (juce::exactlyEqual (inst.regionStartExact, v1_0::kRegionStart) && juce::exactlyEqual (inst.regionEndExact, v1_0::kRegionEnd), "the exact Region edges");
     const auto sound = p.getCurrentSound();
     check (sound != nullptr && ! sound->builtIn && ! sound->missing && sound->source == doc::SoundSource::embedded, "its own sound plays from the copy inside the project");
+
+    // The hash is worth something only when the patterns are in it, and not the live chord alone.
+    const auto patterns = v1_0::play (p, false);
+    StrandLockProcessor bare;
+    v1_0::load (File::everything, bare, bytes);
+    auto emptied = bare.getDocument().bank();
+    for (int i = 0; i < model::kBankSlots; ++i)
+        emptied = model::clearPattern (emptied, i).bank;
+    bare.getDocument().replaceBank (emptied, v1_0::kSelected);
+    const auto nothing = v1_0::play (bare, false);
+    check (loudest (patterns) > 0.001 && loudest (nothing) < 1.0e-6,
+           fmt ("its patterns sound by their trigger notes alone (peak %.4f; with the patterns emptied %.6f)", loudest (patterns), loudest (nothing)));
 }
 
 SL_TEST ("state", releaseStatesDiffer)
