@@ -107,7 +107,7 @@ Each pinned something 7.14 changes on purpose.
 - `keysOffPassEverything` is now `keysOffPassAllButDelete`; `keysShortcutsOnlyWithKeysOn`, `keysDriveTheRoll`, `rollLiveKeys`: Backspace and Delete stay here with Keys off.
 - `editorKeysSwitch`: the editor takes the keyboard on a click with Keys off too.
 - the Divide badge's test: Backspace is the badge's with Keys off.
-- `patternStripLabels`: the box says "C-2 (lowest C)".
+- `patternStripLabels`, `patternLengthFits`: the box says "C-2 (lowest C)", and is 112 px wide for it where there is room (1100 px), 62 px as before at 900 px.
 
 ## Fix
 

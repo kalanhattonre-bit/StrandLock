@@ -727,7 +727,7 @@ SL_TEST ("ui", patternLengthFits)
             auto& strip = r.strip();
             const auto zone = strip.getZoneBox().getBounds(), name = strip.getStatus().getBounds(), label = strip.getBarsLabel().getBounds(), box = r.box().getBounds();
             const bool order = zone.getRight() < name.getX() && name.getRight() < label.getX() && label.getRight() < box.getX() && box.getRight() == strip.getWidth() - 8;
-            const bool whole = zone.getWidth() == 62 && label.getWidth() >= strip.getBarsLabel().preferredWidth() && box.getWidth() >= 40
+            const bool whole = zone.getWidth() == (s.width > 900 ? 112 : 62) && label.getWidth() >= strip.getBarsLabel().preferredWidth() && box.getWidth() >= 40
                             && box.getHeight() == zone.getHeight() && box.getY() == zone.getY() && strip.getLocalBounds().contains (box);
             const auto number = ui::Theme::textWidth (ui::Theme::px (11.0f, true), "32");
             const bool longName = strip.getStatusText() == "Pattern 2, " + juce::String (kLongName) && strip.getStatus().isVisible() && name.getWidth() >= 60
