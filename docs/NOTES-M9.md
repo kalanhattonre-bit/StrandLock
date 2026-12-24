@@ -87,7 +87,7 @@ Branch `m9-readme`. No code is changed here, so no sound and no test changes.
 ### What the architect should know
 
 - **A box for the length of a pattern was missing; R5 added it** (BARS, 1 to 32, on the pattern strip; see R5 below). README sections 4, 10 and 15, the
-  release notes and step 11 of the short test tell of it. `Clip::loop` still has no control: every pattern made here goes round.
+  release notes and step 9 of the short test tell of it. `Clip::loop` still has no control: every pattern made here goes round.
 - **NOTES-M8.5's README list says a pattern "plays once when its loop is off".** That switch has no control either, so the README leaves it out.
 - **The light theme's lines (plan 7.13, decision 10) are already dark enough.** NOTES-M2, R2-4, gives 2.53 to 2.92:1, but those were the colours before
   M2's fixes. Today's are #d86700 (playhead), #c37500 (Tone) and #a68234 (Sample). Measured on the ground each stands on: 3.47:1 on the light rows
@@ -132,7 +132,7 @@ The numbers are the README's sections. The places are lines of the code at this 
 | 4 | A click on the open tab folds the panel | `ui/MainView.cpp:367` |
 | 4 | A faded control still works and says why | `ui/SampleTabRules.cpp:150`, `ui/tabs/SampleTab.h:98` |
 | 4 | The window can be made bigger | `PluginEditor.cpp:51` |
-| 5 Keys | Off: every key goes to Cubase. On: all but Space stay | `ui/KeyRouter.cpp:71`, `ui/MainView.cpp:278` |
+| 5 Keys | Off: every key goes to Cubase. On: all but Space and the number pad's 0 stay | `ui/KeyRouter.cpp:71`, `ui/MainView.cpp:278` |
 | 5 all | Click selects; Ctrl or Multi adds or takes out | `ui/roll/RollGestures.cpp:310`, `ui/roll/RollGestures.cpp:964`, `ui/roll/RollGestures.cpp:970` |
 | 5 all | A box on empty space: Shift adds, Ctrl toggles | `ui/roll/RollGestures.cpp:820`, `ui/roll/RollGestures.cpp:625` |
 | 5 all | A click on empty space lets go | `ui/roll/RollGestures.cpp:933` |
@@ -234,22 +234,23 @@ Branch `m9-presets`. No engine code changes here, so no sound that existed befor
 ### The new sound presets
 
 They come after the prototype's eight, in this order. "Loudness" is against the first preset (Saw that opens up) at C3. "Tail" is the time
-from the end of the note to silence. The figures are CI's (run 51558068184, Linux; any later run prints them again, `factorySoundPresetsPlay`).
+from the end of the note to silence. The figures are CI's (run 51558068184, and 51614442068 for the three that the fix pass changed; Linux; any later run
+prints them again, `factorySoundPresetsPlay`).
 
 | Name (id) | What it is for | Engine | What it shows off | Loudness, peak at C3 | Tail |
 |---|---|---|---|---|---|
 | Warm pad for a verse (verse-pad) | chords under a voice | Cloud, 4 heads | slow Attack (900 ms), long Release, a closed Low-pass | -0.2 dB, 0.65 | 2.5 s |
 | Round tape bass (tape-bass) | a bass | Tape, 2 heads | Tape Drive, Low-pass with Resonance for a Tone line | -1.3 dB, 0.53 | 0.12 s |
-| Glass pluck (glass-pluck) | arpeggios, bells on top | Tape | a plucked envelope (Sustain 0), Harmonic Drive, High-pass | -3.7 dB, 0.59 | over before the key is up; 0.5 s when let go early |
+| Glass pluck (glass-pluck) | arpeggios, bells on top | Tape | a plucked envelope (Sustain 0), Harmonic Drive, a High-pass that takes 4 dB off the note's own pitch at C3 | -4.8 dB, 0.59 | over before the key is up; 0.5 s when let go early |
 | Reedy lead (reed-lead) | a melody | Voice | Harmonic Drive with even and odd overtones, Mirror | -2.2 dB, 0.57 | 0.18 s |
 | Frozen choir (frozen-choir) | a wide bed that hangs in the air | Cloud, 5 heads | Freeze, octaves, 5 s Release, Soft Drive | -1.0 dB, 0.49 | 5 s |
 | Drum loop to chop up (loop-chop) | Chop, Divide, trigger notes | Tape | the beat played straight, Tape Drive, a short Release | -5.6 dB, 0.34 | 0.08 s |
-| Broken tape (broken-tape) | something old and unsteady | Tape, 2 heads | full Drift, Refresh that skips, 18 dB of Tape Drive | -3.2 dB, 0.27 | 0.4 s |
+| Worn tape that sticks (worn-tape) | something old that hangs and goes on | Tape, 2 heads | Refresh that jumps back, 2 heads slightly out of tune, 18 dB of Tape Drive | -2.8 dB, 0.28 | 0.4 s |
 | Slow riser (slow-riser) | the bars before a chorus | Cloud, 4 heads | Attack 3.5 s, fifths, High-pass, Region that holds at its end | -3.7 dB, 0.47 | 0.4 s |
 | Metal drone (metal-drone) | long low notes, film | Cloud locked to the note | Fold Drive at 4x, Resonance, Mirror | -2.9 dB, 0.50 | 6 s |
 | Voice on a small radio (small-radio) | an effect, an intro | Tape | Band-pass and Hard Drive | -5.6 dB, 0.40 | 0.12 s |
 | Backward bells (backward-bells) | a run-up, an echo from behind | Cloud, 2 heads | Backward, reversed grains, Harmonic Drive | -4.9 dB, 0.54 | 1.8 s |
-| Old church organ (old-organ) | chords, a hymn | Tape, 3 heads | octaves, a still part of the square, Soft Drive | -2.8 dB, 0.55 | 0.35 s |
+| Old church organ (old-organ) | chords, a hymn | Tape, 3 heads | octaves above and below the key, a still part of the square, Soft Drive | -1.5 dB, 0.58 | 0.35 s |
 
 Slow riser takes 1.8 s to reach half its level, Metal drone 0.9 s, Warm pad 0.7 s and Frozen choir 0.5 s. The others are there within 0.2 s.
 
@@ -286,18 +287,20 @@ After the prototype's twelve. All are made with the same helper functions, stay 
 `factorySoundPresetsPlay` holds decision 7's numbers for all 20, at three keys (60 takes):
 
 - finite: 60 of 60; highest peak before the limiter 0.90 (limit 1.5); all 20 within 6 dB of the first preset at C3 (furthest 5.6 dB);
-- silent, with no voice left, when the Release is over: 60 of 60;
+- silent, with no voice left, when the Release is over and not before: 60 of 60; and again at C3 when the key is let go after 200 ms: 20 of 20;
 - no click: the step that stands out most is 2.46 times its neighbours (limit 2.5). It is a drum hit in Beat loop scatter
-  at C5, one of the prototype's own. The control turns the waveform over in one sample, and that is found in 17 of 20 presets;
-- at least 3 dB apart in a third octave at C3: the closest of the 190 pairs are 4.4 dB apart, and both are the prototype's (Plain saw on tape and Square
-  sweep cloud).
+  at C5, one of the prototype's own. The control turns the waveform over in one sample, and that is found in 17 of 20 presets (not in Plain saw on
+  tape, Square sweep cloud and Glass pluck);
+- at the key that is played (the 12 new ones): the third octave of the played note is within 12 dB of the strongest, and nothing that strong is more than
+  an octave under it. 29 of 29 takes; 7 are left out by name, with the reason in the test;
+- at least 3 dB apart in a third octave at C1, C3 and C5, for the 162 pairs with a new preset in them: the closest are 5.6, 6.6 and 4.9 dB apart.
 
 Two choices in it that the architect should know:
 
 - **Loudness is the loudest 100 ms, K-weighted.** With a plain average over the whole note, some of the prototype's own presets are 6.2 to 6.7 dB under the first,
   and those may not change. A pluck and a pad can only be compared at their loudest moment.
-- **The 3 dB between presets are held at C3.** At C5 two of the prototype's own (Plain saw on tape and Evolving pad, drifting) are 2.1 dB apart. The
-  figures for C1 (5.6 dB) and C5 are printed.
+- **The 3 dB are not asked of two of the prototype's own.** At C5 Plain saw on tape and Evolving pad, drifting are 2.1 dB apart, and those may not
+  change. The figure for all 190 pairs is printed.
 
 `factorySoundPresetsUseTheirSettings` plays each new preset without its Drive and without its filter and asks for a difference of 1 dB. `factoryClipPresets`
 holds the bars, the save and load, and what each new clip shows. `presetMenusFit` holds the menus: all 20 sounds and 18 clips in view at 680 px; at 560 px 18 of 20 sounds, and the
@@ -320,7 +323,7 @@ wheel brings the last one in.
 - Long and floating: Frozen choir and Metal drone. They ring for 5 and 6 seconds after you let go, so leave them room.
 - Building up to a chorus: hold Slow riser for about four seconds.
 - Drum loop to chop up is made for cutting: draw one long note and use Divide, or put pieces on trigger notes.
-- For character: Broken tape, Voice on a small radio, Backward bells, Old church organ.
+- For character: Worn tape that sticks, Voice on a small radio, Backward bells, Old church organ.
 - Try Squelch Line together with Round tape bass. Try Drive Builds with any sound: it gets dirtier as it goes.
 - Trigger Riff is made for a trigger note: one key starts the whole riff.
 - On the Mod wheels and the Macros: the Tone macro is what opens and closes most of the new sounds.
@@ -386,7 +389,7 @@ Branch `m9-candidate`. No sound changes and no parameter changes.
 - **The tables and files name R5's run on main** (51585507801, commit e96eda9, Windows). The first run on this branch (51584681770) was made before
   R5 was on main, on a commit that the rebase replaced. Both runs gave the same tables, the same six files byte for byte, and the same
   hashes, on Windows and on Linux. So R5 moved no sound here.
-- **The short test's step 15 now asks Kalan to play the 12 new sounds.** R3 made them by measuring and nobody has heard them. The tag freezes
+- **The short test asks Kalan to play the 12 new sounds** (step 13 since the fix pass). R3 made them by measuring and nobody has heard them. The tag freezes
   their fingerprints, so this is the last moment to change one.
 - **R2's table was looked up again** on the finished build, with four rows more: BARS, the two lists of presets, and the lines that stand
   still in a tail. The zip's name is now found in `tools/release-check.js`.
@@ -424,7 +427,7 @@ Not a worry: names may change later, and new parameters may follow after the las
 | Golden fixtures | 31 files match the prototype | the same check runs on Windows only |
 
 **The zip.** `StrandLock-v1.0.0-Windows-x64.zip` has one folder at its top, `StrandLock.vst3`, with two files. `moduleinfo.json` says version
-1.0.0, twice. The program's own version is 1.0.0 too, by Kalan Hatton. The text "Test build" is inside, as it should be without a tag. The notes in the artifact
+1.0.0, three times (the module and its two classes). The program's own version is 1.0.0 too, by Kalan Hatton. The text "Test build" is inside, as it should be without a tag. The notes in the artifact
 are `docs/release-notes/v1.0.0.md`, unchanged.
 
 ### Hand-off for the fix pass
@@ -433,9 +436,9 @@ are `docs/release-notes/v1.0.0.md`, unchanged.
   and see with `git diff` that only those presets' tables moved. The state files and their hashes do not use the new
   presets, so they should stay as they are.
 - A run with a changed preset is red until the new table is in. Its artifact is there all the same, because the writers run after a red
-  test step too. So take the table from that run, when nothing but `fingerprintsMatch` was red. (`tools/README-release.md` says "a green run",
-  which is right only for the first table.)
-- Another name for a preset has to change in README section 11 as well, and in step 15 of the short test if it is the first or the last of the twelve.
+  test step too. So take the table from that run, when nothing but `fingerprintsMatch` was red. (`tools/README-release.md` says so since the
+  fix pass.)
+- Another name for a preset has to change in README section 11 as well, and in step 13 of the short test if it is the first or the last of the twelve.
 - The scripts that did the work are not in the repository. `tools/README-release.md` section 1 was followed step by step, and it works.
 
 ## M9 summary
@@ -445,14 +448,15 @@ of the 20 built-in presets and six files that this version saves are written dow
 changes. The README, the release notes and a short test for Kalan describe the window as it is, with new pictures. A pattern can be 1 to 32
 bars long. There are 12 new sounds and 6 new clip presets.
 
-**What is still open before a tag.** The fix pass for the review's rulings (plan 7.13, decision 12). After it, one more green rehearsal on the
-commit that gets the tag.
+**What is still open before a tag.** Nothing in the code. The fix pass for the review's rulings is done (below). The commit that gets the tag needs a green
+rehearsal of its own.
 
 **What waits for Kalan.**
 
 1. The short test in Cubase: `docs/CUBASE-CHECKLIST.md`, "Before the release: 20 minutes". Only Cubase can tell about the Quick Controls, Chase Events,
    dragging a slot, an export with a long tail, and the load on his computer. Nobody has heard the 12 new sounds yet.
-2. The four places in the parameters that cannot be changed later (above, "For the architect"). Two are cheap to change now.
+2. The places in the parameters that cannot be changed later (above, "For the architect"). "1 bar" is settled: it is "4 beats" now. Slower rates than 4 beats are
+   his question.
 3. His yes. Nothing was tagged and no release was made.
 
 **The two commands, only after his yes**, from a clean checkout of main at the rehearsed commit (put its id for COMMIT):
@@ -462,3 +466,71 @@ commit that gets the tag.
 
 They start the build with the release label, and then a **draft** that only people with write access see. The public release is one click after that:
 "Publish release" in the draft. The build with the release label runs for the first time then, so open the draft's zip and look at the label before the click.
+
+## Fix: the review's findings
+
+Branch `m9-fixes`. The rulings are plan 7.13, decision 12 (a) to (k), and plan 7.12, decision 21.
+
+### Progress
+
+- Done: the machinery (the pin, the rehearsal's gates, the tag on main, pluginval's hash, the zip's version) and the two private paths.
+- Done: "4 beats" for the host, and the window's words from one function.
+- Done: three presets, their checks and their fingerprints.
+- Done: the number pad's 0, the path to Cubase's Suspend option, the README, the short test, `tools/README-release.md`, these notes.
+- The merge: after a green rehearsal on the last head. If you read this on main, it is done and the fix pass has nothing open.
+
+### The presets (decision 12 (a) to (e))
+
+- **Old church organ played two octaves too low.** On Tape the speed is the pitch, and it had Speed 0.25. Now it has Speed 1 and keeps its three heads: on the key, an
+  octave above and an octave below.
+- **Broken tape was out of tune.** On Tape, Drift is a fixed mistuning of each head, and it had all of it. A vibrato would have made it wander, but a sound preset cannot
+  carry one: loading a sound leaves the vibrato knobs alone. So the preset has a new name that says what it does, **Worn tape that sticks** (`worn-tape`), with a
+  Drift of 0.05 (21 cents at most).
+- **Glass pluck's High-pass did nothing at C3.** The Tone macro is now at its lowest, and the filter takes 4.0 dB off the note's own pitch there. At C1 that thins the
+  note a lot (24 dB), so low keys are quiet. Its comment in `Presets.cpp` and the table above say so.
+- **Only these three moved.** `git diff` of `Tests/Fingerprints.h`: 9 of the 60 tables, those of `glass-pluck`, `old-organ` and `worn-tape` (which was `broken-tape`). The table
+  is from run 51614442068, where nothing was red but `fingerprintsMatch` and a new check whose limit was wrong (next list). The six `v1_0_*.bin` came out
+  the same byte for byte, and `kPlayed` is as it was.
+- **The clips on the sounds** (`factoryClipsOnFactorySounds`): 72 pairs at the volume they come with. The highest peak is 0.90. Before the limiter it is 1.47 (Side to Side), so
+  the limiter works a little in two of the six clips.
+
+### Earlier checks that changed
+
+- `factorySoundPresetsPlay`: the Release has a lower limit now, 2 ms. A key let go after 200 ms must still ring for the whole Release, also on the three plucked sounds.
+  Four sounds are still in their attack then (Warm pad, Frozen choir, Slow riser, Metal drone). The engine lets them join the fall lower down, so they are over sooner, and the test
+  asks for at least their level's share of the Release.
+- The pitch check is stronger than the ruling. The old organ passed the 12 dB rule at C3 (its played band was 3 dB under the strongest), because the overtones of its low heads
+  fall on the played note. So the test also asks that nothing within 12 dB of the strongest stands more than an octave under the key. The control is the
+  organ at Speed 0.25.
+- `keysOnNeverTakeSpace`, `keysShortcutsOnlyWithKeysOn`: the number pad's 0 was kept, and now goes on to Cubase.
+- `test_params.cpp`, `tools/fixtures/params.js`: the three texts of the rates.
+- The one line of the frozen copy's pin in `tools/check-params.js` was made with the new texts in it.
+
+### The other rulings
+
+- **Keys (7.12, 21).** With Keys on StrandLock keeps every key but Space and the number pad's 0, which is Cubase's Stop. An open Divide badge has the 0 first, as a digit. The
+  toast, the tooltip, the Diagnostics page and the README say so. The pad's 9 stays with StrandLock and does nothing.
+- **"4 beats" (j).** The host's texts of `jump`, `refreshRate` and `vibSync` say 4 beats. "1 bar" and the old codes can still be typed. In the window the lists of the
+  Sample tab, the Sound tab, the Note settings and the drawers all take their words from `core::rateLabel (rate, beatsPerBar)`: "1 bar" where a bar has 4 beats, else "4 beats".
+- **The frozen copy (g)** is pinned by its count and its SHA-256. **The rehearsal (f)** sets `STRANDLOCK_REHEARSAL`, and `isCandidate` and `check-params.js` treat it as a tag.
+- **The release job (h)** reads the version out of the zip, refuses a tag on a commit that is not on main, and starts pluginval only when its SHA-256 is
+  the written one. That hash was computed from the v1.0.4 download itself; its size is the one GitHub names.
+- **Suspend VST 3 plug-in processing** is in Cubase's Preferences, on the page "VST - Plug-ins" (Steinberg's manual), not in Studio Setup. The box on the Sample tab, the
+  README and the checklist name it.
+- **The short test** has 14 steps, about 20 minutes. Quick Controls and dragging a slot are left to the longer lists. Step 1 begins with the right build, and step 13 is the new
+  sounds and phrases with a question of its own.
+
+### Not changed, and why
+
+- **M5, the address in the history:** Kalan decides.
+- **Places that still say "1 bar" where a bar is not 4 beats:** the host's text of Slide Time (a number, not a list), the Refresh lane's label while you drag a node, the name of an Undo step
+  of Chop, and a tip in the Pattern drawer. None is frozen by the tag.
+- **The line numbers in R2's table** are those of R4's commit. The fix pass moved some of them by a few lines.
+
+### For the architect
+
+1. Glass pluck at C1 is 12 dB quieter than at C3 and thin, because its High-pass stands still. That is inside the check (20 dB). If Kalan wants to play it low, the
+   filter has to open with the key, which no preset can say today.
+2. Slower rates than 4 beats stay Kalan's question. After the tag they need new parameters.
+3. The release label and the refusal of a commit off main run for real only on a tag. Their code is tested (`test-release-tools.js`, the sanitizer build), but
+   open the draft's zip before publishing.
