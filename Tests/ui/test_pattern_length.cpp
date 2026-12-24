@@ -30,6 +30,7 @@
 #include "ui/roll/SelectionBar.h"
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <cstring>
 #include <memory>
@@ -122,6 +123,14 @@ namespace
             return editor->createComponentSnapshot (editor->getLocalBounds(), true, 1.0f);
         }
     };
+
+    std::array<float, params::kNumParams> plainValues (StrandLockProcessor& p)
+    {
+        std::array<float, params::kNumParams> v {};
+        for (std::size_t i = 0; i < v.size(); ++i)
+            v[i] = songs::plainOf (p, static_cast<params::P> (i));
+        return v;
+    }
 
     bool samePixels (const juce::Image& a, const juce::Image& b, juce::Rectangle<int> area)
     {
@@ -236,7 +245,7 @@ SL_TEST ("ui", patternLengthEdit)
     r.editor->refreshNow();
     const auto before = r.clip();
     const auto other = r.proc.getDocument().bank().slots[0].clip;
-    const auto values = r.proc.currentParamValues();
+    const auto values = plainValues (r.proc);
     const auto steps = r.proc.historySize();
     r.choose (8);
     auto back = *r.clip();
@@ -244,7 +253,7 @@ SL_TEST ("ui", patternLengthEdit)
     back.bars = before->bars;
     const auto after = r.proc.getDocument().bank();
     check (now == 8 && model::encodeClip (back) == model::encodeClip (*before) && after.slots[0].clip == other && after.slots[3].name == "Refrain"
-               && std::memcmp (values.data(), r.proc.currentParamValues().data(), sizeof (values)) == 0,
+               && std::memcmp (values.data(), plainValues (r.proc).data(), sizeof (values)) == 0,
            "4 to 8 bars: the clip but for its length is the same bytes, and so are the name, the other pattern and every parameter");
     check (r.proc.historySize() == steps + 1 && r.undoName() == "Bars" && r.toasts.empty(), fmt ("one undo step, \"%s\", and no toast", r.undoName().c_str()));
     r.strip().setBars (8);
