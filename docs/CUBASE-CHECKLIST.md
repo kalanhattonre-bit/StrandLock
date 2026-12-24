@@ -13,7 +13,8 @@ songs: it listens to them and suggests parts, roots and keys, handles songs long
 with the project, and plays Tape far up without the harsh edge: its steps are in **M7: long songs**. The M8 build is
 about playing live: Rec, the mod wheels, the live template, presets, and notes that hold on over the loop end: its steps
 are in **M8: playing live**. The M8.5 build is about patterns that Cubase plays with single trigger notes, Divide, and kits: its
-steps are in **M8.5: patterns and Divide** at the end. Please go through them and send back your answers and the text from the
+steps are in **M8.5: patterns and Divide**. The M8.6 build is about the shape and the colour of each note: an envelope, Drive, Pan and
+a filter with resonance: its steps are in **M8.6: shaping** at the end. Please go through them and send back your answers and the text from the
 **Copy report** button.
 
 ## Getting the test build
@@ -917,3 +918,83 @@ On a small window the pattern strip hides while a tab, a drawer or a question ab
 
 16. **Copy report.** Open the **Diagnostics** tab and press **Copy report**. Paste the text into your reply. Please also say what
     felt slow or in the way when you worked with patterns.
+
+## M8.6: shaping
+
+With this build you shape each note: how it starts and how long it rings (the envelope), how dirty it is (Drive), where it
+sits between left and right (Pan), and how its filter sounds. A project you made before should sound just as it did. The
+steps above still apply; this part is about the new things. Send back your answers and the text from **Copy report**.
+
+What is new, and where it is:
+- **The Shape tab**, the second tab, right after **Sample**. From left to right: a small picture of the envelope with **ATTACK**,
+  **DECAY**, **SUSTAIN** and **RELEASE**; **DRIVE CHARACTER** with **Auto Gain** and **QUALITY**, then **DRIVE**, **HARMONICS** and **MIX**;
+  then **FILTER TYPE** and **RESONANCE**. A dimmed control does nothing at the moment. Rest the mouse on it: the line at the bottom
+  says why. On a small window some of them stand on a second row.
+- **Two new modes**, **9 Drive** and **0 Pan**, after **8 Sample**. They work like Volume or Tone: every note has its own line, and
+  Shapes, Pattern, Random, Copy / Paste, Divide, Rec and the mod wheels all work with them.
+- **Nodes** has moved: it now stands in the row below the modes, beside **Freehand**.
+
+1. **Install the new build** the same way as before (Getting the test build, at the top). Open one or two older projects first and
+   play them. Do they sound exactly as they did? Then add StrandLock to a new Instrument track for the next steps.
+
+2. **The envelope on a held note.** Load the starter sound **Evolving pad**, open the **Shape** tab and hold a key. Now try **ATTACK** at
+   about 1 s, then **DECAY** at 450 ms with **SUSTAIN** at 50%, then **SUSTAIN** at 0%. Play a new note after each change: a note keeps
+   the attack and decay it started with. Does the picture show what you hear? Are there any clicks?
+
+3. **The envelope on a divided note.** Draw a note four beats long, divide it by 16 and set **ATTACK** to 5 ms, **DECAY** to 90 ms and
+   **SUSTAIN** to 0%: every piece should become a short pluck. Now set **ATTACK** to 1 s. The pieces should still be heard,
+   because a piece uses at most a quarter of its own length for the attack. Is that how you want it?
+
+4. **A long release.** Set **RELEASE** to about 4 s.
+   - Draw one short note near the end of the clip and play: does it ring on past its end, and through the loop point?
+   - Press Stop in the middle of a note: it should ring out for the same 4 s. Do you like that, or should Stop be shorter?
+   - Export a few bars with File > Export > Audio Mixdown, with the right locator two bars after the last note. Then export again
+     with the right locator exactly at the end of the last note. Is the whole tail in the first file? What does Cubase do with
+     the tail in the second one?
+
+5. **Silence when you need it.** With **RELEASE** at 20 s play a few chords. Then choose **MIDI > Reset** in Cubase. Does everything go
+   quiet at once?
+
+6. **The five drive characters.** Do this with three sounds: the starter sounds **Evolving pad** and **Pluck arpeggio**, and a drum loop of your own (or the
+   starter sound **Beat loop**). Set **DRIVE** to 12 dB and click through **Soft**, **Tape**, **Harmonic**, **Hard** and **Fold**. With **Harmonic**, move
+   **HARMONICS** from left (even) to right (odd). Then turn **Auto Gain** off, carefully, because it gets louder, and on again.
+   With **Auto Gain** on: does each character stay about as loud as the clean sound? Which ones would you use? Is any of
+   them too much or too little at 12 dB?
+
+7. **Sweep the drive.** With **Pluck arpeggio**, hold a note or play a phrase and turn **DRIVE** slowly from 0 to 12 dB. Is the way up smooth, with
+   no step at the start? Do it again with **Fold**, and then with a Drive line drawn from low to high in **9 Drive** and the
+   **DRIVE** knob at 0. Do you hear any jump or click?
+
+8. **Drive on single notes.** Set the **DRIVE** knob back to 0. Press 9 (with **Keys** on) or click **9 Drive**, and draw a line on one note
+   of a phrase. Only that note should get dirty. Then try **Shapes** and choose **Decay** on all of them: each note starts dirty and
+   cleans up. Does it do what you expect? The top of the lane is 24 dB on top of the knob: is that enough?
+
+9. **Pan.** Press 0 or click **0 Pan**. The dashed line in the middle of the lane is the centre, up is right (R) and down is left (L).
+   Drag a node: it holds on to the centre when it comes near; Shift lets it go free. Now divide a long note by 16, select the
+   pieces, open **Random** and click **Apply**: the pieces should jump between left and right. Listen on headphones. Do they land
+   where the lines say? Is the middle really in the middle? Type **L 40** into a node's value: does it go there?
+
+10. **The filter.** In **5 Tone** draw a line that goes from high to low on a long note. On the **Shape** tab turn **RESONANCE** up slowly
+    to 60%, and then to 100%. Then change **FILTER TYPE** from **Low-pass** to **Band-pass** and to **High-pass**. Is the whistle at 100% musical
+    or too much? Is anything suddenly much louder than before?
+
+11. **Sound presets.** On the **Shape** tab turn a few knobs, then open **Sound presets** (under **Browse...**) and pick one. A sound preset now
+    sets the Shape knobs too, so they go back to where that preset has them. Your notes and their lines must stay. Save a
+    sound of your own with a long **RELEASE** and some **DRIVE** and pick it again in a new project: is it all there?
+
+12. **Automation from Cubase.** Write automation for **Attack**, **Drive** and **Filter Resonance** on the StrandLock track and play. Do the knobs
+    on the **Shape** tab move with it? Does Drive move without steps? (Attack changes with each new note, not inside one.)
+
+13. **A mod wheel on Pan.** On the **Mod wheels** tab set the first wheel's target to **Pan**. Hold a key and move the wheel: all the way down
+    is left, the middle is the centre, all the way up is right. Turn **Rec** on, play a note while you move it, and look at the
+    line in **0 Pan**. Is it what you played?
+
+14. **How hard your computer works.** Set **QUALITY** to **4x** and **DRIVE** to 12 dB, and play your busiest pattern with a few held chords on
+    top. How high does Cubase's Audio Performance meter go (Studio > Audio Performance)? How high with **QUALITY** at **2x**, and with
+    **DRIVE** at 0? Does anything crackle?
+
+15. **Save and reopen.** Save the project with Drive and Pan lines, a long release and a filter set. Close it and open it again. Is
+    everything as you left it? Does it sound the same?
+
+16. **Copy report.** Open the **Diagnostics** tab and press **Copy report**. Paste the text into your reply. Please also say which of
+    the new knobs you reached for first, and which one you did not understand without help.

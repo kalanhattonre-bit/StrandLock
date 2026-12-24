@@ -368,7 +368,60 @@ Drive at 4x on all 16 voices takes 8 to 13 % of a core more.
 ### Progress
 
 - Done: the registry and everything that counts the lanes, the compiler's armed flags, Drive's lane term and the pan stage in the
-  voice, the recorder and the wheels, modes 9 and 0, the mode row, Pan's middle line and marks, the hints, the engine tests and
-  the Pan fixture.
-- In progress: the first compile; the state tests (M8 and M8.5 songs, Undo, Copy and Paste, Divide, Rec, presets, kits, bank).
-- Next: the UI tests and the pictures; the Cubase checklist; the README list and the summary; the merge after S3.
+  voice, the recorder and the wheels, modes 9 and 0, the mode row, Pan's middle line and marks, the hints; the engine, state and
+  UI tests, the Pan fixture, the pictures; the Cubase checklist; the README list.
+- In progress: the first runs on CI, and what they find.
+- Next: look at the pictures, the figures, the summary; the merge after S3.
+
+### Where things are
+
+- The registry: `core/Lanes.h` (12 lanes; `kNumPrototypeLanes` is the 10 the prototype has, `kLaneListOrder` the order lists show).
+- Pan: `engine/Pan.h`, the last stage in `VoiceRender.cpp`. While both sides are exactly 1, the loop is the one it was.
+- The wheel's curve for Pan: `core::wheelOnLane`, used by the voice and by the recorder, so they cannot differ.
+- Drive's flags: `SnapshotCompiler.cpp` (`drives`).
+- The screen: `MainView.cpp` (the mode row, Nodes in the selection row), `RollPainter.cpp` (Pan's middle line, R and L), `Theme` (the
+  colours `lane-drive` and `lane-pan`).
+- Tests: `test_pan.cpp`, `test_drive_lane.cpp`, `test_lane_state.cpp`, `test_lane_modes.cpp`, `test_m86_snapshots.cpp`; the lane list is
+  checked in one place, `Tests/support/LaneList.h`.
+
+### Decisions
+
+- **A wheel on Pan is centred at 64.** Up to 64 it is the value over 128, above it 0.5 + (value - 64) / 126. So 0, 64 and 127 are
+  exactly left, centre and right. Every other lane takes the wheel as it is.
+- **A wheel on Drive does not arm the stage ahead of time.** It comes on when the wheel moves up, as with the knob.
+- **The copy choice of the two new lanes is stored the other way round** (a set bit = left out). So an older project, whose two bits
+  are 0, copies them, and a project nobody touched is written back as the same bytes.
+- **A pattern or a random on Drive counts as driven** for the Shape tab's hint, even if it stays below 0 for a while.
+- **Clear all asks "Click again"** instead of a longer sentence, because the button must keep its width at 900 px. What it will do is
+  in its tooltip.
+- **The toasts that name the lane modes say "(2 to 9, or 0)".**
+
+### Earlier checks that changed
+
+- The lane list, its counts and its defaults (`test_contract`, `test_parity`, `test_engine_api`): ten lanes from the prototype and two
+  of StrandLock's own, through one helper (decision 20).
+- `test_snapshot`, `test_format`, `test_rec`, `test_copy_paste`, `test_mod_wheels`, `test_selection_tools`, `test_ghost`: two more lanes, menus,
+  targets and modes in their counts. `test_divide_gesture`: two more lane modes, and 9 and 0 typed into the badge.
+- `test_state`: the copy choice may hold any of 12 bits (it was 10).
+- `test_theme`: 79 colours, two of them not in the prototype's page.
+- `test_keys`: 9 and 0 on the top row pick modes with Keys on. The number pad's keys and everything with Keys off stay.
+- `test_roll_live`, `test_box_select`: the new words of Clear all and of the two toasts.
+- `test_envelope` (E10): a Drive line and a Pan line that move are checked beside the others.
+- `VoiceRig`'s raw snapshots arm Drive as the compiler does.
+
+### For the README (M9)
+
+In Kalan's words, what M8.6 brings:
+
+- **Envelope.** Each note has an attack, a decay, a sustain level and a release, on the Shape tab. The release rings on after a note
+  ends, after Stop and over the loop point. The short pieces of a divided note keep their punch: a piece uses at most a quarter of
+  its length for the attack.
+- **Drive.** Five characters: Soft, Tape, Harmonic, Hard and Fold. The knob drives every note; the Drive lane (9) drives single
+  notes, or parts of them, by up to 24 dB more. Auto Gain keeps the loudness about the same. Quality 4x is the cleanest and uses
+  the most computer power.
+- **Pan.** The Pan lane (0) puts each note, each piece of a divided note, or each moment of a long one, between left and right.
+  With a pattern it swings, with Random it jumps.
+- **Filter.** The Tone lane (5) now moves a filter with a type (Low-pass, Band-pass, High-pass) and a resonance. With the Tone line
+  fully open the filter does nothing.
+- **Older projects** sound as they did. A sound preset now sets the Shape knobs too.
+- **Exports.** Put the right locator after the last note's tail.
