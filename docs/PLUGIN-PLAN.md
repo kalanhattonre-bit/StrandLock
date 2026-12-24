@@ -2270,6 +2270,208 @@ and the tests that count presets. R5 owns the pattern strip's second row and the
 **M9's review lenses:** (a) a first user who has only the README and the pictures; (b) the machinery: a tag, a rehearsal, a changed
 parameter, a red Linux job, a wrong version; (c) the presets and the fingerprints, by numbers and by reading the spectra.
 
+### 7.14 Kalan's first test round (T1)
+
+**Kalan, 2026-12-24, 2:28 pm**, after testing build 3a4bddd in Cubase 11.0.41 on Windows: "Overall I think it's great, with a few
+changes needed." His ten points, in his words:
+1. "Play a note with all its effects when I click it or place it."
+2. "Always play a note while I'm moving it, so I hear where it lands. If I press Ctrl after the drag has started, play the whole chord
+   at that spot (every note sounding there)."
+3. "When I drag the end of a note, play the pitch where the end is going."
+4. "Make adding nodes and adjusting notes much easier and more obvious."
+5. "Backspace should delete the selected node if one is selected, otherwise the selected note. Ideally without having to turn Keys on."
+6. "When two notes are close together, clicking a note's line should always select that note, even if another note's area overlaps it."
+7. "At one point I couldn't drag the end of a note. It worked again later, probably after switching back to 1 Build. Make that clearer."
+8. "Let me click the ruler in StrandLock to place a playhead and play the loop from there. If it can't move Cubase's cursor, make Preview
+   start from that spot while Cubase is stopped."
+9. "Add a 'Reset everything' button that returns the whole instrument to how it starts, with a confirmation, and can be undone."
+10. "Let me drag and drop samples straight from Cubase: timeline, Pool, MediaBay and built-in Loops & Samples."
+
+What he saw with point 10: a clip from the session "arrived as XML text and opened Diagnostics, no sample"; built-in samples gave "not
+found", with paths such as `vstsound:\\<32 hex digits>\Audio Files\...\Synth_Wave_Arp_Loop_115_E_01_NC.wav`. One more thing: with the
+trigger notes "my first try used C2 instead of C-2".
+
+**What must not change.** No sound: every render, hash, fingerprint and golden figure stays as it is, on both platforms. No parameter,
+no range, no choice text, no state format: `docs/parameters.json`, `docs/parameters-v1.json`, `Tests/fixtures/state/v1_0_*`,
+`Tests/Fingerprints.h` and `kPlayed` stay byte for byte. The version stays 1.0.0.
+
+**Order and ownership.** Three parts, built side by side; each fast-forwards main when CI is green and writes its section in
+`docs/NOTES-T1.md` with a Progress list. The empty `hear...` functions in `PluginProcessor` are on main before they start.
+- **T1-A Hear** (branch `t1-hear`): points 1 to 3 in the engine and the processor, all of point 8. Owns `Source/engine/`,
+  `Source/doc/CommandQueue.h`, `Source/host/HostSync.*`, the `hear...` and Preview parts of `PluginProcessor.*`, `ui/roll/Ruler.*` and, in
+  `RollView`, the ruler's mouse and the corner button.
+- **T1-B Hands** (branch `t1-hands`): what the mouse does in the roll: points 1 to 4, 6 and 7, and what Backspace deletes. Owns
+  `ui/roll/RollGestures.*`, `RollGeometry.*`, `RollPainter.*`, `NoteDecor.*`, `NoteLayerCache.*`, `Inspector.*`, `ui/HintBar.cpp`, the
+  canvas in `RollView` and the Build button's pulse.
+- **T1-C Window** (branch `t1-window`): how the keys reach StrandLock (point 5), points 9 and 10, and the trigger notes' words. Owns
+  `PluginEditor.*`, `ui/KeyRouter.*`, the new `host/CubaseDrop.*` and `ui/MessagePanel.*`, `doc/SampleManager.*`, `ui/bank/`, the reset
+  in `PluginProcessor.*` and its button.
+Each part also corrects the lines of README.md about its points. The architect writes Kalan's next short test. Then a review and a fix
+pass, and a green rehearsal on the head Kalan gets.
+
+**The architect's decisions.**
+
+*Hearing notes (A does the sound, B decides when)*
+1. **Hearing a note is playing it as the song does:** the same clip voice, with its velocity, every lane and generator, its own
+   settings, the envelope and its slide, at the tempo of the moment. It runs on a clock of its own that starts at the note's start, so it
+   sounds the same whether Cubase plays or not. It never hands over to the note it slides into and never takes over from the one before:
+   it starts as a new note, slides if it slides, and ends at its end with its Release. Its length is the one the song gives it
+   (`effLen`). Test: hearing a note gives the same samples as the song started at that note's start.
+2. **What is heard.** In every mode a press on a note (its line, its area, its start or end) plays it from its start; so does making a new
+   one. Where the press may begin a box (the Nodes switch, Shift or Ctrl above a line) it is heard when the button goes up without a move.
+   Moving notes in Build plays the grabbed note again at every new place: a new row, a new grid step; sideways at most one start in
+   120 ms, and the place where the mouse rests is always heard. After an edit of one note (an end, a node or another handle, moved or only
+   clicked; Freehand; several nodes; + Node, Delete node, Slide into) the note plays once from its start when the button goes up; this
+   last rule only while neither Cubase nor Preview plays. Silent: a box, a right-click, a Ctrl+click that takes a note out of the
+   selection, Select all, Duplicate, Paste, Undo, Redo, Divide and the selection tools.
+3. **Ctrl during a move: the chord.** Ctrl that goes down after the drag has begun (one held at the press counts only after it has been
+   let go once) plays every note of the pattern that sounds at the beat where the grabbed note starts: the grabbed one from its start,
+   the others from where they are at that beat, by the chase's own rules (so of a slide's chain only the note that sounds there). It
+   plays at the moment Ctrl goes down, also when the mouse rests, and at every new place while Ctrl is held. Letting Ctrl go goes back to
+   the one note at the next new place.
+4. **Dragging an end: its pitch.** As soon as the drag changes the pitch of the end (or start), a plain tone of the instrument sounds at
+   that pitch: again at every new semitone; with Shift (free pitch) it follows without starting again. It has the note's velocity and no
+   lanes, so a Volume line that ends at 0 does not hide it. It lasts until the button goes up. Sideways alone adds no tone. The same for
+   a node of the Pitch lane.
+5. **How long.** A new hearing replaces the one before, which fades out in about 20 ms, whatever the Release knob says. When the button goes
+   up, a tone ends, and a note plays on until 4 s after its start at most; while the button is held it plays to its end. Escape, a press
+   on empty space, another pattern, a project load, Reset, closing the window, all notes off, and the start of Cubase or Preview end it.
+6. **The newest edit.** A hearing asked for after an edit waits for the snapshot that holds this edit (`clipVersion`) and never plays an
+   older one. A newer request replaces one that still waits; after 1 s without its snapshot it is dropped.
+7. **Beside the song.** Hearing works while Cubase plays, in every Play setting, and with any note of the pattern on screen. Hearing voices
+   count in the polyphony and in the head budget as others do; apart from that the song's voices do not change by a bit. Rec never hears
+   them, `playingPattern ()` and the live key stack do not know them, and nothing is an undo step.
+8. **Real time.** Requests go through the CommandQueue as plain data (the id's hash, the slot, the version); the audio thread finds the
+   note, and the chord's notes, in its snapshot. No allocation, no lock.
+
+*The ruler (A)*
+9. **StrandLock's own start marker.** A plug-in cannot move Cubase's cursor. A press on the ruler sets a marker at that beat of the pattern,
+   on the grid (Shift, or Grid on Free: exactly there), and while Cubase is stopped Preview plays from it at once, comes round at the end
+   of the pattern to bar 1 and goes on. Another press moves the marker and plays from there; dragging moves it, and Preview jumps when the
+   button goes up. Notes under way at the marker come in part-way, as when Cubase starts there. A press past the pattern's end does
+   nothing. A right-click on the ruler takes the marker away: "Start marker removed. Preview starts at Cubase's cursor again."
+10. **While Cubase plays** a press only sets the marker, and a toast says: "Cubase is playing. Your start marker counts when Cubase is
+    stopped."
+11. **A Play/Stop button in the corner above the piano keys**: the same switch as the Sample tab's Preview (both always show the same
+    state). With a marker Preview starts there, whichever button starts it; without one at Cubase's cursor, as before. Moving Cubase's
+    cursor while Preview plays still jumps there, and the marker stays where it is. Tooltip: "Play this pattern while Cubase is stopped:
+    from your start marker (click the ruler to set one), or from Cubase's cursor." Pressed while Cubase plays: the toast "Cubase is playing.
+    This button plays the pattern while Cubase is stopped."
+12. The marker is drawn in the playhead's colour: a triangle in the ruler and a thin dashed line through the roll, apart from the solid
+    playhead. It belongs to the open project, survives closing the window, is not saved and is no undo step. In a pattern too short for it, it
+    counts as bar 1.
+
+*What a press does (B)*
+13. **One function says what is under the pointer** (`spotAt`), and the press, the pointer's shape, the highlight, the hint line and the tip all
+    ask it, so what is shown is what happens. In this order:
+    (a) a handle that is drawn, when the pointer is on its dot (7 px): a node of the active lane, a slide handle, a segment's diamond; the
+    nearest one;
+    (b) a note's **line** (from 0.7 row above to 0.8 row below it, as `onNoteLine`): the nearest line, **selected or not**. This is point 6.
+    Where two notes touch, the side of the boundary decides. The last 10 px of a line (at most 30 % of the note, and up to 4 px past it
+    where no other note begins) are its end, the first its start. In a lane mode the press pulls the curve (17) when the curve of that same
+    note runs within 7 px of the pointer: an empty lane lies on the line;
+    (c) in a lane mode the lane's curve of a note (7 px): the selected notes first;
+    (d) a handle within 13 px of the pointer;
+    (e) the area above a line: in a lane mode the selected notes first, else the note with the nearest line;
+    (f) empty space.
+14. **Nothing needs selecting first.** The note under the pointer shows its handles (fainter than a selected one's) and they can be grabbed at
+    once: the press selects the note and starts the drag.
+15. **Ends work in every mode** (point 7). Sideways is the length (or the start); up and down bends that end in Build and in Pitch. In a lane
+    mode the first and last node also change the start and the length when they are dragged sideways, once the pointer is 8 px or more
+    away sideways, so that a crooked pull up does not shorten a note.
+16. **Moving notes stays in Build.** A drag on a note in another mode that is no pull (17) says once per drag "Notes stay put in <mode>. Press 1
+    for Build to move them." and the Build button pulses three times.
+17. **Pull the curve to add a node** (point 4). In a lane mode, on any note: press on the lane's curve (in Pitch: the line) and move 4 px or
+    more. A node appears where the press was and follows the pointer as a dragged node does, all in one undo step "Add node". While the
+    pointer is on the curve a ghost dot shows where the node will be. Not in Freehand, under the Nodes switch, or with Shift or Ctrl. A
+    press without a move only plays the note. The double-click still adds a node.
+18. **Two buttons in the inspector row**, whenever a note is selected (of several, for the one clicked last): **+ Node** puts a node on the curve in the middle of the widest gap
+    and selects it (the sound does not change until it is dragged; in Build it adds a Pitch node and goes to Pitch, 2), and **Delete node**,
+    which works when a node between the first and the last is selected. They stay visible at 900 px.
+19. **Bigger, clearer dots:** nodes 6.5 px in radius, the selected one 8 px with a ring; the ends of the note under the pointer are drawn in
+    every mode. Pointer shapes: left-right on ends, a hand on a note that can be moved, four arrows on a node, up-down on a diamond, a
+    cross-hair where a pull adds a node.
+20. **Words where the mouse is.** The hint line names what is under the pointer and what it does, short enough to fit at 900 px, for example
+    "END: drag sideways for the length, up or down to bend it", "NODE: drag it. Backspace deletes it", "CURVE: pull here to add a node",
+    "NOTE: click to hear it. Notes stay put in Volume; press 1 for Build to move them". On an end, a node or a curve the same in a few
+    words comes up beside the pointer after it has rested there for 600 ms, and goes at the press.
+21. **What Backspace and Delete take away** (point 5; B writes `deleteChosen ()`, the keys call it): the picked nodes, else the selected node, else the
+    selected notes. A note's first and last node stay: "The first and last nodes stay. To delete the note, click its line first." and nothing
+    is deleted. A press on a note's line lets go of the selected node, so the next Backspace takes the note. One press of the key deletes
+    once, however long it is held (a key that repeats must not take the node and then the note).
+    While the Divide badge is open Backspace belongs to the badge, with Keys on and off.
+
+*The keys (C)*
+22. **Keys off: Backspace and Delete work all the same.** A press anywhere in StrandLock's window takes the keyboard, as in any plug-in. With Keys
+    off StrandLock then uses only Backspace and Delete; every other key goes on to Cubase as it does with Keys on for Space, and in the
+    same moment StrandLock hands the keyboard back to the window of Cubase that had it (else to its own frame), so the keys after it
+    go straight to Cubase. A modifier alone hands nothing back.
+23. While StrandLock has the keyboard, Backspace and Delete never reach Cubase, also with nothing selected: Cubase would delete a part in the
+    project. After such a delete with Keys off, Ctrl+Z, Ctrl+Shift+Z and Ctrl+Y are StrandLock's too, until another key or a press of the mouse;
+    otherwise Ctrl+Z would undo something in Cubase that nobody sees. The toast: "Node deleted. Ctrl+Z brings it back." (or "Note", "3
+    notes").
+24. With Keys on everything stays as it is, except decision 21. The Keys button's tooltip, its toast and the README say both sides in one
+    sentence each. Typing in a box is untouched; afterwards the rule of 22 hands the keyboard back.
+
+*Reset everything (C)*
+25. **The button "Reset everything"** stands in the row of Select all, right after Clear all; where the words do not fit it says "Reset all".
+    It opens a panel in the window (`MessagePanel`: a title, a few lines, one or two buttons; no window of its own, nothing modal to
+    Cubase): "Reset everything?" / "All 16 patterns, the sound and every setting go back to how StrandLock starts. Undo brings it all back." /
+    **Reset everything**, **Cancel**. Escape and a press outside cancel; no key confirms.
+26. **What it does:** everything the project saves goes back to a new StrandLock's: every parameter, the sound, all patterns, key and scale, the
+    wheels and their learned controllers, Play, Start and the trigger notes, the live template, the pattern on screen, the mode, the grid. One
+    undo step "Reset everything", taken up as a kit is. What belongs to the person stays: theme, window size, UI scale, Keys, own
+    presets and kits, Divide's Slice or Repeat, the undo history. Rec ends first, Preview stops, the marker goes. Test: the state saved
+    after it equals a new instance's, byte for byte (with the same theme, size and Keys), and Undo brings back the state from before, byte for byte.
+
+*Drops from Cubase (C)*
+27. **What can arrive**, as a file drop or as text, and one reader for all of it (`host/CubaseDrop`, plain functions, tested without a window):
+    a file (as today); a path or a `file:` address as text; Steinberg's **Clipboard VST-XML** (`<vst-xml>` with `region` elements: `name`,
+    `filename`, `start`, `end` ... , plain text, DTD 1.4; nobody has shown us a real one from Cubase 11, so the reader takes elements or
+    attributes, any depth, any letter case, with or without the DTD); a `vstsound:` path, alone or inside the XML.
+28. **A clip from the session or the Pool** loads its file, and the **Region is exactly the piece of the clip** (`start` to `end`), in the one undo
+    step of the load. `start` and `end` are read as samples of the file; when that would make a piece shorter than 64 samples they are read
+    as seconds; when they do not fit the file (1 % over is cut to its end), or are missing, the whole file is the Region. In a file longer
+    than 10 minutes the loaded part is chosen so that it holds the piece. Several clips: the first, and "Loaded the first of 3 clips." A
+    clip that joins several files: its first piece, and the toast says so. Root, tempo and colour in the text are ignored; Detect does
+    its work as after any load. The toast: "Loaded <name>. The Region is the part you dragged."
+29. **Sounds from Cubase's own library** (`vstsound:`) are packed inside Steinberg's protected archives: there is no file to open, and StrandLock
+    does not try. A `MessagePanel` says what to do: "This sound is locked inside Cubase's own library" / "Cubase gives other plug-ins only its
+    name. To use it: 1. Drag it onto an audio track. 2. Select it there and choose Audio > Bounce Selection, then Replace. 3. Drag it
+    from the track into StrandLock." / **OK**. While such a drag is over the window the overlay already says "This sound is locked inside
+    Cubase's library: drop it to see how to bring it in".
+30. **When it does not work** the toast says why ("Cubase named a file that is not there: <name>", "Cubase sent a clip without a file"), and
+    Diagnostics keeps the whole text, as before, for the copied report. The Diagnostics page opens by itself only when the text is none of
+    the above.
+31. **The trigger notes' words.** The box and its menu say "C-2 (lowest C)" instead of a bare "C-2" where there is room; the tooltip adds "C-2 is
+    Cubase's name for the lowest key, MIDI note 0. It is four octaves below C2." The 16 slots keep their short names.
+
+**Tests**, each able to fail:
+
+| Part | Test | Pass criterion |
+|---|---|---|
+| A | hear = song | 24 notes over Tape, Voice, Cloud and Lock, all 12 lanes, generators, a slide, the envelope: the heard samples equal the song's from the note's start to its end |
+| A | beside the song | song + hearing = song's output + the hearing's before the limiter (room in polyphony and budget); all existing hashes unchanged |
+| A | the newest edit | 200 edits, each followed at once by a hearing, with a slow compiler: the pitch heard is always the edit's; without a snapshot nothing sounds and the request ends after 1 s |
+| A | how long | a 16-beat note: silent 4 s after its start once let go, whole while held; replaced, it is gone in 30 ms with the Release at 20 s; 50 hearings in a second leave no more than the last one |
+| A | the chord | 30 places in random clips with slides: exactly the notes the song has there, at the pitch and lane values it has there |
+| A | the tone | parts of a semitone within 3 cents (Tape, Voice, Lock); following without a new attack; no lane heard |
+| A | outside | Rec records nothing; all notes off, Cubase's start and a pattern change end it; 0 allocations in the Debug-CRT run |
+| A | the marker | Preview starts at the marker to the sample, comes round to bar 1, jumps on a press; without a marker every Preview test as before; Cubase's Play wins |
+| A | the ruler | presses at three zooms and scrolled give the snapped beat; right-click; past the end; the corner button and the Sample tab agree; pictures dark and light |
+| B | shown = done | for every mode and a net of points (every 3 px) over close, touching and overlapping notes: the press does what `spotAt` named |
+| B | the line wins | notes 1, 2 and 3 rows apart, touching and overlapping: a click on each line selects that note, in every mode, whatever was selected |
+| B | ends | length and start in every mode, selected or not, on short notes too; a pull up 7 px askew keeps the length |
+| B | the pull | one node, one undo step; under 4 px none; none in Freehand, Nodes, with Shift or Ctrl; a full lane says so |
+| B | when it sounds | for every gesture the exact list of `hear...` calls, with a clock of the test's own; Ctrl without a move of the mouse |
+| B | Backspace | nodes, node, notes, in that order; end nodes refused; one deletion per press |
+| B | words and places | every hint fits at 900 px, 100 and 200 %; + Node and Delete node visible at 900 px; pictures of each state, dark and light |
+| C | the keyboard | with a real parent window on Windows: Backspace arrives with Keys off; A, 1, Space and F2 reach the parent once and the parent has the keyboard afterwards; Ctrl alone changes nothing |
+| C | the reader | at least 25 texts, good, odd and broken (umlauts, `&amp;`, network paths, addresses, two clips, joined files, a megabyte of noise): the right file and piece, or the right reason |
+| C | the drop | a real file through `textDropped`: the Region to the sample, in one undo step; a piece at minute 11 of a 12-minute file; `vstsound:` as file and as text |
+| C | reset | decision 26's two byte comparisons, from six different states, also while the song plays; places at 900 and 1100 px |
+| all | everything | all tests green on both platforms, Debug-CRT 0 allocations, 0 JUCE assertions, pluginval 10, a green rehearsal on the last head |
+
 ## 8. Deviations
 
 ### 8.1 From PROMPT.md (the v3-era brief), and why
@@ -2355,6 +2557,8 @@ parameter, a red Linux job, a wrong version; (c) the presets and the fingerprint
 | 42 | No chain goes round the loop (#11) | a chain that closes on itself takes its place again at each loop point: no new attack, and Tape crossfades 5 ms (M8's fix pass) | the same song from every Play position | F3 only |
 | 43 | A note longer than the loop is cut (#11) | it plays one loop and slides at that loop's end (M8's fix pass) | F3 | F3 only |
 | 44 | The last notes before the clip's end slide toward notes past it, and a hidden piece can cut a fade short, though those notes never play | notes past the end have no effect at all (M9, 7.13 decision 11) | what cannot be seen or heard should not change the sound | differs only in clips that hold such notes |
+| 45 | A new note, or one moved to another row, plays a plain tone of 220 ms | the note itself, as the song plays it, at a click and at every new place; Ctrl during a move plays the chord there (7.14, decisions 1 to 7) | Kalan 2026-12-24 | n/a (sound only while editing) |
+| 46 | A press takes a selected note first, wherever its area reaches; only selected notes have ends to drag, in Build alone; a node needs a double-click | the note whose line is under the pointer, selected or not; ends in every mode; pulling the curve makes a node (7.14, decisions 13 to 18) | Kalan 2026-12-24 | n/a (gestures) |
 
 ### 8.3 From the research (critique / risks), and why
 
