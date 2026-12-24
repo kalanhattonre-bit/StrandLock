@@ -13,7 +13,10 @@ has the decisions.
 - Done: Filter Resonance and Filter Type (`toneRes`, `toneType`), and `engine/ToneFilter`.
 - Done: the Shape tab with its Filter group.
 - Done: the fixtures from the corrected reference, the parity hashes, a green run (51468624686), the pictures looked at.
-- Next: S2, S3 and S4. Nothing of S1 is open.
+- Done: rebased onto main e9a1452 (the second correction). It changes nothing in S1's C++: `ToneCore::start` already sets every
+  field. The spec gives S2 the check of a core used again.
+- The merge: the code was green before that rebase (run 51474832001 on 48eb7d8). This commit goes to main by fast-forward once its
+  own run is green. If you read this on main, that is done, and S1 has nothing open. Next: S2, S3 and S4.
 
 ### Where things are
 
