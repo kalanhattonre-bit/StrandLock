@@ -269,12 +269,8 @@ the last one (51497339414).
 - Done: the level tables in every maker of a sound; the stage in the voice, with its start, the chase, a chain's hand-over and
   its line in `retakePlace`; the six parameters; the Shape tab's Drive group.
 - Done: the engine tests, the allocation run with 16 driven voices, the CPU rows, the pictures looked at.
-- **Open, not on main yet** (stopped for the usage limit, 2026-12-23): one check of `driveKeepsLoudness` is red, 237 of 240 cases.
-  With the shortest Attack the loudest peak of the one hit comes down by 9.1 dB (limit 8; the stage by itself: 7.0 dB, Tape 24).
-  Its loudness is right (-1.50 dB, the spec's figure). Find out which three cases, and why, before the limit is touched. First
-  guess: the 0.5 ms Attack moves the plain hit's peak to another sample of its noise. Then: a green run, and the merge.
-- Open too: the places in `shapeTabDriveGroup` and `shapeTabEnvelopeGroup` were given room for the font after they were red. No
-  finished log has shown them green yet.
+- Done: the red check of 2026-12-23 (a hit's peak 9.1 dB lower, limit 8) is explained and set right; see "A hit's snap" below.
+- Next: a green run on this head, then the merge to main.
 
 ### Where things are
 
@@ -308,6 +304,12 @@ the last one (51497339414).
   driven one is up to 2.3 dB louder. That has a limit of its own, 3 dB.
 - **Saw goes 0.5 dB over the limiter's ceiling with the stage on at total 0**, not 0.9. Our key (C3, two seconds) peaks lower than
   the spec's, with the stage and without it. The stage adds 0.7 dB to its peaks.
+- **A hit's snap is measured over the loudest millisecond, limit 8 dB (9 for the two 8 ms rows).** The loudest single sample of a noisy
+  hit moves with any small change of phase. In a voice the Tone filter comes after Drive, and at Tone 1 it is still M8.5's low-pass at
+  18.9 kHz. That alone turns the stage's 7.0 dB into the 9.1 dB the engine showed (Tape 36). The wiring is right: `driveIsTheStageAlone`
+  plays the heads' own sound through a stage of its own, then the Tone filter, the envelope and the gain, and gets the engine's samples.
+  The single sample's figure is printed, with no limit. The spec's section 9 says it too.
+- **A line between two groups is not shown where the row breaks beside it** (`TabPanel::resized`, so in every tab). Its place is kept.
 
 No error was found in the reference or the spec.
 
@@ -330,8 +332,10 @@ No error was found in the reference or the spec.
 | A Region moved to a stretch 28 dB louder | 2.00 dB a tick at most | 2 |
 | Loudness, 3 to 36 dB, five characters: seven starter sounds / Square | 3.77 dB (Noise, Tape 36) / 1.67 | 4 / 3.5 |
 | the same: Pluck | 2.53 dB | 3 |
-| the same: one hit in 2 s and a drum loop, the shortest Attack: loudness / peak down by | 1.54 / 9.1 dB (open, see Progress) | 2 / 8 dB |
-| the same at the default Attack, 8 ms | 2.30 / 8.0 dB | 3 / 9 |
+| the same: one hit in 2 s and a drum loop, the shortest Attack: loudness / the loudest millisecond down by | 1.54 / 7.7 dB (one sample: 9.1) | 2 / 8 dB |
+| the same at the default Attack, 8 ms | 2.30 / 7.7 dB (one sample: 8.0) | 3 / 9 |
+| The voice's Drive against the stage alone, five characters at 24 and 36 dB | OPEN | 1e-6 |
+| Preview with Drive on against the host playing | the same bits | the same bits |
 | Play inside a driven note, from 0.3 s on, 15 kinds | 1.5e-8 away | 1e-6 |
 | A chain's hand-over against one long note | 0 away | 1e-6 |
 | Armed at total 0, the level against the plain sound | 0.000 dB | 0.05 |

@@ -18,10 +18,12 @@
 #include "support/TestSignals.h"
 
 #include "core/Inst.h"
+#include "core/Lanes.h"
 #include "core/Snapshot.h"
 #include "engine/Drive.h"
 #include "engine/Engine.h"
 #include "engine/EngineConfig.h"
+#include "engine/ToneFilter.h"
 #include "sounds/StarterSounds.h"
 
 #include <algorithm>
@@ -29,6 +31,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <functional>
+#include <iterator>
 #include <memory>
 #include <string>
 #include <utility>
@@ -154,42 +157,43 @@ namespace
         return m;
     }
 
-    /** What the heads of an undriven key play (before the envelope and the gain), and envelope x gain, sample by sample. */
+    /** What the heads of an undriven key play, before anything else touches it, and envelope x gain, sample by sample. */
     struct Bare
     {
         drive::Signal L, R, gain;
-        double ref = 0;   // the level the stage goes by
+        double ref = 0;    // the level the stage goes by
+        double tone = 0;   // the Tone lane, which stands still
     };
 
-    /** The key C3 at Drive 0 in a voice of its own, for n samples. The numbers are the voice's own, taken at each of its ticks. */
+    /** The key C3 at Drive 0 on Tape, for n samples: a voice of its own, rendered here in place of Voice::renderRun, a tick at a time. */
     Bare bareOf (const core::Inst& inst, std::unique_ptr<engine::SampleData> sound, double sr, std::int64_t n)
     {
         rig::VoiceRig r (sr);
         r.setInst (inst);
         r.setSample (std::move (sound));
         r.play (120, 0, true);
-        auto& v = r.live (60, 1);
-        std::vector<float> L (drive::at (n)), R (drive::at (n));
+        auto& v = r.live (60, 1);   // its first tick is done
         Bare b;
         b.ref = r.sample->driveLevels.ref (0, static_cast<double> (r.sample->n));
+        b.tone = v.lv[core::laneIndex (core::LaneId::tone)];
         for (std::int64_t k = 0; k < n; k += kCtrl)
         {
             if (k > 0)
-            {
-                v.tick (k, false);   // here, not in render: the envelope is copied between the tick and the sound
-                v.pre = true;
-            }
-            engine::AmpEnvelope copy = v.ampEnv;
+                v.tick (k, false);
+            std::fill (std::begin (v.bufL), std::end (v.bufL), 0.0);
+            std::fill (std::begin (v.bufR), std::end (v.bufR), 0.0);
+            for (auto& h : v.heads)
+                if (h.on)
+                    v.runTape (h, kCtrl);
             double env[kCtrl];
-            const int run = static_cast<int> (std::min<std::int64_t> (kCtrl, n - k));
-            copy.run (env, run, v.sus0, v.dSus, 0);
-            v.render (L.data(), R.data(), static_cast<int> (k), run, k);
-            for (int j = 0; j < run; ++j)
+            v.ampEnv.run (env, kCtrl, v.sus0, v.dSus, 0);
+            for (int j = 0; j < kCtrl; ++j)
             {
                 b.L.push_back (v.bufL[j]);
                 b.R.push_back (v.bufR[j]);
                 b.gain.push_back ((v.g0 + v.dg * (j + 1)) * env[j]);
             }
+            v.vt += kCtrl;
         }
         return b;
     }
@@ -376,9 +380,9 @@ SL_TEST ("engine", driveIsTheStageAlone)
 {
     section ("The voice's Drive is the stage alone on what the heads play: one hit in 2 s, the shortest Attack, 2x");
 
-    // The heads' own sound from an undriven voice, through a DriveStage of the test's, times that voice's envelope and gain, times
-    // Output Gain: the driven engine must play just that. So the place of the stage, its ticks, its reference and what comes after it
-    // are right, and whatever it does to a hit's peak is the stage's own doing.
+    // The heads' own sound, through a DriveStage of the test's, then what comes after Drive in a voice: the Tone filter (Tone 1 is
+    // still a low-pass at 18.9 kHz, as in M8.5), the envelope and the gain, and Output Gain. The driven engine must play just that:
+    // then the stage's place, its ticks and its reference are right, and what happens to a hit's peak is the sound's own doing.
     const auto sound = [] { return grains::mono (floats (hits (96000, 0)), kSr); };
     const auto data = sound();
     const auto with = [] (double db, int c) {
@@ -389,7 +393,14 @@ SL_TEST ("engine", driveIsTheStageAlone)
     const std::int64_t n = 48000;
     const Bare bare = bareOf (with (0, 0), sound(), kSr, n);
     const double out = std::pow (10.0, -12 / 20.0);
-    const auto after = [&bare, out] (const drive::Signal& L, const drive::Signal& R) {
+    const auto after = [&bare, out] (drive::Signal L, drive::Signal R, bool filtered) {
+        engine::ToneFilter filter;
+        filter.init (kSr);
+        for (std::size_t k = 0; filtered && k < L.size(); k += static_cast<std::size_t> (kCtrl))
+        {
+            filter.tick (core::ToneType::low, bare.tone, 0);
+            filter.run (L.data() + k, R.data() + k, kCtrl, 0);
+        }
         Take t;
         for (std::size_t i = 0; i < L.size(); ++i)
         {
@@ -399,10 +410,8 @@ SL_TEST ("engine", driveIsTheStageAlone)
         return t;
     };
     const Take plain = held (with (0, 0), *data, kSr, n);
-    const Take plainByHand = after (bare.L, bare.R);
-    const auto [p0, at0] = peakAt (plain.L);
-    const double plainOff = furthest (plain, plainByHand, 0, n);
-    check (plainOff < 1e-6 && p0 > 0.02, fmt ("the plain key taken apart and put together again is the engine's (%.1e away, its peak %.4f)", plainOff, p0));
+    const double p0 = peakOf (plain.L), plainOff = furthest (plain, after (bare.L, bare.R, true), 0, n);
+    check (plainOff < 1e-6 && p0 > 0.02, fmt ("the plain key put together by hand is the engine's (%.1e away, its peak %.4f)", plainOff, p0));
 
     int same = 0, cases = 0, heard = 0;
     double worst = 0;
@@ -413,17 +422,22 @@ SL_TEST ("engine", driveIsTheStageAlone)
             engine::DriveStage stage;
             stage.prepare (kSr);
             drive::play (stage, L, R, drive::tickOf (c, 1, db, bare.ref));
-            const Take alone = after (L, R), t = held (with (db, c), *data, kSr, n);
-            const double off = furthest (t, alone, 0, n);
+            const Take t = held (with (db, c), *data, kSr, n);
+            const double off = furthest (t, after (L, R, true), 0, n);
             ++cases;
             same += off < 1e-6 && t.broken == 0 ? 1 : 0;
             heard += furthest (t, plain, 0, n) > 0.005 ? 1 : 0;
             worst = std::max (worst, off);
-            const auto [a, atA] = peakAt (alone.L);
-            const auto [b, atB] = peakAt (t.L);
             if (c == 1)
-                note (fmt ("Tape %.0f: the plain peak %.4f at sample %lld; the stage alone %.4f at %lld (%.2f dB down); the engine %.4f at %lld (%.2f dB)", db, p0,
-                           static_cast<long long> (at0), a, static_cast<long long> (atA), drive::dB (p0 / a), b, static_cast<long long> (atB), drive::dB (p0 / b)));
+            {
+                const auto line = [db] (const char* what, const std::vector<float>& a, const std::vector<float>& b) {
+                    const auto from = peakAt (a), to = peakAt (b);
+                    note (fmt ("Tape %.0f, %s: the peak %.4f at sample %lld, driven %.4f at %lld: %.2f dB lower", db, what, from.first,
+                               static_cast<long long> (from.second), to.first, static_cast<long long> (to.second), drive::dB (from.first / to.first)));
+                };
+                line ("the stage without the Tone filter", after (bare.L, bare.R, false).L, after (L, R, false).L);
+                line ("the engine", plain.L, t.L);
+            }
         }
     check (same == cases && cases == 10, fmt ("%d of %d: every character at 24 and 36 dB is the stage alone (%.1e away at most)", same, cases, worst));
     check (heard == cases, fmt ("control: %d of %d are far from the plain key", heard, cases));
