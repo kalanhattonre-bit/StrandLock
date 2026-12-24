@@ -62,6 +62,15 @@ namespace
 
     std::unique_ptr<engine::SampleData> toneSample() { return grains::mono (signals::tone (signals::midiHz (60), 8.0, kSr), kSr); }
 
+    /** Middle C as a plain sine: one rising zero crossing a period (pitchOf). */
+    std::unique_ptr<engine::SampleData> sineSample()
+    {
+        std::vector<float> x (384000);
+        for (std::size_t i = 0; i < x.size(); ++i)
+            x[i] = static_cast<float> (0.5 * std::sin (6.283185307179586 * signals::midiHz (60) * static_cast<double> (i) / kSr));
+        return grains::mono (std::move (x), kSr);
+    }
+
     rig::LaneSpec laneOf (std::function<double (double)> fn)
     {
         rig::LaneSpec s;
@@ -304,7 +313,7 @@ SL_TEST ("engine", tailsHoldTheirLines)
     enum class End { stop, jump, key, slide };
     const auto hz = [&] (End end, double release)
     {
-        Scene s (instOf (release));
+        Scene s (instOf (release), sineSample());
         std::int64_t at = kBeat;
         if (end == End::slide)
         {   // a slide down an octave over the note's second beat, stopped in its middle
