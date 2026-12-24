@@ -74,7 +74,7 @@ From top to bottom:
 | Selection row | What is selected, **Select all**, **Duplicate**, **Delete** and **Clear all**; **Kits** and **Clip presets**; **Nodes**, **Freehand**, **Slide into...** and **Multi**. |
 | Tools and boxes | Only while a note is selected: **Shapes**, **Pattern**, **Random**, **Connect** and **Tools**, and boxes to type a note's start, length, pitch and velocity (how hard it is played). |
 | Tabs | **Sample**, **Shape**, **Macros**, **Note settings**, **Slides**, **Copy / Paste**, **Mod wheels**, **Sound**, **Diagnostics**. Click a tab to open it, and click it again (or **Hide**) to give the roll its room back. |
-| Pattern strip | 16 slots, each with a pattern of its own. |
+| Pattern strip | 16 slots, each with a pattern of its own; **BARS**, how long the pattern on screen is. |
 | Piano roll | Your notes. The keys at its left play the sound. |
 | Waveform strip | Your sound, with the part in use (the **Region**) marked by a bar along its top. |
 | Bottom line | Help. It says what the mouse does in this mode. **Try this** suggests something to try. |
@@ -314,6 +314,14 @@ You make phrases inside StrandLock and arrange them in Cubase, each with a singl
 **16 patterns.** The strip above the roll has 16 slots. Click one to work in it. Right-click it to rename, duplicate, copy, paste or clear
 it. All patterns share the sound and its settings.
 
+**BARS**, at the right end of the strip, is how long the pattern on screen is: 1 to 32 bars. A new pattern starts with 4. You can change it
+while Cubase plays, also before you draw the first note.
+
+- **Shorter:** notes that start after the new end are kept, but you do not see or hear them. **Select all** and **Delete** leave them alone, too. Make
+  the pattern longer, and they are back as they were.
+- **Twice as long:** set **BARS** from 4 to 8, click **Select all**, then **Duplicate**. The copy starts where the last selected note ends. So when the
+  notes fill all 4 bars, bars 5 to 8 are the same music again.
+
 **PLAY** has two positions:
 
 - **Follow song** (as it starts): the pattern you see plays along whenever Cubase plays, round and round. Notes on the Cubase track play the sound.
@@ -397,7 +405,8 @@ your own there, StrandLock asks you to load it again.
 
 ## 15. Good to know
 
-- **A new pattern is 4 bars long.** This version has no box to change the length. A clip preset brings its own (Pluck Decay, for example, is 2 bars).
+- **A pattern is 1 to 32 bars long.** A new one has 4; **BARS** at the right end of the pattern strip changes that. A clip preset brings its own length
+  (Pluck Decay, for example, is 2 bars).
 - **Exports.** With a long Release, notes ring on past their end. Put the right locator in Cubase after the last note has died away, or the export
   may cut it off.
 - **Long files.** One sound can be 10 minutes long. For a longer song you choose which 10 minutes to load.

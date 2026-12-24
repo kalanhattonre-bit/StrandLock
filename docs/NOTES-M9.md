@@ -85,10 +85,8 @@ Branch `m9-readme`. No code is changed here, so no sound and no test changes.
 
 ### What the architect should know
 
-- **There is no box for the length of a pattern.** The prototype has one (Bars, 1 to 32; `prototype-v4/src/shell.html:233`). In the plugin nothing in `Source/ui`
-  sets `Clip::bars` or `Clip::loop`: a new pattern is always 4 bars and always goes round, and only a clip preset or an old save brings another length. Two
-  toasts even say "add bars first" (`RollGestures.cpp`). The README says it as it is, and step 11 of the short test asks Kalan. If a box is
-  added, four texts change: README section 15, the first of "What to know" in the release notes, step 11, and this line.
+- **A box for the length of a pattern was missing; R5 added it** (BARS, 1 to 32, on the pattern strip; see R5 below). README sections 4, 10 and 15, the
+  release notes and step 11 of the short test tell of it. `Clip::loop` still has no control: every pattern made here goes round.
 - **NOTES-M8.5's README list says a pattern "plays once when its loop is off".** That switch has no control either, so the README leaves it out.
 - **The light theme's lines (plan 7.13, decision 10) are already dark enough.** NOTES-M2, R2-4, gives 2.53 to 2.92:1, but those were the colours before
   M2's fixes. Today's are #d86700 (playhead), #c37500 (Tone) and #a68234 (Sample). Measured on the ground each stands on: 3.47:1 on the light rows
@@ -207,7 +205,8 @@ The numbers are the README's sections. The places are lines of the code at this 
 | 12 | No delay of its own: the reported latency is 0 | `Tests/plugin/test_plugin_type.cpp:40` |
 | 13 | The eight macros and their names; the centre changes nothing | `ui/SampleTabRules.cpp:554`, `ui/tabs/MacrosTab.cpp:57` |
 | 14 | Paste prototype save; a .json file; a sound of your own | `ui/tabs/SoundTab.cpp:233`, `PluginEditor.cpp:200`, `docs/PLUGIN-PLAN.md:879`, `ui/SoundBanner.cpp:21` |
-| 15 | A new pattern is 4 bars; Pluck Decay is 2; no box for it (no control in Source/ui sets Clip::bars) | `model/Bank.h:72`, `model/Presets.cpp:207` |
+| 10, 15 | A pattern is 1 to 32 bars, a new one 4; Pluck Decay is 2 | `PluginProcessor.h` (kMostBars), `model/Bank.h:72`, `model/Presets.cpp:207`, `ui/bank/PatternStrip.cpp` |
+| 10 | Notes past the end are kept, not seen, heard or selected; Select all + Duplicate doubles a full pattern | `Tests/ui/test_pattern_length.cpp` (patternLengthHides, -Silent, -Doubles) |
 | 15 | 10 minutes for a sound | `doc/SampleManager.h:311` |
 | 15 | Late by up to about 0.35 s; fewer heads at 96 kHz | `docs/PLUGIN-PLAN.md:2347`, `docs/PLUGIN-PLAN.md:2346` |
 | 15 | A Lock tail ends early | `docs/PLUGIN-PLAN.md:2151` |
@@ -321,3 +320,46 @@ wheel brings the last one in.
 - Try Squelch Line together with Round tape bass. Try Drive Builds with any sound: it gets dirtier as it goes.
 - Trigger Riff is made for a trigger note: one key starts the whole riff.
 - On the Mod wheels and the Macros: the Tone macro is what opens and closes most of the new sounds.
+
+## R5: a box for the length of a pattern
+
+Branch `m9-bars`, from R1 on main (ae83997). The prototype has the box (Bars, `shell.html:233`, `sl-ui.js:2531`), the plan forgot it, R2 found the gap.
+
+### Progress
+
+- Done: BARS on the pattern strip; `StrandLockProcessor::setPatternBars`; notes past the end out of sight, silent and out of reach.
+- Done: `Tests/ui/test_pattern_length.cpp` (eight tests, eight pictures `m9_bars_*`); README, release notes, short test, M3's step 1, R2's note.
+- Open: the merge. If you read this on main, it is done and R5 has nothing open.
+
+### What it does
+
+- **Place.** Second row of the strip, at its right edge: the pattern's name, then the caption BARS (the look of GRID), then the box. The name no longer
+  says how many bars. In a narrow window the name gives way first; the trigger notes box stays whole.
+- **The box** is the house's ComboBox: 1 to 32 in four columns of eight, no typing. A clip from an old save may be longer (up to 64): then the
+  box says its number, though the menu does not have it.
+- **A choice** ends a take that is running and is one undo step, "Bars", as a clip preset is. It sets `Clip::bars` and nothing else.
+- **An empty pattern** takes a length too. Its slot is then in use (a chunk in the save), but it looks and reads as empty as long as it has no notes:
+  no handle, no light, "(empty)" after its name. The slot's hint says its length. The same now holds after Clear all.
+- **The toast** counts every note out of sight, and comes only when the change hid more than there were before.
+
+### Notes past the end: what I found
+
+One rule, in one place: `model::pastTheEnd (clip, note)`: the clip goes round, and the note starts at its end or later. (With the loop off, which only an old save can
+bring, such notes do play under Follow song, so there they are not hidden.)
+
+- **They were drawn, and could be hit.** The roll's content is wider than a short clip, and the painter, the press and the select box all took notes there. They now
+  leave them out: `RollPainter`, `NoteLayerCache` (the clip's end is part of its key), `RollGeometry::hitNote`, `BoxSelect`. A note that is still *selected* past the end
+  is the exception, drawn and held: Humanize or a drag can push it there, and one must be able to take it back.
+- **They were not quite silent.** The engine never started them, but `computeGlides` let the last notes before the end slide toward them (Auto Slide, or a drawn link),
+  and a hidden piece with Restart cut short the fade of the note before. Both are gone (`Glides.cpp`, `SnapshotCompiler.cpp`). **This is the one place where sound
+  can change:** a clip that already holds notes past its end, with one of these two. No render, hash or golden figure of the tests moved.
+- **Select all, the selection and recipes.** Select all takes only notes in sight. A shorter length, also by Undo or Redo, lets go of the notes it hides. A recipe with nothing
+  selected changed *all* notes, hidden ones too; now it leaves them. Clear all still clears everything.
+- **Left as they are:** a hidden note counts toward the 4,096, in the slot's hint, and for the greyed-out controls of the Sample and Shape tabs (a control may look
+  in use because of a note one cannot see). Divide with "Hold over the loop end" off may leave pieces past the end: its own toast says so, and they are now out of sight.
+- **Duplicate** puts the copy where the last selected note ends, not at the next bar. So the way to double a pattern works at once when the notes fill it, and
+  the README says so. Left as the prototype has it.
+
+### Earlier checks that changed
+
+- `Tests/ui/test_pattern_strip.cpp`: the status line without the bars ("Pattern 2, Refrain"), and the places now cover the Bars box too.

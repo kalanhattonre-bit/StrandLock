@@ -71,13 +71,13 @@ and your MIDI keyboard. Work through the steps in one project from step 2 on; so
    at once and in step with the song.
    **Does it play from there? Yes / No**
 
-10. **Drag a slot onto the track (1 minute).** Take slot 1 by its six small dots and drag it to an empty spot on the StrandLock track in Cubase.
+10. **Drag a slot onto the track (half a minute).** Take slot 1 by its six small dots and drag it to an empty spot on the StrandLock track in Cubase.
     *Look for:* a new part with one note, C-2, as long as the pattern.
     **Did Cubase take it? Yes / No**
 
-11. **The length of a pattern (no work, a decision).** A new pattern is always 4 bars. This version has no box to change that; only a clip preset or an
-    old save brings another length.
-    **Can the release go out like that? Yes / No**
+11. **The length of a pattern (half a minute).** Click slot 1. Set **BARS**, at the right end of the pattern strip, to 8, click **Select all**, then
+    **Duplicate**. Play again from the middle of the long C-2, as in step 9: with **Locked to the song**, that is where bar 5 of the pattern is now.
+    **Does bar 5 start the same music again? Yes / No**
 
 12. **Save and reopen (1 minute).** Load your own sound again with **Browse...**. Save the project, close it and open it again. Press Play. *Look for:* your
     sound, both patterns, the lines on the notes, and the **Shape** tab as you left it.
@@ -322,8 +322,8 @@ A few things to know first:
   Steps 8 and 9 ask for the cut count and for what you heard.
 
 1. **Install the new build** the same way as before (Getting the test build, at the top). On the Diagnostics tab,
-   the **StrandLock** line in the THIS COMPUTER box should end with "(test build: Tape, Voice, Cloud and Lock
-   engines)".
+   the **StrandLock** line in the THIS COMPUTER box should say "Test build 1.0.0" and, in brackets, the commit it was
+   built from.
 
 2. **The default sound, on Voice.** Add StrandLock to a new Instrument track. The strip shows "Saw that opens up"
    and the Engine is Voice. Play C3, then single notes up and down the keyboard, then a few chords. Does it sound
