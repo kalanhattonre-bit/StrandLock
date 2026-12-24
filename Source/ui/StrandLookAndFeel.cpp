@@ -1,5 +1,7 @@
 #include "StrandLookAndFeel.h"
 
+#include "host/KeyboardHandover.h"
+
 #include <cmath>
 
 namespace sl::ui
@@ -154,11 +156,14 @@ namespace sl::ui
 
     namespace
     {
-        /** Space on an open JUCE list: the list closes and nothing is picked. */
+        /** Space on an open JUCE list: the list closes and nothing is picked. With Keys off the key goes on to Cubase, and so do
+            the other keys a list has no use for (T1: the editor sees to it). */
         struct SpaceClosesTheList final : public juce::KeyListener
         {
             bool keyPressed (const juce::KeyPress& key, juce::Component*) override
             {
+                if (host::KeyboardHandover::offerListKey (key))
+                    return true;
                 if (! key.isKeyCode (juce::KeyPress::spaceKey))
                     return false;
                 juce::PopupMenu::dismissAllActiveMenus();

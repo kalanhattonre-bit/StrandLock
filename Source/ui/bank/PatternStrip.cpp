@@ -20,6 +20,8 @@ namespace sl::ui::bank
         constexpr int kSide = 8, kTop = 3, kSlotHeight = 26, kSlotGap = 3;
         constexpr int kControlsTop = 32, kControlHeight = 18, kGap = 5, kGroupGap = 14;
         constexpr int kZoneWidth = 62, kNameWidth = 170;
+        constexpr const char* kLowestC = "C-2 (lowest C)";   // T1: Kalan's first try used C2 (plan 7.14 decision 31)
+        constexpr int kLowestCWidth = 112;
         constexpr int kBarsWidth = 52, kBarsColumn = 8;    // the Bars box, and the numbers in one column of its menu
         constexpr int kLineHeight = 13;                    // a slot's two lines: the name, then the note and the handle
         constexpr int kHandleWidth = 18;
@@ -238,7 +240,7 @@ namespace sl::ui::bank
             juce::PopupMenu others;
             for (int c = 0; c <= model::kMaxTriggerZoneStart; c += 12)
             {
-                menu.addItem (c + 1, noteText (c));
+                menu.addItem (c + 1, c == 0 ? juce::String (kLowestC) : noteText (c));
                 juce::PopupMenu octave;
                 const int last = juce::jmin (c + 11, model::kMaxTriggerZoneStart);
                 for (int note = c + 1; note <= last; ++note)
@@ -404,12 +406,12 @@ namespace sl::ui::bank
         if (zoneStart != zoneShown)
         {
             zoneShown = zoneStart;
-            zone.setSelectedId (zoneStart + 1, juce::dontSendNotification);
+            resized();   // the box's words and its width (zoneShown)
             const auto first = noteText (zoneStart), last = noteText (zoneStart + model::kBankSlots - 1);
             triggered.setTooltip ("Triggered: the notes " + first + " to " + last + " on the Cubase track play patterns 1 to 16, each for as long as its note. "
                                   "Other notes are keys. Preview still plays the pattern you see, and trigger notes wait while it runs.");
             zone.setTooltip ("Trigger notes from: the Cubase note that plays pattern 1 (now " + first + "). The next 15 keys play patterns 2 to 16 (up to "
-                             + last + "). For Play on Triggered.");
+                             + last + "). For Play on Triggered. C-2 is Cubase's name for the lowest key, MIDI note 0. It is four octaves below C2.");
         }
 
         // the length of the pattern in the roll; one the menu does not have (an older save may hold up to 64) is shown all the same
@@ -586,14 +588,23 @@ namespace sl::ui::bank
         put (fromNote, fromNote.preferredWidth(), 0);
         put (locked, locked.preferredWidth(), kGroupGap);
         put (zoneLabel, zoneLabel.preferredWidth(), kGap);
-        put (zone, kZoneWidth, kGroupGap);
-
-        // its length at the right end, and before it the selected pattern's name, as much of it as there is room for
+        // the length at the right end, and before it the selected pattern's name, as much of it as there is room for
         const int right = getWidth() - kSide;
         barsBox.setBounds (right - kBarsWidth, kControlsTop, kBarsWidth, kControlHeight);
         const int label = barsLabel.preferredWidth();
         barsLabel.setBounds (barsBox.getX() - kGap - label, kControlsTop, label, kControlHeight);
         const int nameEnd = barsLabel.getX() - kGroupGap;
+
+        // the lowest key says what it is where the name keeps its room beside it
+        const bool wide = zoneShown == 0 && x + kLowestCWidth + kGroupGap + juce::jmin (status.preferredWidth(), 60) <= nameEnd;
+        if (zoneShown >= 0)
+        {
+            zone.setSelectedId (zoneShown + 1, juce::dontSendNotification);
+            if (zoneShown == 0 && ! wide)
+                zone.setText (noteText (0), juce::dontSendNotification);
+        }
+        put (zone, wide ? kLowestCWidth : kZoneWidth, kGroupGap);
+
         const int whole = status.preferredWidth(), w = juce::jmin (whole, nameEnd - x);
         status.setVisible (w >= juce::jmin (whole, 60));   // less than that says nothing
         status.setBounds (nameEnd - juce::jmax (0, w), kControlsTop, juce::jmax (0, w), kControlHeight);

@@ -32,6 +32,7 @@
 #include "ui/SoundBanner.h"
 #include "ui/Toast.h"
 #include "ui/LiveKeys.h"
+#include "ui/MessagePanel.h"
 #include "ui/roll/Inspector.h"
 #include "ui/roll/RollView.h"
 #include "ui/strip/WaveStrip.h"
@@ -96,8 +97,8 @@ namespace sl::ui
         void setKeysOn (bool on);
         void setUiScalePercent (int percent);
 
-        /** A key the editor received: the KeyRouter runs its shortcut on the roll (with Keys on). True when
-            StrandLock keeps the key; false sends it on to Cubase (every key with Keys off, Space and the number pad's 0 always). While a
+        /** A key the editor received: the KeyRouter runs its shortcut on the roll (with Keys off only Backspace and Delete). True
+            when StrandLock keeps the key; false sends it on to Cubase (Space and the number pad's 0 always). While a
             text box is typed in (isTyping), every key is the box's and nothing runs; while the Diagnostics tab hides
             the roll, no shortcut runs; with the right-click menu open, Escape closes it. */
         bool handleKey (const juce::KeyPress& key, bool keysOn);
@@ -108,6 +109,18 @@ namespace sl::ui
 
         /** A key went up (the editor's keyStateChanged). */
         void keyReleased();
+
+        /** The mouse was pressed somewhere in the window (T1): Ctrl+Z after a Backspace with Keys off is Cubase's again. */
+        void mousePressed() { keyRouter.mousePressed(); }
+
+        /** Ctrl+Z and Ctrl+Y are StrandLock's now: with Keys on, or right after a Backspace that took something away (T1). */
+        bool keepsUndo() const noexcept { return keyRouter.keepsUndo (keysOn); }
+
+        /** The question before Reset everything (T1, plan 7.14 decision 25). */
+        void askReset();
+
+        /** What to do with a sound out of Cubase's own library (T1, decision 29). */
+        void showLockedSoundHelp();
 
         /** The computer keys that play (M8.5). letGoKeys: the window lost the keyboard, or Keys went off. */
         LiveKeys& getLiveKeys() noexcept { return liveKeys; }
@@ -173,6 +186,8 @@ namespace sl::ui
         FlatButton& getDuplicateButton() noexcept { return duplicate; }
         FlatButton& getDeleteButton() noexcept { return deleteNotes; }
         FlatButton& getClearAllButton() noexcept { return clearAll; }
+        FlatButton& getResetButton() noexcept { return resetAll; }            // T1
+        MessagePanel& getMessagePanel() noexcept { return *messagePanel; }    // T1
         FlatButton& getClipPresetsButton() noexcept { return clipPresets; }   // M8 W2
         FlatButton& getKitsButton() noexcept { return kits; }                 // M8.5
         PresetMenus& getPresetMenus() noexcept { return *presets; }           // M8 W2
@@ -271,7 +286,7 @@ namespace sl::ui
         std::vector<std::unique_ptr<FlatButton>> subChips;  // Travel, Heads, Grain, Refresh
         std::unique_ptr<SampleGroup> sampleGroup;           // mode 8's wrap with the four chips
         Caption selInfo;
-        FlatButton selectAll, duplicate, deleteNotes, clearAll, clipPresets, kits;
+        FlatButton selectAll, duplicate, deleteNotes, clearAll, resetAll, clipPresets, kits;
         FlatButton freehandButton, linkButton, multiButton;
 
         // Tabs.
@@ -301,6 +316,7 @@ namespace sl::ui
         std::uint32_t uiStateSeen = 0;              // the imports the page has followed
         std::unique_ptr<SoundBanner> soundBanner;   // M7 V3
         std::unique_ptr<Toast> toast;
+        std::unique_ptr<MessagePanel> messagePanel;   // T1: over everything, under the toast
         KeyRouter keyRouter;
         LiveKeys liveKeys;   // M8.5
 

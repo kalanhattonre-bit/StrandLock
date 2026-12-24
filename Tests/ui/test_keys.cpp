@@ -1,5 +1,5 @@
-// Key routing (PLUGIN-PLAN 4 M4 "keys", 7.6 decision 3): with Keys off every key event returns false (it goes on to
-// Cubase) and runs nothing; with Keys on Space is never consumed, and the shortcuts (Undo, Redo, Delete, Select all,
+// Key routing (PLUGIN-PLAN 4 M4 "keys", 7.6 decision 3, 7.14 decisions 21 to 23): with Keys off every key event but Backspace and
+// Delete returns false (it goes on to Cubase) and runs nothing; with Keys on Space is never consumed, and the shortcuts (Undo, Redo, Delete, Select all,
 // Duplicate, the mode numbers 1 to 8, and the rest of the prototype's list) run only then.
 
 #include <juce_gui_basics/juce_gui_basics.h>
@@ -28,6 +28,7 @@ namespace
     {
         std::map<std::string, int> runs;
         std::vector<int> modes;
+        bool deletes = true;   // what deleteChosen answers: something went away
 
         ui::KeyActions actions()
         {
@@ -35,7 +36,7 @@ namespace
             auto count = [this] (const char* name) { return [this, name] { ++runs[name]; }; };
             a.undo = count ("undo");
             a.redo = count ("redo");
-            a.deleteSelection = count ("delete");
+            a.deleteChosen = [this] { ++runs["delete"]; return deletes; };
             a.selectAll = count ("select all");
             a.duplicate = count ("duplicate");
             a.copyLanes = count ("copy lanes");
@@ -91,22 +92,69 @@ namespace
     }
 }
 
-SL_TEST ("ui", keysOffPassEverything)
+SL_TEST ("ui", keysOffPassAllButDelete)
 {
-    section ("Keys: with Keys off every key event returns false (it goes on to Cubase) and runs nothing");
+    section ("Keys: with Keys off every key event but Backspace and Delete returns false (it goes on to Cubase) and runs nothing");
 
     Counter counter;
     const KeyRouter router (counter.actions());
-    int events = 0, kept = 0;
+    int events = 0, kept = 0, deletesKept = 0;
     for (const int code : allKeyCodes())
         for (const auto& mods : allMods())
         {
             ++events;
-            kept += router.route (juce::KeyPress (code, mods, 0), false) ? 1 : 0;
+            const bool isDelete = code == juce::KeyPress::deleteKey || code == juce::KeyPress::backspaceKey;
+            (isDelete ? deletesKept : kept) += router.route (juce::KeyPress (code, mods, 0), false) ? 1 : 0;
         }
     note (fmt ("%d key events (%zu keys x %zu modifier sets)", events, allKeyCodes().size(), allMods().size()));
-    check (events > 900 && kept == 0, fmt ("Keys off: %d of %d key events kept (0 expected)", kept, events));
-    check (counter.total() == 0, fmt ("Keys off: no shortcut ran (%d ran)", counter.total()));
+    check (events > 900 && kept == 0 && deletesKept == 2 * (int) allMods().size(),
+           fmt ("Keys off: %d of the other key events kept (0 expected), and Backspace and Delete always (%d of %d)", kept, deletesKept, 2 * (int) allMods().size()));
+    check (counter.total() == 2 && counter.runs["delete"] == 2, fmt ("Keys off: each of the two deleted once, nothing else ran (%d ran)", counter.total()));
+}
+
+SL_TEST ("ui", keysOffUndoAfterDelete)
+{
+    section ("Keys off: after a Backspace that took something away Ctrl+Z, Ctrl+Shift+Z and Ctrl+Y are StrandLock's, until another key or a press "
+             "of the mouse; a held Backspace deletes once; the Divide badge has its Backspace first (7.14 decisions 21 and 23)");
+
+    using M = juce::ModifierKeys;
+    const auto back = key (juce::KeyPress::backspaceKey), undo = key ('Z', M::commandModifier), redo = key ('Y', M::commandModifier),
+               shiftRedo = key ('Z', M::commandModifier | M::shiftModifier);
+    Counter c;
+    const KeyRouter r (c.actions());
+    const bool before = r.route (undo, false);
+    (void) r.route (back, false);
+    for (int i = 0; i < 9; ++i)   // its repeats
+        (void) r.route (back, false);
+    check (! before && c.runs["delete"] == 1 && c.runs["undo"] == 0, fmt ("Ctrl+Z before it is Cubase's; ten presses of a held Backspace delete %d time", c.runs["delete"]));
+    const bool ours = r.route (undo, false) && r.route (redo, false) && r.route (shiftRedo, false) && r.route (undo, false);
+    check (ours && c.runs["undo"] == 2 && c.runs["redo"] == 2 && r.keepsUndo (false), "after it Ctrl+Z, Ctrl+Y, Ctrl+Shift+Z and Ctrl+Z again run here");
+    const bool space = r.route (key (juce::KeyPress::spaceKey), false), after = r.route (undo, false);
+    check (! space && ! after && c.runs["undo"] == 2 && ! r.keepsUndo (false), "Space goes on to Cubase, and Ctrl+Z after it too");
+
+    r.keyReleased();
+    (void) r.route (back, false);
+    r.mousePressed();
+    check (c.runs["delete"] == 2 && ! r.route (undo, false), "let go, the next Backspace deletes again; after a press of the mouse Ctrl+Z is Cubase's");
+
+    Counter none;
+    none.deletes = false;
+    const KeyRouter r2 (none.actions());
+    check (r2.route (back, false) && none.runs["delete"] == 1 && ! r2.route (undo, false), "a Backspace that found nothing is kept all the same, and Ctrl+Z stays Cubase's");
+
+    Counter on;
+    const KeyRouter r3 (on.actions());
+    for (int i = 0; i < 5; ++i)
+        (void) r3.route (back, true);
+    check (on.runs["delete"] == 1, fmt ("Keys on: five presses of a held Backspace delete %d time", on.runs["delete"]));
+
+    Counter badgeCount;
+    auto withBadge = badgeCount.actions();
+    int badge = 0;
+    withBadge.divideKey = [&badge] (const juce::KeyPress& k) { badge += k.getKeyCode() == juce::KeyPress::backspaceKey ? 1 : 0; return k.getKeyCode() == juce::KeyPress::backspaceKey; };
+    const KeyRouter r4 (withBadge);
+    const bool both = r4.route (back, false) && r4.route (back, true) && ! r4.route (key ('4'), false);
+    check (both && badge == 2 && badgeCount.runs["delete"] == 0, "an open Divide badge takes Backspace with Keys off and on, and nothing is deleted; its digits are Cubase's with Keys off");
 }
 
 SL_TEST ("ui", keysOnNeverTakeSpace)
@@ -148,7 +196,7 @@ SL_TEST ("ui", keysOnNeverTakeSpace)
 
 SL_TEST ("ui", keysShortcutsOnlyWithKeysOn)
 {
-    section ("Keys: each shortcut runs its action once with Keys on, and never with Keys off");
+    section ("Keys: each shortcut runs its action once with Keys on, and never with Keys off, but for Backspace and Delete");
 
     struct Row
     {
@@ -193,7 +241,8 @@ SL_TEST ("ui", keysShortcutsOnlyWithKeysOn)
         const bool keptOff = routerOff.route (key (r.code, r.mods), false);
         const std::string want = r.action;
         const bool goesOn = r.code == juce::KeyPress::numberPad0;   // Cubase's Stop
-        bool ok = keptOn == ! goesOn && ! keptOff && off.total() == 0;
+        const bool deletes = want == "delete";                      // with Keys off too (T1)
+        bool ok = keptOn == ! goesOn && keptOff == deletes && off.total() == (deletes ? 1 : 0);
         if (want.empty())
             ok = ok && on.total() == 0;
         else if (want.rfind ("mode ", 0) == 0)
@@ -208,18 +257,18 @@ SL_TEST ("ui", keysShortcutsOnlyWithKeysOn)
     const int rowCount = (int) (sizeof (rows) / sizeof (rows[0]));
     note (fmt ("%d of %d keys as listed%s%s", right, rowCount, firstBad.empty() ? "" : "; first other: ", firstBad.c_str()));
     check (right == rowCount, "Undo, Redo, Delete, Select all, Duplicate, Copy and Paste lanes, Escape, Slide into, Nodes and the modes 1 to 9 and 0 each "
-                              "run once with Keys on and never with Keys off; other keys run nothing");
+                              "run once with Keys on, and with Keys off only Delete and Backspace; other keys run nothing");
 }
 
 SL_TEST ("ui", keysDriveTheRoll)
 {
-    section ("Keys: the shortcuts wired to the roll change the document only with Keys on");
+    section ("Keys: the shortcuts wired to the roll change the document only with Keys on (Delete with Keys off finds nothing selected here)");
 
     RollRig rig (*model::loadClipPreset ("strand-demo"));
     auto& g = rig.gestures();
     ui::KeyActions a;
     a.undo = [&rig] { rig.undo(); };
-    a.deleteSelection = [&g] { g.deleteSelection(); };
+    a.deleteChosen = [&g] { return g.deleteChosen().any(); };
     a.selectAll = [&g] { g.selectAll(); };
     a.duplicate = [&g] { g.duplicateSelection(); };
     a.setMode = [&g] (int m) { g.setMode (m); };

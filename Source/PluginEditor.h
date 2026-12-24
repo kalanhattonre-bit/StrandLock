@@ -1,6 +1,8 @@
 #pragma once
 
 #include "PluginProcessor.h"
+#include "host/CubaseDrop.h"
+#include "host/KeyboardHandover.h"
 #include "ui/MainView.h"
 #include "ui/StrandLookAndFeel.h"
 #include "ui/Theme.h"
@@ -15,11 +17,14 @@
     (its playhead), shows the sound loader's results as toasts, refreshes the roll and the Diagnostics page (15
     times a second) and frees the versions the audio thread no longer reads (10 times a second).
 
-    Keys: OFF, StrandLock never takes the keyboard (no component wants focus, and a click does not take it
-    from Cubase). ON, a click gives StrandLock the keyboard and it keeps the keys it receives, except Space
-    and the number pad's 0, which go on to Cubase. Every key that reaches the editor is recorded on the Diagnostics page.
+    Keys (T1, plan 7.14 decisions 22 to 24): a press anywhere in the window takes the keyboard, as in any plug-in. OFF,
+    StrandLock uses only Backspace and Delete (and Ctrl+Z right after them); every other key goes on to Cubase, and in the same
+    moment the keyboard goes back to the window of Cubase that had it (host/KeyboardHandover). ON, it keeps the keys it
+    receives, except Space and the number pad's 0, which go on to Cubase. Every key that reaches the editor is recorded on the
+    Diagnostics page.
     Drops: a sound file dropped anywhere on the window loads as the sound, rooted at C3 (sl-ui.js loadFile: the
-    first file dropped). Every drop, file or text, but a pattern dragged off its own handle (M8.5), is also recorded on the Diagnostics page (checklist step 6). */
+    first file dropped). A clip dragged out of Cubase arrives as text that names its file and its piece of it: the file loads
+    with the Region on that piece (T1, host/CubaseDrop); a sound out of Cubase's own library cannot, and a panel says what to do. Every drop, file or text, but a pattern dragged off its own handle (M8.5), is also recorded on the Diagnostics page (checklist step 6). */
 class StrandLockEditor final : public juce::AudioProcessorEditor,
                                public juce::FileDragAndDropTarget,
                                public juce::TextDragAndDropTarget,
@@ -35,6 +40,7 @@ public:
     bool keyPressed (const juce::KeyPress&) override;
     bool keyStateChanged (bool isKeyDown) override;
     void focusLost (juce::Component::FocusChangeType) override;
+    void mouseDown (const juce::MouseEvent&) override;
 
     bool isInterestedInFileDrag (const juce::StringArray& files) override;
     void fileDragEnter (const juce::StringArray& files, int x, int y) override;
@@ -83,6 +89,10 @@ private:
     void takeDisplayFrame();
     void applyLimits();
     void applyFocusRules();
+    void keepKeyboard();
+    bool takeListKey (const juce::KeyPress&);
+    void takeDrop (const sl::host::CubaseDrop&);
+    void loadDropped (const juce::File&);
     double desktopScale() const;
 
     StrandLockProcessor& proc;   // (AudioProcessorEditor already has a member named processor)
@@ -90,6 +100,8 @@ private:
     sl::ui::StrandLookAndFeel lookAndFeel;   // declared before the view so it outlives it
     sl::ui::MainView view;
     juce::TooltipWindow tooltips { this, 700 };
+    sl::host::KeyboardHandover keyboard { *this };
+    bool deleteKeyKept = false;   // Backspace or Delete went down here: its key up is not Cubase's either
 
     int uiScalePercent = 100;
     bool keysOn = false;

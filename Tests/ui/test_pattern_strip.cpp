@@ -457,7 +457,7 @@ SL_TEST ("ui", patternStripLabels)
             right += strip.getSlotNote (i) == cubaseName (zone + i) ? 1 : 0;
         return right;
     };
-    check (labels (0) == 16 && strip.getSlotNote (0) == "C-2" && strip.getSlotNote (15) == "D#-1" && box.getText() == "C-2", "a new instance: C-2 to D#-1");
+    check (labels (0) == 16 && strip.getSlotNote (0) == "C-2" && strip.getSlotNote (15) == "D#-1" && box.getText() == "C-2 (lowest C)", "a new instance: C-2 to D#-1");
 
     int ok = 0, tried = 0;
     for (const int zone : { 12, 36, 41, 60, 112, 1 })

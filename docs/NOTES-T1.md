@@ -58,6 +58,13 @@ and what the next one must know.
 
 ## T1-C Window
 
+### Progress
+
+- Done (first build running): the keys (KeyboardHandover, KeyRouter, the editor), Reset everything (button, question, processor,
+  undo), the trigger notes' words, the reader of Cubase's drops and the load of a clip's piece.
+- In progress: tests for each of them.
+- Next: pictures, README and release notes, rebase, merge.
+
 ## Fix
 
 ## For the architect

@@ -568,8 +568,8 @@ SL_TEST ("ui", rollLiveKeys)
     const bool offA = editor.keyPressed (key ('A', M::commandModifier));
     const bool off3 = editor.keyPressed (key ('3'));
     const bool offDelete = editor.keyPressed (key (juce::KeyPress::deleteKey));
-    check (! offA && ! off3 && ! offDelete && view.getMode() == 1 && doc.rollState().selected.empty() && doc.current() == clip0,
-           "Keys off: Ctrl+A, 3 and Delete go on to Cubase and change nothing");
+    check (! offA && ! off3 && offDelete && view.getMode() == 1 && doc.rollState().selected.empty() && doc.current() == clip0,
+           "Keys off: Ctrl+A and 3 go on to Cubase; Delete stays here (T1), and with nothing selected changes nothing");
 
     editor.setKeysOn (true);
     const bool on3 = editor.keyPressed (key ('3'));

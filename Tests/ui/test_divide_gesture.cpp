@@ -418,7 +418,7 @@ namespace
 
 SL_TEST ("ui", divideKeysInTheEditor)
 {
-    section ("Divide's keys in the editor: the badge's with Keys on, all Cubase's with Keys off; the number box");
+    section ("Divide's keys in the editor: the badge's with Keys on, all but Backspace Cubase's with Keys off; the number box");
 
     EditorRig r (threeNotes());
     const auto clip0 = r.doc().current();
@@ -434,14 +434,16 @@ SL_TEST ("ui", divideKeysInTheEditor)
             kept += r.key (code, mods) ? 1 : 0;
             ++events;
         }
-    for (const int code : { juce::KeyPress::returnKey, juce::KeyPress::escapeKey, juce::KeyPress::backspaceKey, juce::KeyPress::deleteKey,
-                            juce::KeyPress::numberPad7, juce::KeyPress::numberPad0 })
+    for (const int code : { juce::KeyPress::returnKey, juce::KeyPress::escapeKey, juce::KeyPress::numberPad7, juce::KeyPress::numberPad0 })
     {
         kept += r.key (code) ? 1 : 0;
         ++events;
     }
     check (shown && kept == 0 && r.open() && r.count() == 5 && r.doc().current() == clip0 && r.view().getMode() == 1,
            fmt ("Keys off: %d of %d key presses kept (0) while the badge shows; the count stays 5, the mode Build", kept, events));
+    // T1 (7.14 decision 21): but Backspace, which is the badge's while it shows, and deletes nothing
+    const bool backKept = r.key (juce::KeyPress::backspaceKey);
+    check (backKept && r.open() && r.count() == 1 && r.doc().current() == clip0, fmt ("Keys off: Backspace takes the badge's digit away (count %d) and no note", r.count()));
 
     // the number box, which needs no Keys: Enter divides
     r.roll().getDivideBadge().type ("24");

@@ -31,6 +31,8 @@ StrandLockEditor::StrandLockEditor (StrandLockProcessor& p)
 {
     setLookAndFeel (&lookAndFeel);
     addAndMakeVisible (view);
+    view.addMouseListener (this, true);   // every press in the window (mouseDown)
+    keyboard.onListKey = [this] (const juce::KeyPress& key) { return takeListKey (key); };
 
     // The person's own UI Scale wins; else this project's copy (UIST); else 100 %.
     auto& settings = proc.getUserSettings();
@@ -62,6 +64,8 @@ StrandLockEditor::StrandLockEditor (StrandLockProcessor& p)
 StrandLockEditor::~StrandLockEditor()
 {
     stopTimer();
+    keyboard.onListKey = nullptr;
+    view.removeMouseListener (this);
     setLookAndFeel (nullptr);
 }
 
@@ -151,42 +155,92 @@ void StrandLockEditor::setKeysOn (bool on)
 
 void StrandLockEditor::applyFocusRules()
 {
-    // No control ever holds the keyboard; the editor itself does, and only while Keys is on.
+    // No control ever holds the keyboard; the editor itself does, after a press anywhere in the window, with Keys on and off
+    // (T1). With Keys off it goes back to Cubase at the first key that is not StrandLock's (keyPressed).
     stopWantingFocus (*this);
-    setWantsKeyboardFocus (keysOn);
-    setMouseClickGrabsKeyboardFocus (keysOn);
+    setWantsKeyboardFocus (true);
+    setMouseClickGrabsKeyboardFocus (true);
+}
 
-    // Keys off: a click on StrandLock should not take the keyboard from Cubase at all. The host's window for
-    // the editor is the top-level component; when it does not grab focus on a click, Windows does not
-    // activate it (WM_MOUSEACTIVATE answers MA_NOACTIVATE), so Space, 1-8 and the rest stay with Cubase.
-    if (auto* top = getTopLevelComponent(); top != nullptr && top != this)
-        top->setMouseClickGrabsKeyboardFocus (keysOn);
+void StrandLockEditor::keepKeyboard()
+{
+    // Who had the keyboard before StrandLock is remembered here, 30 times a second. And while Windows gives StrandLock's window
+    // the keyboard, the editor must be the one that hears it: after a text box closed nobody might, and then a Backspace would go
+    // past StrandLock to Cubase.
+    keyboard.look();
+    if (juce::Component::getCurrentlyFocusedComponent() == nullptr && juce::Component::getCurrentlyModalComponent() == nullptr
+        && isShowing() && keyboard.isOurs())
+        grabKeyboardFocus();
+}
 
-    if (! keysOn && hasKeyboardFocus (true))
-        giveAwayKeyboardFocus();
+bool StrandLockEditor::takeListKey (const juce::KeyPress& key)
+{
+    // A drop-down list is open, and JUCE keeps every key for it. With Keys off the arrows, Return and Escape work in the list,
+    // as in any; Backspace and Delete do nothing; every other key closes it and goes on to Cubase, with the keyboard.
+    if (keysOn)
+        return false;
+    using K = juce::KeyPress;
+    for (const int code : { K::upKey, K::downKey, K::leftKey, K::rightKey, K::returnKey, K::escapeKey })
+        if (key.isKeyCode (code))
+            return false;
+    if (key.isKeyCode (K::backspaceKey) || key.isKeyCode (K::deleteKey))
+        return true;
+    juce::PopupMenu::dismissAllActiveMenus();
+    keyboard.passOn (key);
+    keyboard.handBack();
+    return true;
 }
 
 void StrandLockEditor::parentHierarchyChanged()
 {
     applyFocusRules();
+    keyboard.look();
+}
+
+void StrandLockEditor::mouseDown (const juce::MouseEvent&)
+{
+    view.mousePressed();
 }
 
 bool StrandLockEditor::keyPressed (const juce::KeyPress& key)
 {
     proc.getDiag().keyReceived (key.getTextDescription(), keysOn);
 
-    // The KeyRouter (M4): with Keys off every key goes on to Cubase and nothing runs; with Keys on StrandLock keeps
-    // the keys it receives and runs its shortcuts on the roll (Ctrl+Z, Delete, 1 to 9 ...), except Space (play
-    // and stop) and the number pad's 0 (stop), which go on to Cubase.
-    return view.handleKey (key, keysOn);
+    // The KeyRouter (M4, T1): with Keys off only Backspace and Delete are StrandLock's (and Ctrl+Z right after them); with Keys
+    // on StrandLock keeps the keys it receives and runs its shortcuts on the roll (Ctrl+Z, Delete, 1 to 9 ...), except Space
+    // (play and stop) and the number pad's 0 (stop), which go on to Cubase.
+    const bool kept = view.handleKey (key, keysOn);
+
+    // Keys off: JUCE passes this key on to Cubase, and the ones after it go there straight away (decision 22). A modifier alone
+    // never comes here.
+    if (! kept && ! keysOn)
+        keyboard.handBack();
+    return kept;
 }
 
 bool StrandLockEditor::keyStateChanged (bool isKeyDown)
 {
-    // A key went up: a B that was held may toggle Slide into again (its repeats do not; fix pass F4). The key itself
-    // goes on as before (false: StrandLock keeps no key going up).
-    if (! isKeyDown)
-        view.keyReleased();
+    using Keyboard = sl::host::KeyboardHandover;
+    if (isKeyDown)
+    {
+        // Windows sends a key twice: as the key, and then as the character it types. JUCE runs keyPressed on the character, so it
+        // would pass the key itself on to Cubase before StrandLock has said that it keeps it. Backspace and Delete would delete a
+        // part of the project, and Ctrl+Z would undo something there (decision 23).
+        if (view.isTyping())
+            return false;
+        const bool deletes = Keyboard::isBackspaceOrDeleteDown();
+        deleteKeyKept = deleteKeyKept || deletes;
+        return deletes || (view.keepsUndo() && Keyboard::isUndoOrRedoDown());
+    }
+
+    // A key went up: a B that was held may toggle Slide into again (its repeats do not; fix pass F4). The key itself goes on as
+    // before (false), but for a Backspace or Delete that went down here.
+    view.keyReleased();
+    if (deleteKeyKept && ! Keyboard::isBackspaceOrDeleteDown())
+    {
+        deleteKeyKept = false;
+        return true;
+    }
     return false;
 }
 
@@ -194,11 +248,19 @@ void StrandLockEditor::focusLost (juce::Component::FocusChangeType)
 {
     // sl-ui.js's window blur: the computer keys held down are let go (their key up goes elsewhere now)
     view.letGoKeys();
+    view.keyReleased();
+    deleteKeyKept = false;
 }
 
 //==================================================================================================
 // Drops: a sound file loads as the sound (sl-ui.js: the first file dropped, rooted at C3), a .json or .txt file as a
 // prototype save, a .slsound or .slclip as that preset (M8 W2), a .slkit as that kit (M8.5); the Diagnostics page records every drop (checklist step 6).
+// T1 (plan 7.14 decisions 27 to 30): what Cubase hands over, as files or as text, is read by host/CubaseDrop.
+
+namespace
+{
+    constexpr const char* kLockedOverlay = "This sound is locked inside Cubase's library: drop it to see how to bring it in";
+}
 
 bool StrandLockEditor::isInterestedInFileDrag (const juce::StringArray& files)
 {
@@ -209,7 +271,9 @@ bool StrandLockEditor::isInterestedInFileDrag (const juce::StringArray& files)
 void StrandLockEditor::fileDragEnter (const juce::StringArray& files, int, int)
 {
     const auto first = files.isEmpty() ? juce::String() : files[0].toLowerCase();
-    if (first.endsWith (".slsound") || first.endsWith (".slclip"))
+    if (sl::host::isLockedSound (first))
+        view.showDropOverlay (true, kLockedOverlay);
+    else if (first.endsWith (".slsound") || first.endsWith (".slclip"))
         view.showDropOverlay (true, "Drop the preset to load it");
     else if (first.endsWith (".slkit"))
         view.showDropOverlay (true, "Drop the kit to load it: it replaces the whole instrument");
@@ -230,25 +294,64 @@ void StrandLockEditor::filesDropped (const juce::StringArray& files, int, int)
     proc.getDiag().filesDropped (files);
     if (! files.isEmpty())
     {
-        // juce::File asserts on a relative path; a host could drop one, and it cannot be loaded anyway.
-        if (juce::File::isAbsolutePath (files[0]))
-        {
-            // M8 W2: a preset or a prototype save by its extension, else a sound file.
-            const juce::File file (files[0]);
-            if (! view.takeDroppedFile (file))
-                view.getStrip().loadFile (file);
-        }
-        else
-            view.showToast ("Could not read that file as sound");
+        sl::host::CubaseDrop drop;
+        drop.kind = sl::host::isLockedSound (files[0]) ? sl::host::CubaseDrop::Kind::locked : sl::host::CubaseDrop::Kind::file;
+        drop.path = files[0];
+        takeDrop (drop);
     }
     refreshNow();
 }
 
+void StrandLockEditor::loadDropped (const juce::File& file)
+{
+    // M8 W2: a preset or a prototype save by its extension, else a sound file.
+    if (! view.takeDroppedFile (file))
+        view.getStrip().loadFile (file);
+}
+
+void StrandLockEditor::takeDrop (const sl::host::CubaseDrop& drop)
+{
+    using Kind = sl::host::CubaseDrop::Kind;
+    view.getMessagePanel().close();   // what it said was about something else
+    switch (drop.kind)
+    {
+        case Kind::locked:
+            view.showLockedSoundHelp();
+            break;
+
+        case Kind::noFile:
+            view.showToast ("Cubase sent a clip without a file" + (drop.name.isNotEmpty() ? ": " + drop.name : juce::String()), 5000);
+            break;
+
+        case Kind::file:
+        {
+            // juce::File asserts on a relative path; a host could drop one, and it cannot be loaded anyway.
+            const bool whole = sl::host::isWholePath (drop.path) && juce::File::isAbsolutePath (drop.path);
+            if (! whole || ! juce::File (drop.path).existsAsFile())
+                view.showToast ("Cubase named a file that is not there: " + sl::host::fileNameOf (drop.path), 5000);
+            else if (! drop.isClip)
+                loadDropped (juce::File (drop.path));
+            else
+                (void) proc.loadSoundClip (juce::File (drop.path), sl::host::clipPieceOf (drop));
+            break;
+        }
+
+        case Kind::unknown:
+            view.openTab (sl::ui::MainView::diagTab);
+            view.showToast ("Got text that names no sound: the Diagnostics page shows it", 4000);
+            break;
+    }
+}
+
 bool StrandLockEditor::isInterestedInTextDrag (const juce::String&) { return true; }
 
-void StrandLockEditor::textDragEnter (const juce::String&, int, int)
+void StrandLockEditor::textDragEnter (const juce::String& text, int, int)
 {
-    view.showDropOverlay (true, "Drop it: the Diagnostics page shows the text that arrived");
+    using Kind = sl::host::CubaseDrop::Kind;
+    const auto kind = sl::host::readDroppedText (text).kind;
+    view.showDropOverlay (true, kind == Kind::locked ? juce::String (kLockedOverlay)
+                              : kind == Kind::unknown ? juce::String ("Drop it: the Diagnostics page shows the text that arrived")
+                                                      : juce::String ("Drop it to load the sound"));
 }
 
 void StrandLockEditor::textDragExit (const juce::String&)
@@ -260,8 +363,7 @@ void StrandLockEditor::textDropped (const juce::String& text, int, int)
 {
     view.showDropOverlay (false);
     proc.getDiag().textDropped (text);
-    view.openTab (sl::ui::MainView::diagTab);
-    view.showToast ("Got text, not a file: see the Diagnostics page");
+    takeDrop (sl::host::readDroppedText (text));
     refreshNow();
 }
 
@@ -319,6 +421,7 @@ void StrandLockEditor::timerCallback()
     // 30 Hz: the controls and the heads, and what Rec and MIDI Learn heard (M8 W3); 15 Hz: the rest of the page; 10 Hz: free
     // old versions (plan 1.3).
     ++ticks;
+    keepKeyboard();
     proc.hearAudioThread();
     if (ticks % 2 == 0)
     {

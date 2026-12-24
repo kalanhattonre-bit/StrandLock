@@ -530,20 +530,23 @@ SL_TEST ("ui", editorTabsBoundToParameters)
 
 SL_TEST ("ui", editorKeysSwitch)
 {
-    section ("Editor: Keys off never takes the keyboard; on takes it when clicked; Space and the number pad's 0 always go to Cubase");
+    section ("Editor: a click takes the keyboard, with Keys on and off (T1); Keys off uses only Backspace and Delete; Space and the number pad's 0 always go to Cubase");
 
     StrandLockProcessor proc;
     resetUserSettings (proc);
     StrandLockEditor editor (proc);
     const auto keysSeen = [&proc] { return proc.getDiag().snapshot().keys; };
 
-    check (! editor.isKeysOn() && ! editor.getWantsKeyboardFocus() && ! editor.getMouseClickGrabsKeyboardFocus() && focusWanters (editor) == 0,
-           fmt ("Keys starts off: neither the editor nor any of its %d controls wants the keyboard (%d do)",
+    check (! editor.isKeysOn() && editor.getWantsKeyboardFocus() && editor.getMouseClickGrabsKeyboardFocus() && focusWanters (editor) == 0,
+           fmt ("Keys starts off: the editor takes the keyboard when clicked, and none of its %d controls does (%d do)",
                 (int) editor.getNumChildComponents(), focusWanters (editor)));
+    const bool backOff = editor.keyPressed (juce::KeyPress (juce::KeyPress::backspaceKey)), deleteOff = editor.keyPressed (juce::KeyPress (juce::KeyPress::deleteKey));
+    check (backOff && deleteOff, "off: Backspace and Delete are kept, also with nothing selected");
 
     const bool aOff = editor.keyPressed (juce::KeyPress ('a'));
     const bool spaceOff = editor.keyPressed (juce::KeyPress (juce::KeyPress::spaceKey));
     auto keys = keysSeen();
+    keys.erase (keys.begin(), keys.begin() + std::min<std::ptrdiff_t> (2, (std::ptrdiff_t) keys.size()));   // the two above
     check (! aOff && ! spaceOff && keys.size() == 2 && ! keys[0].keysSwitchOn && ! keys[1].keysSwitchOn,
            fmt ("off: a key that reaches it anyway is recorded (%d) and left for Cubase", (int) keys.size()));
 
@@ -556,6 +559,7 @@ SL_TEST ("ui", editorKeysSwitch)
     const bool undoOn = editor.keyPressed (juce::KeyPress ('z', juce::ModifierKeys::ctrlModifier, 0));
     const bool spaceOn = editor.keyPressed (juce::KeyPress (juce::KeyPress::spaceKey));
     keys = keysSeen();
+    keys.erase (keys.begin(), keys.begin() + std::min<std::ptrdiff_t> (2, (std::ptrdiff_t) keys.size()));
     check (aOn && undoOn && ! spaceOn && keys.size() == 5 && keys[2].keysSwitchOn && keys[4].keysSwitchOn,
            fmt ("on: A and Ctrl+Z are kept, Space still goes to Cubase, all recorded (%d keys)", (int) keys.size()));
     check (keys.size() == 5 && keys[3].key.containsIgnoreCase ("Z") && keys[4].key.containsIgnoreCase ("space"),
@@ -575,7 +579,7 @@ SL_TEST ("ui", editorKeysSwitch)
         check (next.isKeysOn() && next.getWantsKeyboardFocus(), "a new window starts with Keys on");
     }
     editor.setKeysOn (false);
-    check (! editor.getWantsKeyboardFocus() && ! proc.getUserSettings().keysDefault(), "Keys off again");
+    check (editor.getWantsKeyboardFocus() && ! editor.keyPressed (juce::KeyPress ('a')) && ! proc.getUserSettings().keysDefault(), "Keys off again");
     resetUserSettings (proc);
 }
 

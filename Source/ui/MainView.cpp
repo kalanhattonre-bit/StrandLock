@@ -5,6 +5,7 @@
 #include "core/Music.h"
 #include "core/Version.h"
 #include "doc/CommandQueue.h"
+#include "host/KeyboardHandover.h"
 #include "params/ParamIds.h"
 #include "ui/Logo.h"
 #include "ui/PresetMenus.h"
@@ -55,6 +56,8 @@ namespace sl::ui
 
         // The clear button's two words (sl-ui.js: the first click arms it)
         constexpr const char* kClearAll = "Clear all";
+        constexpr const char* kResetAll = "Reset everything";
+        constexpr const char* kResetAllShort = "Reset all";   // where the whole words do not fit
         constexpr const char* kClickAgain = "Click again";   // short: at 900 px its neighbours leave no room for more (M8.6)
         constexpr const char* kClearAllTip = "Remove every note (click twice)";
         constexpr const char* kClickAgainTip = "Click again to remove every note";
@@ -247,6 +250,7 @@ namespace sl::ui
           duplicate (t, "Duplicate"),
           deleteNotes (t, "Delete"),
           clearAll (t, kClearAll),
+          resetAll (t, kResetAll),
           clipPresets (t, "Clip presets", FlatButton::Icon::notes),
           kits (t, "Kits", FlatButton::Icon::folder),
           freehandButton (t, "Freehand"),
@@ -275,7 +279,8 @@ namespace sl::ui
         redoButton.onClick = [this] { roll.redo(); };
         themeButton.setTooltip ("Dark or light (remembered for every project)");
         themeButton.onClick = [this] { if (onThemeToggle) onThemeToggle(); };
-        keysButton.setTooltip ("Computer keyboard. Off: every key goes to Cubase. On: StrandLock takes the keys when you click it (never Space, nor the number pad's 0).");
+        keysButton.setTooltip ("Computer keyboard. Off: only Backspace and Delete work in StrandLock, every other key goes to Cubase. "
+                               "On: StrandLock takes the keys when you click it (never Space, nor the number pad's 0).");
         keysButton.onClick = [this]
         {
             if (onKeysToggle)
@@ -284,7 +289,7 @@ namespace sl::ui
             if (keysOn)
                 showToast ("Keys on: A to K play notes, Z / X change octave, 1 to 9 and 0 change mode, Ctrl+Z undo. Space and the number pad's 0 still go to Cubase.", 4500);
             else
-                showToast ("Keys off: every key goes to Cubase");
+                showToast ("Keys off: Backspace and Delete still delete here. Every other key goes to Cubase.", 3500);
         };
         for (int i = 0; i < (int) gridSteps.size(); ++i)
             gridBox.addItem (kGridNames[i], i + 1);
@@ -315,7 +320,7 @@ namespace sl::ui
         selectAll.onClick = [this] { roll.selectAll(); };
         duplicate.setTooltip ("Duplicate the selected notes (Ctrl+D while Keys is on)");
         duplicate.onClick = [this] { roll.duplicate(); };
-        deleteNotes.setTooltip ("Delete the selected notes (Delete while Keys is on)");
+        deleteNotes.setTooltip ("Delete the selected notes (Backspace or Delete)");
         deleteNotes.onClick = [this] { roll.deleteSelection(); };
         clearAll.setTooltip (kClearAllTip);
         clearAll.onClick = [this]
@@ -334,6 +339,8 @@ namespace sl::ui
             layoutSelectionRow();
             repaint (selRowArea);
         };
+        resetAll.setTooltip ("Reset everything: the whole instrument as StrandLock starts. It asks first, and Undo brings it all back");
+        resetAll.onClick = [this] { askReset(); };
         freehandButton.setTooltip ("Paint the active lane of the selected note by hand");
         freehandButton.onClick = [this] { roll.toggleFreehand(); };
         linkButton.setTooltip ("Make the selected note slide into the next note you click (or Shift+click it)");
@@ -502,6 +509,8 @@ namespace sl::ui
         uiStateSeen = p.getUiStateChanges();
         addChildComponent (presets->getSaveBox());
         presets->getSaveBox().onOpened = [this] { placeToast(); };
+        messagePanel = std::make_unique<MessagePanel> (t);
+        addChildComponent (*messagePanel);
         toast = std::make_unique<Toast> (t);
         addChildComponent (*toast);
         addChildComponent (hintBar.getHover());
@@ -510,7 +519,19 @@ namespace sl::ui
         KeyActions keys;
         keys.undo = [this] { roll.undo(); };
         keys.redo = [this] { roll.redo(); };
-        keys.deleteSelection = [this] { (void) roll.deleteChosen(); };   // T1: the nodes, else the notes (7.14 decision 21)
+        keys.deleteChosen = [this]   // T1: the nodes, else the notes (7.14 decision 21)
+        {
+            const auto gone = roll.deleteChosen();
+            if (gone.any() && ! keysOn)
+            {
+                // with Keys off nothing else says that Ctrl+Z works here now (decision 23)
+                const bool nodes = gone.nodes > 0;
+                const int n = nodes ? gone.nodes : gone.notes;
+                const juce::String what = n == 1 ? juce::String (nodes ? "Node" : "Note") : juce::String (n) + (nodes ? " nodes" : " notes");
+                showToast (what + " deleted. Ctrl+Z brings " + (n == 1 ? "it" : "them") + " back.", 3500);
+            }
+            return gone.any();
+        };
         keys.selectAll = [this] { roll.selectAll(); };
         keys.duplicate = [this] { roll.duplicate(); };
         keys.copyLanes = [this] { roll.copyLanes(); };
@@ -868,6 +889,9 @@ namespace sl::ui
         for (int i = 0; i < 4; ++i)
             if (ui.subLane == core::laneInfo (core::kSampleLanes[i]).code)
                 subLane = i;
+        roll.followUiState();         // T1: the zoom, the scroll, Each note or Across, and the lanes Copy takes, for Reset everything
+        strip.followUiState();
+        copyPaste->followUiState();
         roll.setGrid ((double) ui.gridBeats);
         for (int i = 0; i < (int) gridSteps.size(); ++i)
             if (juce::exactlyEqual (gridSteps[(std::size_t) i], roll.getGrid()))
@@ -894,6 +918,10 @@ namespace sl::ui
         if (isTyping())
             return true;
 
+        // T1: an open question or help is closed by Escape, with Keys on and off. Nothing behind it takes a key meanwhile.
+        if (messagePanel->isOpen())
+            return messagePanel->takeKey (key) || KeyRouter::keeps (key, keysNow);
+
         // With the right-click menu open, Escape closes it and keeps the selection (sl-ui.js's first key rule).
         if (keysNow && roll.isMenuOpen() && key.isKeyCode (juce::KeyPress::escapeKey))
         {
@@ -911,8 +939,33 @@ namespace sl::ui
 
     void MainView::keyReleased()
     {
-        keyRouter.keyReleased();
+        // another key went up while Backspace is still down: its next press is a repeat all the same
+        if (! host::KeyboardHandover::isBackspaceOrDeleteDown())
+            keyRouter.keyReleased();
         liveKeys.checkHeld();
+    }
+
+    void MainView::askReset()
+    {
+        MessagePanel::Message m;
+        m.title = "Reset everything?";
+        m.lines.add ("All 16 patterns, the sound and every setting go back to how StrandLock starts. Undo brings it all back.");
+        m.doIt = "Reset everything";
+        m.close = "Cancel";
+        m.onDoIt = [this] { processor.resetEverything(); };
+        messagePanel->open (std::move (m));
+    }
+
+    void MainView::showLockedSoundHelp()
+    {
+        MessagePanel::Message m;
+        m.title = "This sound is locked inside Cubase's own library";
+        m.lines.add ("Cubase gives other plug-ins only its name. To use it:");
+        m.lines.add ("1.  Drag it onto an audio track.");
+        m.lines.add ("2.  Select it there and choose Audio > Bounce Selection, then Replace.");
+        m.lines.add ("3.  Drag it from the track into StrandLock.");
+        m.close = "OK";
+        messagePanel->open (std::move (m));
     }
 
     void MainView::disarmClear()
@@ -1188,7 +1241,29 @@ namespace sl::ui
                                           (int) std::ceil (Theme::textWidth (selInfo.getFont(), "4096 notes selected")) + 2);
         selInfo.setBounds (x, cy - 9, infoWidth, 18);
         x = selInfo.getRight() + kGap;
-        for (auto* b : { &selectAll, &duplicate, &deleteNotes, &clearAll })
+        // T1: Reset everything, right after Clear all. In a narrow window it says "Reset all" and the row's buttons stand a little
+        // closer; while Clear all asks for its second click there may be no room for it at all, and it waits those 2.5 s.
+        FlatButton* const mine[] = { &selectAll, &duplicate, &deleteNotes, &clearAll, &resetAll, &clipPresets, &kits };
+        const auto wanted = [&]
+        {
+            int w = 0;
+            for (auto* b : mine)
+                w += b->preferredWidth() + kGap;
+            for (auto* b : { &multiButton, &linkButton, &freehandButton, &nodesButton })
+                w += b->preferredWidth() + kGap;
+            return w + kGap;   // the line
+        };
+        const int room1 = row1.getRight() - x;
+        for (auto* b : mine)
+            b->setPadX (7.0f);
+        resetAll.setButtonText (kResetAll);
+        if (wanted() > room1)
+            resetAll.setButtonText (kResetAllShort);
+        if (wanted() > room1)
+            for (auto* b : mine)
+                b->setPadX (4.0f);
+        resetAll.setVisible (wanted() <= room1);
+        for (auto* b : { &selectAll, &duplicate, &deleteNotes, &clearAll, &resetAll })
         {
             const int w = b->preferredWidth();
             b->setBounds (x, cy - kItemHeight / 2, w, kItemHeight);
@@ -1248,6 +1323,8 @@ namespace sl::ui
 
     void MainView::resized()
     {
+        if (messagePanel != nullptr)
+            messagePanel->setBounds (getLocalBounds());
         auto area = getLocalBounds().withTrimmedLeft (kSideMargin).withTrimmedRight (kSideMargin)
                                     .withTrimmedTop (kTopMargin).withTrimmedBottom (kTopMargin);
         card = area;
