@@ -2,12 +2,15 @@
 
 // Sound and clip presets (U4; sl-model.js "presets"). A sound preset is the sample, engine, Sample settings
 // and macros, and never touches a clip; a clip preset is bars and notes, and never touches the instrument.
-// The 12 clip preset builders are ported line by line (PLUGIN-PLAN 1.2); model/presets.json checks every node.
+// The first 8 sound and 12 clip presets are the prototype's, ported line by line (PLUGIN-PLAN 1.2); model/presets.json checks every
+// node. The 12 sound and 6 clip presets after them are StrandLock's own (M9, 7.13 decision 7). Both lists are frozen by the first
+// release: new ones are added at the end.
 
 #include "Clip.h"
 
 #include "core/Inst.h"
 
+#include <cstddef>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -15,6 +18,9 @@
 
 namespace sl::model
 {
+    /** How many of each list, from its start, are the prototype's. The parity tests hold exactly those to its bytes. */
+    inline constexpr std::size_t kPrototypeSoundPresets = 8, kPrototypeClipPresets = 12;
+
     struct SoundPreset
     {
         const char* id;
@@ -23,7 +29,7 @@ namespace sl::model
         core::InstPatch inst;       // the preset's own patch
     };
 
-    /** SLModel.SOUND_PRESETS, in menu order. */
+    /** SLModel.SOUND_PRESETS, then StrandLock's own, in menu order. */
     const std::vector<SoundPreset>& soundPresets();
 
     /** SOUND_BASE: STRAIGHT's Sample settings, the full Region and centred macros. */
@@ -51,7 +57,7 @@ namespace sl::model
     /** SLModel.strandDemo (): v3's demo with v3's nodes, ids sd-1 .. sd-26. */
     ClipPreset strandDemo();
 
-    /** SLModel.CLIP_PRESETS (clipPresetList ()), built once, in menu order. */
+    /** SLModel.CLIP_PRESETS (clipPresetList ()), then StrandLock's own, built once, in menu order. */
     const std::vector<ClipPreset>& clipPresets();
 
     /** SLModel.loadClipPreset (id): a fresh clip (normalizeClip of the preset's bars and notes), found by id or by

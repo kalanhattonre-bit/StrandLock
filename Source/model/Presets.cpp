@@ -7,6 +7,7 @@
 #include "Tools.h"
 
 #include <algorithm>
+#include <array>
 #include <deque>
 #include <initializer_list>
 #include <iterator>
@@ -37,6 +38,14 @@ namespace sl::model
 
     namespace
     {
+        /** Centred macros, but for Tone (macro 7): a key's filter then stands at 1 + (tone - 0.5). */
+        std::array<double, core::kNumMacros> toneMacro (double tone)
+        {
+            auto m = core::defaultInst().macros;
+            m[6] = tone;
+            return m;
+        }
+
         std::vector<SoundPreset> makeSoundPresets()
         {
             std::vector<SoundPreset> list;
@@ -84,6 +93,229 @@ namespace sl::model
                 p.engine = Engine::cloud;
                 p.lock = true;
                 p.grainLock = 4.0;
+            }
+
+            //--------------------------------------------------------------------------------------
+            // StrandLock's own (M9, 7.13 decision 7), after the prototype's eight, which stay as they are.
+            // The macros stay in the middle but Tone, which sets where a preset's filter stands: a key's own Tone
+            // is fully open, and the Tone lane moves on from there. Auto Gain is always on.
+
+            // Four detuned saws behind a soft filter, in slowly and out slowly: chords under a voice.
+            {
+                auto& p = add ("verse-pad", "Warm pad for a verse", "saw");
+                p.engine = Engine::cloud;
+                p.heads = 4.0;
+                p.spread = 0.5;
+                p.grainCloud = 300.0;
+                p.drift = 0.15;
+                p.headTune = core::HeadTune::detune;
+                p.region.xfadeMs = 120.0;
+                p.macros = toneMacro (0.1);
+                core::ShapeSettings s;
+                s.ampAttack = 900.0;
+                s.ampRelease = 2500.0;
+                s.driveAmount = 6.0;
+                s.driveChar = core::DriveCharacter::soft;
+                s.toneRes = 0.1;
+                p.shape = s;
+            }
+            // Two saws on tape, a filter with a small peak that a Tone line can sweep: a bass.
+            {
+                auto& p = add ("tape-bass", "Round tape bass", "saw");
+                p.engine = Engine::tape;
+                p.heads = 2.0;
+                p.spread = 0.2;
+                p.headTune = core::HeadTune::detune;
+                p.macros = toneMacro (0.02);
+                core::ShapeSettings s;
+                s.ampAttack = 3.0;
+                s.ampDecay = 600.0;
+                s.ampSustain = 0.7;
+                s.ampRelease = 120.0;
+                s.driveAmount = 12.0;
+                s.driveChar = core::DriveCharacter::tape;
+                s.toneRes = 0.35;
+                p.shape = s;
+            }
+            // The thin part of the square sweep, struck and left to ring; the High-pass takes the body away.
+            {
+                auto& p = add ("glass-pluck", "Glass pluck", "square");
+                p.engine = Engine::tape;
+                p.region.start = 0.35;
+                p.region.end = 0.65;
+                p.region.xfadeMs = 40.0;
+                p.macros = toneMacro (0.15);
+                core::ShapeSettings s;
+                s.ampAttack = 1.0;
+                s.ampDecay = 1100.0;
+                s.ampSustain = 0.0;
+                s.ampRelease = 500.0;
+                s.driveAmount = 6.0;
+                s.driveChar = core::DriveCharacter::harmonic;
+                s.driveHarm = 0.8;
+                s.toneRes = 0.2;
+                s.toneType = core::ToneType::high;
+                p.shape = s;
+            }
+            // The open half of the vowel, there and back, with a reed's overtones: a melody.
+            {
+                auto& p = add ("reed-lead", "Reedy lead", "vowel");
+                p.engine = Engine::voice;
+                p.grainVoice = 3.0;
+                p.motion = Motion::mirror;
+                p.speed = 0.5;
+                p.region.end = 0.4;
+                p.region.xfadeMs = 40.0;
+                core::ShapeSettings s;
+                s.ampAttack = 20.0;
+                s.ampDecay = 400.0;
+                s.ampSustain = 0.8;
+                s.ampRelease = 180.0;
+                s.driveAmount = 9.0;
+                s.driveChar = core::DriveCharacter::harmonic;
+                s.driveHarm = 0.35;
+                p.shape = s;
+            }
+            // One moment of the vowel held still by five heads in octaves, and five seconds of tail.
+            {
+                auto& p = add ("frozen-choir", "Frozen choir", "vowel");
+                p.engine = Engine::cloud;
+                p.motion = Motion::freeze;
+                p.heads = 5.0;
+                p.spread = 0.6;
+                p.headTune = core::HeadTune::octaves;
+                p.grainCloud = 400.0;
+                p.spray = 0.3;
+                p.drift = 0.2;
+                p.region.start = 0.02;
+                p.region.end = 0.3;
+                core::ShapeSettings s;
+                s.ampAttack = 700.0;
+                s.ampRelease = 5000.0;
+                s.driveAmount = 3.0;
+                s.driveChar = core::DriveCharacter::soft;
+                p.shape = s;
+            }
+            // The two bars straight, a little harder, and a note that stops where it ends: made for Chop and Divide.
+            {
+                auto& p = add ("loop-chop", "Drum loop to chop up", "beat");
+                p.engine = Engine::tape;
+                core::ShapeSettings s;
+                s.ampAttack = 0.5;
+                s.ampRelease = 80.0;
+                s.driveAmount = 4.0;
+                s.driveChar = core::DriveCharacter::hard;
+                p.shape = s;
+            }
+            // The pad on a tape that wanders, sticks now and then and has lost its treble.
+            {
+                auto& p = add ("broken-tape", "Broken tape", "pad");
+                p.engine = Engine::tape;
+                p.motion = Motion::bounce;
+                p.heads = 2.0;
+                p.spread = 0.02;
+                p.drift = 1.0;
+                p.refresh.mode = core::RefreshMode::free;
+                p.refresh.ms = 350.0;
+                p.refresh.skip = 0.5;
+                p.macros = toneMacro (0.25);
+                core::ShapeSettings s;
+                s.ampAttack = 30.0;
+                s.ampRelease = 400.0;
+                s.driveAmount = 18.0;
+                s.driveChar = core::DriveCharacter::tape;
+                p.shape = s;
+            }
+            // Fifths that open and swell for four seconds, with nothing below to cover the bass: into a chorus.
+            {
+                auto& p = add ("slow-riser", "Slow riser", "sawopen");
+                p.engine = Engine::cloud;
+                p.heads = 4.0;
+                p.spread = 0.08;
+                p.headTune = core::HeadTune::fifths;
+                p.grainCloud = 150.0;
+                p.speed = 1.4;
+                p.region.end = 0.9;
+                p.region.atEnd = core::AtEnd::hold;
+                p.macros = toneMacro (0.15);
+                core::ShapeSettings s;
+                s.ampAttack = 3500.0;
+                s.ampRelease = 400.0;
+                s.driveAmount = 8.0;
+                s.driveChar = core::DriveCharacter::soft;
+                s.toneRes = 0.3;
+                s.toneType = core::ToneType::high;
+                p.shape = s;
+            }
+            // The square locked to the note and folded over: long low notes. Quality 4x, because Fold makes the most treble.
+            {
+                auto& p = add ("metal-drone", "Metal drone", "square");
+                p.engine = Engine::cloud;
+                p.lock = true;
+                p.grainLock = 8.0;
+                p.motion = Motion::mirror;
+                p.heads = 3.0;
+                p.spread = 0.5;
+                p.speed = 0.5;
+                p.macros = toneMacro (0.2);
+                core::ShapeSettings s;
+                s.ampAttack = 1200.0;
+                s.ampRelease = 6000.0;
+                s.driveAmount = 14.0;
+                s.driveChar = core::DriveCharacter::fold;
+                s.driveQuality = core::DriveQuality::x4;
+                s.toneRes = 0.45;
+                p.shape = s;
+            }
+            // The vowel through a speaker the size of a hand: a Band-pass and hard clipping. There is no bass in it.
+            {
+                auto& p = add ("small-radio", "Voice on a small radio", "vowel");
+                p.engine = Engine::tape;
+                p.motion = Motion::bounce;
+                p.macros = toneMacro (0.03);
+                core::ShapeSettings s;
+                s.ampAttack = 10.0;
+                s.ampRelease = 120.0;
+                s.driveAmount = 12.0;
+                s.driveChar = core::DriveCharacter::hard;
+                s.toneType = core::ToneType::band;
+                p.shape = s;
+            }
+            // The arpeggio from its end to its start, every grain turned round too, with a long tail.
+            {
+                auto& p = add ("backward-bells", "Backward bells", "pluck");
+                p.engine = Engine::cloud;
+                p.motion = Motion::backward;
+                p.rev = true;
+                p.heads = 2.0;
+                p.spread = 0.1;
+                p.grainCloud = 180.0;
+                p.region.xfadeMs = 60.0;
+                core::ShapeSettings s;
+                s.ampAttack = 30.0;
+                s.ampRelease = 1800.0;
+                s.driveAmount = 8.0;
+                s.driveChar = core::DriveCharacter::harmonic;
+                s.driveHarm = 0.0;
+                p.shape = s;
+            }
+            // Three heads in octaves over a slow stretch of the square: held chords.
+            {
+                auto& p = add ("old-organ", "Old church organ", "square");
+                p.engine = Engine::tape;
+                p.heads = 3.0;
+                p.spread = 0.3;
+                p.headTune = core::HeadTune::octaves;
+                p.speed = 0.25;
+                p.region.start = 0.25;
+                p.region.end = 0.4;
+                p.region.xfadeMs = 100.0;
+                core::ShapeSettings s;
+                s.ampAttack = 40.0;
+                s.ampRelease = 350.0;
+                s.driveAmount = 4.0;
+                s.driveChar = core::DriveCharacter::soft;
+                p.shape = s;
             }
             return list;
         }
@@ -326,6 +558,120 @@ namespace sl::model
                 const Clip walked = walk (clip, Ids::all(), WalkField::start(), 0, 0.9375);
                 out.push_back (ClipPreset { "walk-through", "Walk Through", 4, walked.notes });
             }
+
+            //--------------------------------------------------------------------------------------
+            // StrandLock's own (M9, 7.13 decision 7), after the prototype's twelve, which stay as they are.
+
+            // The Drive lane: a bass in A minor that gets dirtier note by note, each line going on where the last one ended.
+            def ("drive-builds", "Drive Builds", 4, [] (Builder& b)
+            {
+                const double ps[] = { 45, 45, 43, 43, 41, 41, 40, 40 };
+                int k = 0;
+                for (const double p : ps)
+                {
+                    Note& n = b.add (p, k * 2.0, 1.75);
+                    n.lane (LaneId::drive) = nodesOf ({ nd (0, 0.9 * k / 8.0), nd (1, 0.9 * (k + 1) / 8.0) });
+                    ++k;
+                }
+            });
+
+            // The Pan lane: an arpeggio that steps from side to side over a low note that swings there and back once a bar.
+            def ("side-to-side", "Side to Side", 4, [] (Builder& b)
+            {
+                const double chords[4][4] = { { 60, 67, 72, 76 }, { 57, 64, 69, 72 }, { 53, 60, 65, 69 }, { 55, 62, 67, 71 } };
+                const int order[] = { 0, 1, 2, 3, 2, 1, 2, 3 };
+                for (int bar = 0; bar < 4; ++bar)
+                {
+                    Note& low = b.add (chords[bar][0] - 12, bar * 4.0, 3.75);
+                    low.genOf (LaneId::pan) = pattern (GenShape::squiggle, core::RateId::r1bar, 0.35, 0.35);
+                    for (int k = 0; k < 8; ++k)
+                    {
+                        Note& n = b.add (chords[bar][order[k]], bar * 4.0 + k * 0.5, 0.35);
+                        n.lane (LaneId::pan) = flat (k % 2 != 0 ? 0.88 : 0.12);
+                        n.lane (LaneId::amp) = sh (ShapeKey::decay, LaneId::amp);
+                    }
+                }
+            });
+
+            // Divide with a random Pan: two long notes in D minor cut into sixteenths, each piece in its own place and with its own
+            // decay (Divide's "repeat"), over a low note that stays whole and in the middle.
+            {
+                Builder b ("sp");
+                b.add (38, 0, 8);
+                for (const PSL& e : { PSL { 62, 0, 4 }, PSL { 65, 4, 4 } })
+                {
+                    Note& n = b.add (e.p, e.s, e.l);
+                    n.sample.restart = true;   // the first piece too, so the second note does not slide out of the first
+                    n.lane (LaneId::amp) = sh (ShapeKey::decay, LaneId::amp);
+                    GenPatch g;
+                    g.rate = core::RateId::r1_16;
+                    g.amount = 0.9;
+                    g.perNote = PerNote::different;
+                    g.lockToBeat = true;
+                    n.genOf (LaneId::pan) = makeGen (GenKind::random, g);
+                }
+                Clip clip = newClip (2);
+                clip.notes = b.take();
+                const EditResult cut = divide (clip, Ids (std::vector<std::string> { "sp-2", "sp-3" }), 16, DivideCurves::repeat);
+                out.push_back (ClipPreset { "scattered-pieces", "Scattered Pieces", 2, cut.clip.notes });
+            }
+
+            // Slides with Drive: E minor in pairs, each first note sliding into the second while the Drive line rises and falls.
+            def ("driven-slides", "Driven Slides", 4, [] (Builder& b)
+            {
+                const PSL list[] = { { 52, 0, 2 }, { 59, 2, 1.75 }, { 57, 4, 2 }, { 55, 6, 1.75 }, { 52, 8, 2 }, { 64, 10, 1.75 }, { 62, 12, 1 }, { 59, 13, 2.75 } };
+                Note* from = nullptr;
+                int k = 0;
+                for (const PSL& e : list)
+                {
+                    Note& n = b.add (e.p, e.s, e.l);
+                    if (k % 2 == 0)
+                    {
+                        n.glide = 0.75;
+                        n.lane (LaneId::drive) = nodesOf ({ nd (0, 0.1), nd (1, 0.7) });
+                        from = &n;
+                    }
+                    else
+                    {
+                        from->glideTo = n.id;
+                        n.lane (LaneId::drive) = nodesOf ({ nd (0, 0.7), nd (1, 0.15) });
+                        n.lane (LaneId::vib) = nodesOf ({ nd (0, 0), nd (0.5, 0), nd (1, 0.35) });
+                    }
+                    ++k;
+                }
+            });
+
+            // A Tone line for a filter with Resonance (Round tape bass has one): A minor sixteenths, each closing as it plays,
+            // the whole line opening over every bar.
+            def ("squelch-line", "Squelch Line", 2, [] (Builder& b)
+            {
+                const double ps[] = { 45, 45, 57, 45, 48, 45, 55, 57, 45, 45, 57, 45, 52, 50, 48, 43 };
+                for (int k = 0; k < 32; ++k)
+                {
+                    if (k % 8 == 5)
+                        continue;   // a rest in every half bar
+                    const double top = 0.7 + 0.3 * (k % 16) / 15.0;
+                    Note& n = b.add (ps[k % 16], k * 0.25, 0.25);
+                    n.glide = k % 8 == 6 ? 0.125 : 0.0;   // one slide in every half bar; the others step to the next note
+                    n.vel = k % 4 == 0 ? 0.95 : 0.75;
+                    n.lane (LaneId::tone) = nodesOf ({ nd (0, top), nd (1, top - 0.25) });
+                    n.lane (LaneId::amp) = nodesOf ({ nd (0, 0.9), nd (1, 0.5) });
+                }
+            });
+
+            // For a trigger note: it sounds at once, comes round after two bars, and its last notes lead back to the first (D minor).
+            def ("trigger-riff", "Trigger Riff", 2, [] (Builder& b)
+            {
+                const PSL list[] = { { 50, 0, 0.35 }, { 62, 0.5, 0.35 }, { 57, 1.5, 0.35 }, { 60, 2, 0.75 }, { 57, 3, 0.35 }, { 55, 3.5, 0.35 },
+                                     { 50, 4, 0.35 }, { 62, 4.5, 0.35 }, { 65, 5.5, 0.35 }, { 64, 6, 0.75 }, { 60, 7, 0.35 }, { 52, 7.5, 0.35 } };
+                for (const PSL& e : list)
+                {
+                    Note& n = b.add (e.p, e.s, e.l);
+                    n.vel = e.p < 52 ? 1.0 : 0.8;
+                    n.lane (LaneId::tone) = nodesOf ({ nd (0, 1), nd (1, 0.65) });
+                    n.lane (LaneId::amp) = nodesOf ({ nd (0, 0.9), nd (1, 0.55) });
+                }
+            });
             return out;
         }
     }
