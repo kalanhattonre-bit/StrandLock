@@ -186,6 +186,11 @@ public:
         selected one while the song (or Preview) runs. */
     int getPlayingPattern() const noexcept { return playingSlot.load (std::memory_order_acquire); }
 
+    /** The length of the selected pattern in bars, 1 to 32 (M9 R5): one undo step, "Bars", that changes nothing else. Notes past a new,
+        earlier end stay in the clip (model::pastTheEnd). A take ends first, as when a clip preset is chosen. */
+    static constexpr int kMostBars = 32;
+    sl::doc::EditOutcome setPatternBars (int bars);
+
     /** How Cubase plays the bank (CLPS). One undo step each. */
     PatternOutcome setBankPlay (sl::model::BankPlay play);
     PatternOutcome setBankStart (sl::model::BankStart start);

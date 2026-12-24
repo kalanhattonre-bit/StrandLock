@@ -62,6 +62,14 @@ namespace sl::model
     /** The clip's length in beats as the engine plays it: max (1, bars) x max (1, beatsPerBar). */
     double loopBeats (const Clip& clip) noexcept;
 
+    /** M9 R5: the note starts at or past the end of a clip that goes round, so it never plays (the engine's own test). A pattern made
+        shorter keeps such notes: they come back when it is made longer. Nobody sees them, no tool takes them, and no note slides
+        into one. With the loop off (only old saves have that) the notes past the end do play on Follow song, so none is hidden. */
+    bool pastTheEnd (const Clip& clip, const Note& n) noexcept;
+
+    /** How many notes of the clip are past its end. */
+    int notesPastTheEnd (const Clip& clip) noexcept;
+
     /** Where a note ends for its glides: s + l (the prototype). With the tie on, a note that starts inside the clip
         plays at most one loop (the engine's effLen), so it ends at s + min (l, the loop's length). */
     double glideEnd (const Note& n, const Clip& clip) noexcept;
@@ -84,7 +92,7 @@ namespace sl::model
         within 4 beats), voice-led by rank among peers that end together and lead into the same chord. The
         glide length is the note's own glide or inst.glideTime, at most 0.95 of the note. inst is normalized
         first. With the tie on (F3) the next pass's notes are candidates too (at their start plus one loop), and a
-        glide to one of them wraps. */
+        glide to one of them wraps. M9 R5: notes past the clip's end take no part. */
     GlideMap computeGlides (const Clip& clip, const core::Inst& inst);
 
     /** One chain: the ids of the notes one voice plays, in order. */

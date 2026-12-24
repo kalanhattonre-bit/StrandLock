@@ -714,7 +714,7 @@ namespace sl::ui
         roll.getGhosts().clear();   // A.setGhost (null), then the recipe
         const auto ids = roll.getTools().ids();
         const auto before = processor.getDocument().current();
-        auto result = model::applyRecipe (*before, processor.readInst(), n, ids.empty() ? model::Ids::all() : model::Ids (ids));
+        auto result = model::applyRecipe (*before, processor.readInst(), n, roll.getTools().recipeIds());
         if (! result.has_value())
         {
             toast ("That recipe could not be applied", 2400);

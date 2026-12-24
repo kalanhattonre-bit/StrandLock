@@ -4,6 +4,7 @@
 
 #include "PluginProcessor.h"
 #include "core/Music.h"
+#include "model/Glides.h"
 #include "ui/roll/Inspector.h"
 #include "ui/roll/RollGestures.h"
 #include "ui/roll/RollView.h"
@@ -19,6 +20,7 @@ namespace sl::ui::bank
         constexpr int kSide = 8, kTop = 3, kSlotHeight = 26, kSlotGap = 3;
         constexpr int kControlsTop = 32, kControlHeight = 18, kGap = 5, kGroupGap = 14;
         constexpr int kZoneWidth = 62, kNameWidth = 170;
+        constexpr int kBarsWidth = 52, kBarsColumn = 8;    // the Bars box, and the numbers in one column of its menu
         constexpr int kLineHeight = 13;                    // a slot's two lines: the name, then the note and the handle
         constexpr int kHandleWidth = 18;
         constexpr int kNoteRoom = 26;                      // px the longest note name ("G#-2") needs
@@ -59,7 +61,7 @@ namespace sl::ui::bank
             return { x, kLineHeight - 1, juce::jmax (0, handle().getX() - x), juce::jmax (0, getHeight() - kLineHeight) };
         }
 
-        bool onHandle (juce::Point<int> p) const { return strip.isSlotUsed (index) && handle().contains (p); }
+        bool onHandle (juce::Point<int> p) const { return strip.shown[at (index)].filled() && handle().contains (p); }
 
         juce::String getTooltip() override { return strip.slotText (index, overHandle); }
 
@@ -68,9 +70,10 @@ namespace sl::ui::bank
             const Theme& T = strip.theme;
             const auto& s = strip.shown[at (index)];
             const bool over = isMouseOver();
+            const bool filled = s.filled();
             const auto r = getLocalBounds().toFloat().reduced (0.5f);
 
-            if (s.used || over)
+            if (filled || over)
             {
                 g.setColour (T (over && ! s.selected ? Tok::hover : Tok::btn));
                 g.fillRoundedRectangle (r, kCorner);
@@ -80,7 +83,7 @@ namespace sl::ui::bank
                 g.setColour (T (Tok::acc).withMultipliedAlpha (0.18f));
                 g.fillRoundedRectangle (r, kCorner);
             }
-            g.setColour (T (s.selected ? Tok::acc : Tok::btnb).withMultipliedAlpha (s.used || s.selected ? 1.0f : 0.6f));
+            g.setColour (T (s.selected ? Tok::acc : Tok::btnb).withMultipliedAlpha (filled || s.selected ? 1.0f : 0.6f));
             g.drawRoundedRectangle (s.selected ? r.reduced (0.25f) : r, kCorner, s.selected ? 1.5f : 1.0f);
 
             // the light
@@ -94,21 +97,21 @@ namespace sl::ui::bank
             }
             else
             {
-                g.setColour (T (Tok::dim).withMultipliedAlpha (s.used ? 0.7f : 0.35f));
+                g.setColour (T (Tok::dim).withMultipliedAlpha (filled ? 0.7f : 0.35f));
                 g.drawEllipse (lamp.reduced (1.0f), 1.0f);
             }
 
             // the name, then the trigger note
             const int left = light().getRight() + 3;
-            g.setColour (T (s.used ? Tok::txt : Tok::dim).withMultipliedAlpha (s.used || s.named ? 1.0f : 0.7f));
-            g.setFont (Theme::px (kFontPx, s.used));
+            g.setColour (T (filled ? Tok::txt : Tok::dim).withMultipliedAlpha (filled || s.named ? 1.0f : 0.7f));
+            g.setFont (Theme::px (kFontPx, filled));
             g.drawFittedText (s.name, juce::Rectangle<int> (left, 1, juce::jmax (0, getWidth() - left - 2), kLineHeight), juce::Justification::centredLeft, 1, 0.8f);
             g.setColour (T (Tok::dim).withMultipliedAlpha (strip.triggeredShown ? 1.0f : kFaint));
             g.setFont (noteFont());
             g.drawText (s.note, noteArea(), juce::Justification::centredLeft, false);
 
             // the handle: two rows of dots
-            if (s.used)
+            if (filled)
             {
                 const auto c = handle().toFloat().getCentre();
                 g.setColour (T (overHandle ? Tok::txt : Tok::dim));
@@ -194,6 +197,7 @@ namespace sl::ui::bank
           startLabel (t, "Start", Caption::Style::label),
           zoneLabel (t, "Trigger notes from", Caption::Style::label),
           status (t, {}, Caption::Style::sub),
+          barsLabel (t, "Bars", Caption::Style::label),
           followSong (t, "Follow song"),
           triggered (t, "Triggered"),
           fromNote (t, "From the note"),
@@ -253,7 +257,24 @@ namespace sl::ui::bank
             changed();
         };
         addAndMakeVisible (zone);
-        for (auto* c : { &playLabel, &startLabel, &zoneLabel, &status })
+
+        // Four columns of eight, so the whole list is in sight and nothing is typed (Cubase keeps the keys).
+        for (int n = 1; n <= StrandLockProcessor::kMostBars; ++n)
+        {
+            barsBox.addItem (juce::String (n), n);
+            if (n % kBarsColumn == 0 && n < StrandLockProcessor::kMostBars)
+                barsBox.getRootMenu()->addColumnBreak();
+        }
+        barsBox.getProperties().set ("fontPx", kFontPx);
+        barsBox.setTitle ("Bars");
+        barsBox.setTooltip ("How long this pattern is, 1 to 32 bars. Notes past the end are kept, and come back when you make it longer.");
+        barsBox.onChange = [this]
+        {
+            if (const int id = barsBox.getSelectedId(); id > 0)
+                setBars (id);
+        };
+        addAndMakeVisible (barsBox);
+        for (auto* c : { &playLabel, &startLabel, &zoneLabel, &status, &barsLabel })
         {
             c->setInterceptsMouseClicks (false, false);
             addAndMakeVisible (*c);
@@ -265,7 +286,8 @@ namespace sl::ui::bank
 
         for (auto* b : { &followSong, &triggered, &fromNote, &locked })
             watches.push_back (std::make_unique<HoverWatch> (*b, [this, b] (bool over) { hint (over ? b->getTooltip() : juce::String()); }));
-        watches.push_back (std::make_unique<HoverWatch> (zone, [this] (bool over) { hint (over ? zone.getTooltip() : juce::String()); }));
+        for (auto* b : { &zone, &barsBox })
+            watches.push_back (std::make_unique<HoverWatch> (*b, [this, b] (bool over) { hint (over ? b->getTooltip() : juce::String()); }));
 
         refresh();
     }
@@ -315,8 +337,9 @@ namespace sl::ui::bank
         if (handle)
             return "Drag this onto a MIDI or Instrument track in Cubase: it drops one note, " + s.note + ", as long as the pattern. "
                  + (triggeredShown ? "That note plays the pattern." : "Set Play to Triggered, and that note plays the pattern.");
-        if (! s.used)
-            return title (slot) + " is empty. Click it, then draw notes to fill it. Its trigger note is " + s.note + ". Right-click for Rename and Paste.";
+        if (! s.filled())
+            return title (slot) + " is empty" + (s.used ? ", " + counted (s.bars, "bar") + " long" : juce::String())
+                 + ". Click it, then draw notes to fill it. Its trigger note is " + s.note + ". Right-click for Rename and Paste.";
         return title (slot) + ": " + counted (s.bars, "bar") + ", " + counted (s.notes, "note") + ". Its trigger note is " + s.note
              + ". Click to see it in the roll. Right-click for Rename, Duplicate, Copy, Paste and Clear.";
     }
@@ -389,8 +412,12 @@ namespace sl::ui::bank
                              + last + "). For Play on Triggered.");
         }
 
+        // the length of the pattern in the roll; one the menu does not have (an older save may hold up to 64) is shown all the same
         const auto& s = shown[at (now.selected)];
-        const auto text = title (now.selected) + (s.used ? " (" + counted (s.bars, "bar") + ")" : juce::String (" (empty)"));
+        const juce::String bars (s.used ? s.bars : model::emptyPatternClip()->bars);
+        if (barsBox.getText() != bars)
+            barsBox.setText (bars, juce::dontSendNotification);
+        const auto text = title (now.selected) + (s.filled() ? "" : " (empty)");
         if (text != status.getText())
         {
             status.setText (text);
@@ -419,6 +446,21 @@ namespace sl::ui::bank
     void PatternStrip::select (int slot)
     {
         processor.selectPattern (slot);
+        changed();
+    }
+
+    void PatternStrip::setBars (int bars)
+    {
+        const int hidden = model::notesPastTheEnd (*processor.getDocument().current());
+        const auto out = processor.setPatternBars (bars);
+        const auto now = processor.getDocument().current();
+        const int kept = model::notesPastTheEnd (*now);
+        if (out.refused)
+            toast (utf8 (out.message), 4000);
+        else if (kept > hidden)
+            toast (counted (kept, "note") + " past bar " + juce::String (now->bars) + (kept == 1 ? " is" : " are") + " kept. Make the pattern longer to see "
+                       + (kept == 1 ? "it" : "them") + " again.",
+                   5000);
         changed();
     }
 
@@ -546,11 +588,15 @@ namespace sl::ui::bank
         put (zoneLabel, zoneLabel.preferredWidth(), kGap);
         put (zone, kZoneWidth, kGroupGap);
 
-        // the selected pattern's whole name at the right end, as much of it as there is room for
+        // its length at the right end, and before it the selected pattern's name, as much of it as there is room for
         const int right = getWidth() - kSide;
-        const int w = juce::jmin (status.preferredWidth(), right - x);
+        barsBox.setBounds (right - kBarsWidth, kControlsTop, kBarsWidth, kControlHeight);
+        const int label = barsLabel.preferredWidth();
+        barsLabel.setBounds (barsBox.getX() - kGap - label, kControlsTop, label, kControlHeight);
+        const int nameEnd = barsLabel.getX() - kGroupGap;
+        const int w = juce::jmin (status.preferredWidth(), nameEnd - x);
         status.setVisible (w >= 60);
-        status.setBounds (right - juce::jmax (0, w), kControlsTop, juce::jmax (0, w), kControlHeight);
+        status.setBounds (nameEnd - juce::jmax (0, w), kControlsTop, juce::jmax (0, w), kControlHeight);
 
         if (naming >= 0)
         {

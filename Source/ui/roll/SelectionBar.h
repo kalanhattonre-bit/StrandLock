@@ -177,6 +177,10 @@ namespace sl::ui::roll
         /** The selected notes' ids in time order: what every action acts on. */
         std::vector<std::string> ids() const;
 
+        /** What a recipe changes: the selected notes, or with none selected every note but those past the pattern's end (M9 R5: a note
+            nobody sees stays as it is). */
+        model::Ids recipeIds() const;
+
         /** The clip now, the primary note (null: none) and the roll's settings (the instrument, the tempo, the sound's
             length), for the drawers' texts. */
         model::ClipPtr clip() const;

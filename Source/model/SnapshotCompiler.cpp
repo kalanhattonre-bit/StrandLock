@@ -132,8 +132,8 @@ namespace sl::model
             when that note has Restart as well (a piece moved to another row is still a piece). The piece fades in, and the
             note it cuts fades out, over at most a quarter of the piece. Every other note keeps 0: the engine's own times.
             Notes are at least 1e-3 beats long here (normalizeNote), so a very short piece may end up to that much after
-            the next one starts. */
-        void setPieceFades (std::vector<core::NoteSnap>& notes, double loopBeats)
+            the next one starts. M9 R5: a piece that starts at silentFrom or later never plays, so it cuts nothing. */
+        void setPieceFades (std::vector<core::NoteSnap>& notes, double loopBeats, double silentFrom)
         {
             constexpr double early = 1e-6, late = 1e-3 + 1e-6;
             bool any = false;
@@ -160,7 +160,7 @@ namespace sl::model
 
             for (core::NoteSnap& x : notes)
             {
-                if (! x.restart)
+                if (! x.restart || x.s >= silentFrom)
                     continue;
                 const double quarter = x.l * 0.25;
                 auto it = std::lower_bound (spans.begin(), spans.end(), x.s - early, [] (const Span& a, double e) { return a.end < e; });
@@ -329,7 +329,8 @@ namespace sl::model
             for (std::size_t k = 0; k < count; ++k)
                 snap->notes[k].chains[m].driveArmed = armed[headOf (k)];
         }
-        setPieceFades (snap->notes, c.loop && c.tieAcrossLoop ? static_cast<double> (c.bars) * static_cast<double> (c.beatsPerBar) : 0.0);
+        setPieceFades (snap->notes, c.loop && c.tieAcrossLoop ? static_cast<double> (c.bars) * static_cast<double> (c.beatsPerBar) : 0.0,
+                       c.loop ? model::loopBeats (c) : std::numeric_limits<double>::infinity());
 
         if (remember != nullptr)
             *remember = std::move (next);

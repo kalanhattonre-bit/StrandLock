@@ -260,7 +260,7 @@ SL_TEST ("ui", patternStripSelects)
            "a slot shows its name, or its number while it has none; an empty one is marked empty");
 
     r.click (1);
-    const bool named = strip.getStatusText() == "Pattern 2, Refrain (4 bars)";
+    const bool named = strip.getStatusText() == "Pattern 2, Refrain";
     r.click (4);
     check (named && strip.getStatusText() == "Pattern 5 (empty)", fmt ("the line under the slots names the one the roll shows (\"%s\")", strip.getStatusText().toRawUTF8()));
 
@@ -648,6 +648,7 @@ namespace
             all.push_back (b);
         }
         all.push_back (&s.getZoneBox());
+        all.push_back (&s.getBarsBox());
         for (std::size_t i = 0; i < all.size(); ++i)
         {
             if (! all[i]->isVisible() || all[i]->getWidth() < 40 || ! s.getLocalBounds().contains (all[i]->getBounds()))

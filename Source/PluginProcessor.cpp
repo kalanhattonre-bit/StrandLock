@@ -871,6 +871,14 @@ bool StrandLockProcessor::copyPattern (int slot)
     return true;
 }
 
+doc::EditOutcome StrandLockProcessor::setPatternBars (int bars)
+{
+    finishRecPass();
+    model::Clip next = *clipDoc.current();
+    next.bars = juce::jlimit (1, kMostBars, bars);
+    return editClip ("Bars", std::move (next));
+}
+
 StrandLockProcessor::PatternOutcome StrandLockProcessor::setBankPlay (model::BankPlay play)
 {
     finishRecPass();

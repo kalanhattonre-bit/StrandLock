@@ -7,6 +7,7 @@
 
 #include "core/JsCompat.h"
 #include "core/Travel.h"
+#include "model/Glides.h"
 #include "model/NoteSettings.h"
 #include "model/Recipes.h"
 
@@ -218,6 +219,20 @@ namespace sl::ui::roll
     std::vector<std::string> SelectionTools::ids() const
     {
         return gestures.selectionInTimeOrder();
+    }
+
+    model::Ids SelectionTools::recipeIds() const
+    {
+        auto sel = ids();
+        if (! sel.empty())
+            return model::Ids (std::move (sel));
+        const auto c = host.doc.current();
+        if (model::notesPastTheEnd (*c) == 0)
+            return model::Ids::all();
+        for (const auto& n : c->notes)
+            if (! model::pastTheEnd (*c, *n))
+                sel.push_back (n->id);
+        return model::Ids (std::move (sel));
     }
 
     model::ClipPtr SelectionTools::clip() const
@@ -1159,8 +1174,7 @@ namespace sl::ui::roll
     std::optional<model::Clip> SelectionTools::previewRecipe (int n) const
     {
         // sl-ui-sample.js recipe hover: applyRecipe (clip, inst, n, the selection or every note).clip
-        const auto sel = ids();
-        auto r = model::applyRecipe (*host.doc.current(), gestures.settings().inst, n, sel.empty() ? model::Ids::all() : model::Ids (sel));
+        auto r = model::applyRecipe (*host.doc.current(), gestures.settings().inst, n, recipeIds());
         if (! r)
             return std::nullopt;
         return std::move (r->clip);

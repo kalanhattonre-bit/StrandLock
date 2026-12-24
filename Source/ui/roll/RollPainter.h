@@ -64,6 +64,10 @@ namespace sl::ui::roll
         bool isPrimary (const std::string& id) const { return ! roll.primary.empty() && id == roll.primary; }
         model::NotePtr noteById (const std::string& id) const;
 
+        /** A note past the clip's end (M9 R5): kept, but not drawn. One that is still selected is: a slider may just have pushed it
+            there (Humanize), and what a tool can take has to be seen. */
+        bool isHidden (const model::Note& n) const;
+
     private:
         std::unordered_map<std::string, model::NotePtr> byId;
         std::unordered_set<std::string> selected;

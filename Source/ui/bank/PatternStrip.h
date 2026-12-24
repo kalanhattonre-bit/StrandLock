@@ -3,7 +3,7 @@
 // The pattern strip above the roll (M8.5; PLUGIN-PLAN 4 "M8.5" deliverable 2, 7.11 decisions 10 to 12). Its first row is the 16
 // slots of the bank: each shows its name (its number while it has none), the Cubase note that plays it, a light while it plays,
 // and a handle. Its second row says how Cubase plays them: Play (Follow song or Triggered), Start (From the note or Locked to the
-// song) and Trigger notes from.
+// song) and Trigger notes from. At its right end stand the name of the pattern in the roll and Bars, its length (M9 R5).
 //
 // - A click on a slot shows its pattern in the roll. That is no undo step.
 // - A right-click opens the slot's menu: Rename, Duplicate to next empty slot, Copy, Paste, Clear (one undo step each; Copy is
@@ -74,6 +74,7 @@ namespace sl::ui::bank
 
         void select (int slot);
         void openMenu (int slot);
+        void setBars (int bars);
         void beginRename (int slot);
         bool dragOut (int slot);
 
@@ -82,7 +83,7 @@ namespace sl::ui::bank
         juce::String getSlotNote (int slot) const { return shown[at (slot)].note; }
         bool isSlotUsed (int slot) const noexcept { return shown[at (slot)].used; }
         bool isSlotSelected (int slot) const noexcept { return shown[at (slot)].selected; }
-        bool isSlotLit (int slot) const noexcept { return slot >= 0 && slot == playing && shown[at (slot)].used; }   // an empty slot plays nothing
+        bool isSlotLit (int slot) const noexcept { return slot >= 0 && slot == playing && shown[at (slot)].filled(); }   // an empty slot plays nothing
 
         /** What a slot says while the mouse is on it (handle: on its drag handle). */
         juce::String slotText (int slot, bool handle) const;
@@ -100,6 +101,9 @@ namespace sl::ui::bank
         FlatButton& getFromNoteButton() noexcept { return fromNote; }
         FlatButton& getLockedButton() noexcept { return locked; }
         juce::ComboBox& getZoneBox() noexcept { return zone; }
+        juce::ComboBox& getBarsBox() noexcept { return barsBox; }
+        const Caption& getStatus() const noexcept { return status; }
+        const Caption& getBarsLabel() const noexcept { return barsLabel; }
         roll::InspectorField& getNameField() noexcept { return *nameField; }
         const juce::String& getStatusText() const noexcept { return status.getText(); }
 
@@ -112,6 +116,9 @@ namespace sl::ui::bank
             juce::String name, note;
             bool used = false, named = false, selected = false;
             int bars = 0, notes = 0;
+
+            /** A pattern with a length and no notes is as empty as an unused slot: it plays nothing. */
+            bool filled() const noexcept { return used && notes > 0; }
 
             bool operator== (const Shown& o) const
             {
@@ -139,9 +146,9 @@ namespace sl::ui::bank
         int zoneShown = -1;
         bool triggeredShown = false;
 
-        Caption playLabel, startLabel, zoneLabel, status;
+        Caption playLabel, startLabel, zoneLabel, status, barsLabel;
         FlatButton followSong, triggered, fromNote, locked;
-        juce::ComboBox zone;
+        juce::ComboBox zone, barsBox;
         std::unique_ptr<roll::InspectorField> nameField;   // the name being typed, over its slot
         int naming = -1;
         std::vector<std::unique_ptr<HoverWatch>> watches;   // the second row's hints

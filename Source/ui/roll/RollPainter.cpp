@@ -103,7 +103,7 @@ namespace sl::ui::roll
         std::optional<LinkLine> linkLine (const PaintState& s, const std::string& id, const model::Glide& g)
         {
             const auto n = s.noteById (id), t = s.noteById (g.toId);
-            if (n == nullptr || t == nullptr)
+            if (n == nullptr || t == nullptr || s.isHidden (*n) || s.isHidden (*t))
                 return std::nullopt;
             const auto& geo = *s.geo;
             const double bw = geo.beatWidth(), rh = geo.rowHeight();
@@ -144,6 +144,11 @@ namespace sl::ui::roll
             return nullptr;
         const auto it = byId.find (id);
         return it != byId.end() ? it->second : nullptr;
+    }
+
+    bool PaintState::isHidden (const model::Note& n) const
+    {
+        return clip != nullptr && model::pastTheEnd (*clip, n) && ! isSelected (n.id);
     }
 
     //==============================================================================================
@@ -229,7 +234,7 @@ namespace sl::ui::roll
         for (const auto& n : s.clip->notes)
         {
             const double x0 = n->s * bw, x1 = (n->s + n->l) * bw;
-            if (x1 < sx - 20.0 || x0 > sx + W + 20.0)
+            if (x1 < sx - 20.0 || x0 > sx + W + 20.0 || s.isHidden (*n))
                 continue;
             const NoteGeom& G = geo.geom (*n);
             const double top = geo.cy (n->p) - G.smax * rh - lh - 8.0, bot = geo.cy (n->p) - G.smin * rh + 8.0;
@@ -664,7 +669,7 @@ namespace sl::ui::roll
     std::optional<juce::Rectangle<double>> RollPainter::liveTag() const
     {
         const auto n = s.noteById (s.liveTemplate);
-        if (n == nullptr || s.geo == nullptr)
+        if (n == nullptr || s.geo == nullptr || s.isHidden (*n))
             return std::nullopt;
         // clear of the start dot and the own-settings dot (3 px right, 11 px up), and off the line
         return juce::Rectangle<double> (n->s * s.geo->beatWidth() + 9.0, s.geo->baseYAt (*n, 0.0) - 20.0, 26.0, 12.0);
@@ -845,7 +850,7 @@ namespace sl::ui::roll
             }
             else if (! n->glideTo.empty())
             {
-                if (const auto m = s.noteById (n->glideTo))
+                if (const auto m = s.noteById (n->glideTo); m != nullptr && ! s.isHidden (*m))
                 {
                     l.x2 = m->s * bw;
                     l.y2 = geo.cy (m->p);

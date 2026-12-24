@@ -47,6 +47,7 @@ namespace sl::ui::roll
             double bpm = 0.0, vibRate = 0.0, glideTime = 0.0;
             int glideMode = -1;
             std::uint64_t decor = 0;   // NoteDecor::key: the instrument fields and the sound the decorations read (M6)
+            double end = -1.0;         // the beat from which the notes are out of sight (M9 R5), or -1 (the clip does not go round)
 
             bool operator== (const Key&) const noexcept;
             bool operator!= (const Key& o) const noexcept { return ! (*this == o); }

@@ -3,6 +3,7 @@
 #include "core/JsCompat.h"
 #include "core/Lanes.h"
 #include "core/Music.h"
+#include "model/Glides.h"
 #include "model/History.h"
 
 #include <algorithm>
@@ -193,7 +194,9 @@ namespace sl::doc
             placeholder = false;   // M8.5: the first edit in an empty slot makes it a pattern
             bytes = r.bytes;
             v = ++ver;
-            pruneLocked (*next);
+            // M9 R5: a shorter pattern lets go of the notes it hides. No other edit does: a slider that pushes a selected note over
+            // the end (Humanize) has to find the same selection at its next move.
+            pruneLocked (*next, next->loop != before->loop || model::loopBeats (*next) < model::loopBeats (*before));
             dropGoneTemplateLocked (*next);
         }
         out.result = std::move (r);
@@ -217,7 +220,7 @@ namespace sl::doc
             placeholder = false;
             bytes = size;
             v = ++ver;
-            pruneLocked (*newClip);
+            pruneLocked (*newClip, true);
             dropGoneTemplateLocked (*newClip);
             // a state load, Undo and Redo let go of the inspector's node and the picked nodes: they may name other
             // nodes in this clip (sl-ui.js applyState)
@@ -287,9 +290,22 @@ namespace sl::doc
         return roll;
     }
 
+    namespace
+    {
+        /** The notes a new selection may hold: all but those past the clip's end, which nobody sees (M9 R5). */
+        model::IdSet selectable (const model::Clip& c)
+        {
+            model::IdSet out;
+            for (const auto& n : c.notes)
+                if (! model::pastTheEnd (c, *n))
+                    out.insert (n->id);
+            return out;
+        }
+    }
+
     void ClipDocument::selectLocked (const model::Clip& c, std::vector<std::string> ids, std::optional<std::string> primary)
     {
-        const model::IdSet exists = model::idSet (c, model::Ids::all());
+        const model::IdSet exists = selectable (c);
         std::vector<std::string> set;
         std::unordered_set<std::string> seen;
         for (auto& id : ids)
@@ -334,9 +350,9 @@ namespace sl::doc
         return -1;
     }
 
-    void ClipDocument::pruneLocked (const model::Clip& c)
+    void ClipDocument::pruneLocked (const model::Clip& c, bool alsoPastTheEnd)
     {
-        const model::IdSet exists = model::idSet (c, model::Ids::all());
+        const model::IdSet exists = alsoPastTheEnd ? selectable (c) : model::idSet (c, model::Ids::all());
         std::vector<std::string> keep;
         for (const auto& id : roll.selected)
             if (exists.count (id) != 0)

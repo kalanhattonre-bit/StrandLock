@@ -4,6 +4,7 @@
 #include "core/JsCompat.h"
 #include "model/ClipEdit.h"
 #include "model/Generators.h"
+#include "model/Glides.h"
 #include "model/Node.h"
 
 #include <algorithm>
@@ -419,6 +420,8 @@ namespace sl::ui::roll
         const double lh = laneHeight();
         for (const auto& n : list)
         {
+            if (model::pastTheEnd (c, *n) && sel.count (n->id) == 0)
+                continue;   // M9 R5: a note nobody sees
             const double x0 = n->s * bw, x1 = (n->s + n->l) * bw;
             if (x < x0 - 5.0 || x > x1 + 5.0)
                 continue;

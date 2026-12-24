@@ -35,6 +35,16 @@ namespace sl::model
         return jsMax (1.0, static_cast<double> (clip.bars)) * jsMax (1.0, static_cast<double> (clip.beatsPerBar));
     }
 
+    bool pastTheEnd (const Clip& clip, const Note& n) noexcept
+    {
+        return clip.loop && n.s >= loopBeats (clip);
+    }
+
+    int notesPastTheEnd (const Clip& clip) noexcept
+    {
+        return static_cast<int> (std::count_if (clip.notes.begin(), clip.notes.end(), [&clip] (const NotePtr& n) { return pastTheEnd (clip, *n); }));
+    }
+
     double glideEnd (const Note& n, const Clip& clip) noexcept
     {
         if (tiesAcrossLoop (clip))
@@ -143,10 +153,10 @@ namespace sl::model
 
         for (const NotePtr& n : clip.notes)
         {
-            if (n->glideTo.empty())
+            if (n->glideTo.empty() || pastTheEnd (clip, *n))
                 continue;
             const auto it = byId.find (n->glideTo);
-            if (it == byId.end() || it->second == n.get())
+            if (it == byId.end() || it->second == n.get() || pastTheEnd (clip, *it->second))
                 continue;
             const Note& m = *it->second;
             Glide g { glideD (*n, m, clip), jsMin (glen (*n), n->l * 0.95), curveOf (n->gc), m.id, true };
@@ -168,14 +178,14 @@ namespace sl::model
         for (const NotePtr& np : clip.notes)
         {
             const Note* n = np.get();
-            if (out.contains (n->id))
+            if (out.contains (n->id) || pastTheEnd (clip, *n))
                 continue;
             const double end = glideEnd (*n, clip), hi = end + reach;
             std::vector<Cand> cand;
             for (const NotePtr& mp : clip.notes)
             {
                 const Note* m = mp.get();
-                if (m != n && linkedTo.count (m->id) == 0 && m->s > n->s + 1e-3 && m->s >= end - tol && m->s <= hi
+                if (m != n && ! pastTheEnd (clip, *m) && linkedTo.count (m->id) == 0 && m->s > n->s + 1e-3 && m->s >= end - tol && m->s <= hi
                     && std::abs (m->p - n->p) <= 12.0)
                     cand.push_back (Cand { m, false, m->s });
             }

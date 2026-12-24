@@ -1,5 +1,7 @@
 #include "BoxSelect.h"
 
+#include "model/Glides.h"
+
 #include <algorithm>
 #include <unordered_set>
 #include <utility>
@@ -17,6 +19,8 @@ namespace sl::ui::roll
         std::vector<std::string> hits;
         for (const auto& n : clip.notes)
         {
+            if (model::pastTheEnd (clip, *n))
+                continue;   // M9 R5: a note nobody sees
             const NoteBox b = geo.noteBox (*n, withRibbon);
             if (b.x1 >= box.x0 && b.x0 <= box.x1 && b.bottom >= box.y0 && b.top <= box.y1)
                 hits.push_back (n->id);

@@ -118,7 +118,7 @@ namespace sl::doc
             }
             else if (otherClip)
             {
-                pruneLocked (*shown);
+                pruneLocked (*shown, true);
             }
             if (otherClip)
             {

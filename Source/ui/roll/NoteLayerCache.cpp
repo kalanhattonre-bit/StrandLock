@@ -16,7 +16,7 @@ namespace sl::ui::roll
             && exactlyEqual (beatWidth, o.beatWidth) && exactlyEqual (rowHeight, o.rowHeight)
             && theme == o.theme && mode == o.mode && lane == o.lane && dimRefresh == o.dimRefresh
             && exactlyEqual (bpm, o.bpm) && exactlyEqual (vibRate, o.vibRate) && exactlyEqual (glideTime, o.glideTime)
-            && glideMode == o.glideMode && decor == o.decor;
+            && glideMode == o.glideMode && decor == o.decor && exactlyEqual (end, o.end);
     }
 
     NoteLayerCache::Key NoteLayerCache::keyOf (const PaintState& st)
@@ -42,6 +42,7 @@ namespace sl::ui::roll
         k.lane = lane.has_value() ? core::laneIndex (*lane) : -1;
         k.dimRefresh = st.inst.refresh.mode == core::RefreshMode::smooth;
         k.decor = st.decorKey;
+        k.end = st.clip != nullptr && st.clip->loop ? model::loopBeats (*st.clip) : -1.0;
         return k;
     }
 

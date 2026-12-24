@@ -181,7 +181,7 @@ namespace sl::doc
 
         // With readLock held: the selection rules on clip c.
         void selectLocked (const model::Clip& c, std::vector<std::string> ids, std::optional<std::string> primary);
-        void pruneLocked (const model::Clip& c);
+        void pruneLocked (const model::Clip& c, bool alsoPastTheEnd);   // also lets go of the notes past the clip's end (M9 R5)
         int laneCountLocked (const model::Clip& c, const std::string& id) const;   // the shown lane's node count, or -1
 
         params::NonParamAtomics& atomics;
