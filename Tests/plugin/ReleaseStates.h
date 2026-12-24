@@ -249,7 +249,7 @@ namespace sl::test::v1_0
             u.scrollRow = 40.0f;
             u.gridBeats = 0.5f;
             u.scope = 1;
-            u.copyMask = 0x155;
+            u.copyMask = 0x555;   // every other lane; Drive's bit says the opposite of the first ten
             u.stripViewA = 0.125;
             u.stripViewB = 0.875;
             p.setUiState (u);

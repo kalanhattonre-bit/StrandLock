@@ -2,6 +2,76 @@
 
 One section per part (R1 to R4, then Fix). Each part keeps its Progress list current. The decisions are in plan 7.13.
 
+## R1: The machinery of a release
+
+Branch `m9-machinery`. No sound changes: every render, hash and golden figure is as it was.
+
+### Progress
+
+- Done: version 1.0.0 and the build's kind; the label, the diagnostics page, the copied report.
+- Done: the fingerprint script with its writer and test; `Tests/Fingerprints.h` is empty until R4.
+- Done: the six files of version 1.0, with their writers and test; none is committed until R4.
+- Done: the light theme's three tokens.
+- Done: `tools/check-params.js`, `tools/release-check.js`, their test; the release job and the rehearsal.
+- Done: a trial of all of R4's steps (see below), and a rehearsal.
+- The merge: after M8.6 S4 is on main, by fast-forward once the rebased head is green. If you read this on main, that is done and R1
+  has nothing open.
+
+### Where things are
+
+- `Source/core/Version.h` and `.cpp`: `buildName` ("1.0.0" or "Test build 1.0.0") and `buildNameWithCommit`. CMake gives
+  `STRANDLOCK_RELEASE` and `STRANDLOCK_COMMIT` to `Version.cpp` alone, so a new commit compiles one file again.
+- `.github/workflows/build.yml`: the job `release`, and the input `rehearse_release`.
+- `tools/README-release.md`: every step for the architect. `tools/test-release-tools.js`: the test of both tools (42 checks).
+- `Tests/FingerprintScript.h`, `Tests/Fingerprints.h`, `Tests/plugin/test_fingerprints.cpp`.
+- `Tests/plugin/ReleaseStates.h` (the recipes and `kPlayed`), `Tests/plugin/test_release_states.cpp`.
+- `Tests/support/Release.h`: `isCandidate()`. `Tests/plugin/test_version.cpp`: the names, and the label's place.
+
+### Decisions
+
+1. **The label had no room at 900 px.** Up to M8.6 it was simply not shown there. Now it stands small under the wordmark when the
+   right end is too narrow, so every picture of the window tells the build. It is 68 px wide there and has 122.
+2. **Both kinds are built on every push.** The sanitizer build is compiled with `STRANDLOCK_RELEASE` on. Nobody gets that build. The test
+   `buildNames` checks each build against CI's own environment: a tag must give a release, anything else a test build.
+3. **The report's first line** is "StrandLock diagnostics report: Test build 1.0.0 (abc1234)". Two older tests that named the version
+   were changed for it (`test_diag.cpp`, `test_editor.cpp`). No other older check changed, but for the theme test (6).
+4. **The three frozen things hang together.** Once `docs/parameters-v1.json` is there, or a `v*` tag is built, a missing fingerprint
+   table or state file is a failure and not a "none yet". So R4 commits all of them at once.
+5. **`check-params.js` on a tag** also fails when a parameter would be released without being frozen. Names, texts and notes may change.
+6. **The light tokens.** NOTES-M2's figures (2.53 to 2.92) were met by the M3 fix pass for the black keys' row and the strip. Two more
+   kinds of row are drawn: out of the scale (#e3e6ee) and the root (#ece5fb). There the three were 2.87 to 2.93. Now: Tone #be7200,
+   Sample #a17f33, playhead #d26500, each 3.00:1 on the darkest row, in the prototype's hue. The theme test measures all four rows and the strip.
+   Not touched, because decision 10 names only three: Pitch (2.73 on the darkest row) and Hollow (2.46) are the prototype's own.
+7. **Velocity 0.8 is MIDI 102** in the fingerprints (0.803): a host cannot send 0.8 itself.
+8. **Bypass is at its default in `everything`**: no project holds it (plan 3).
+9. **The token that CI's jobs get may only read**, except in the release job.
+10. **The release job never replaces a release.** With a draft for the tag there already, it stops and says so.
+11. **The state files hold the CI computer's folder** as the path of their sound. That is what a real project does too, and the test needs a
+    file that is not there.
+12. **A file made on Windows is compared on Linux without the last bits** of notes and nodes (1e-9): the built-in clip is worked out with sin and
+    pow, which the two round differently. On the platform that made it, and in memory, every bit counts.
+
+### What the trial showed
+
+R4's steps were done once on this branch, on a commit that was dropped again. The tables of two Windows runs were the same, number
+for number. Linux compared 4800 of 4800 numbers and none was off by more than 0.1 %. All six files loaded on both platforms, saved
+again byte for byte, and played their hashes. The trial found two things: the last bits of decision 12, and that the program `zip` reads its options from a variable called ZIP. It also
+showed that a red Linux job stops the release job (run 51546094485: skipped). The trial was made before
+M8.6 S3 and S4 were merged in, so its tables and hashes are not to be used again. Runs: 51546094485 (red, the last bits) and 51550940245 (both
+build jobs green, the zip step red).
+
+### Hand-off for R4
+
+- Follow `tools/README-release.md`, section 1. It is one commit: `Tests/Fingerprints.h`, six `v1_0_*.bin`, `kPlayed`,
+  `docs/parameters-v1.json`. Wait for R3 first: 12 new presets change the tables (20 presets x 3 notes x 200 numbers, about 220 KB of text).
+- The recipes iterate `kNumParams` and `kNumLanes`, so M8.6's new parameters and lanes are in the files by themselves. R3's clip
+  presets are not used by them.
+- `everything` and `kit` play the same hash, because they hold the same instrument. The four files with their own sound play the same hash on
+  both platforms; `defaults` and `clip` do not, because they use the built-in sound, which each platform works out for itself.
+- A new preset has to sound at C1, C3 and C5 (its loudest 40 ms above 0.001), or `fingerprintsMatch` fails.
+- For R2: the M3 section of `docs/CUBASE-CHECKLIST.md` (step 1) still quotes "(test build: Tape, Voice, Cloud and Lock engines)". The line now
+  says "Test build 1.0.0" and the commit.
+
 ## R2: the README, the short test and the release notes
 
 Branch `m9-readme`. No code is changed here, so no sound and no test changes.
