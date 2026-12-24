@@ -1415,7 +1415,7 @@ with every gesture and key, mod wheels and MIDI Learn, recording, Divide, the pa
 kits and presets that carry their sample, Quick Controls, ASIO-Guard note, how to report a
 problem with Cubase version, sample rate, buffer and the sample used), committed sound fingerprints, the frozen
 parameter copy `docs/parameters-v1.json`, and `tools/check-params.js` (fails CI if a released id, range or choice
-list changes). Tag only when Kalan says so.
+list changes). Tag only when Kalan says so. Order, ownership and decisions: 7.13.
 
 **Files.** `Tests/Fingerprints.h`, `Tests/FingerprintScript.h` (its `SL_FINGERPRINT` writers replace the placeholder,
 7.1), `README.md` (with the prototype-save steps of section 3), `docs/parameters-v1.json`, `tools/check-params.js`,
@@ -2058,7 +2058,9 @@ branch `m86-shaping`, each part fast-forwarding main when CI is green: S1 (the f
 parameter needs: the logarithmic range, exact defaults from the host, Sound presets, kits and the prototype import; the
 Shape tab with its Filter group) -> S2 (the amp envelope with its long tails; the tab's Envelope group and picture) -> S3
 (Drive by its knobs: the stage in the voice, the level tables, the tab's Drive group) -> S4 (the lanes Drive and Pan:
-modes 9 and 0, the pan stage, the state; the checklist's M8.6 section, the README notes and the summary). Beside S1 and
+modes 9 and 0, the pan stage, the state; the checklist's M8.6 section, the README notes and the summary). On the evening
+of 2026-12-23 S3 and S4 were put side by side to save time, S4 on branch `m86-lanes`; S3 merges first, then S4 rebases and gives
+the Drive lane its sound. Beside S1 and
 S2, on branch `m86-drive`: D (`engine/Drive` and its tests, new files only), so its cost on Windows is known before
 anything depends on it. Then review and a fix pass. Each part writes its section in `docs/NOTES-M8.6.md` (S1, D, S2, S3,
 S4, Fix) with a Progress list.
@@ -2141,6 +2143,73 @@ builders make to that file.
 23. **A mod wheel on Pan** is centred exactly at 64 (below: `cc / 128`, above: `0.5 + (cc - 64) / 126`).
 
 ---
+
+### 7.13 M9: the release
+
+**Kalan, 2026-12-23, 7:23 pm:** "When you are done with M8.6, move on to whatever is next. Try to finish tonight if you can." So
+M9 is built up to the release itself. The tag and the public release still need his yes: they publish, and they freeze the
+parameters.
+
+**Order.** R1 (the release machinery) and R2 (the README and Kalan's short test) start while M8.6's S3 and S4 are built. R3 (the
+factory presets) starts when S4 is on main, because the new presets use the envelope, Drive, the filter and the two new lanes. R4
+(the release candidate) starts when M8.6's fix pass and R1 to R3 are on main. Then review and a fix pass. Branches `m9-machinery`,
+`m9-readme`, `m9-presets`, `m9-candidate`, `m9-fixes`; each part fast-forwards main when CI is green and writes its section in
+`docs/NOTES-M9.md` with a Progress list.
+
+**Ownership.** R1 owns `.github/workflows/build.yml`, `tools/check-params.js`, `CMakeLists.txt` and `Source/core/Version.h` (the
+version and the build's kind), the build label in `ui/MainView.cpp`, `ui/DiagnosticsPage.cpp` and `diag/DiagModel.cpp`,
+`Tests/FingerprintScript.h`, `Tests/plugin/test_release_states.cpp` and its writers, `tools/README-release.md`. R2 owns `README.md`,
+`docs/images/`, `docs/CUBASE-CHECKLIST.md`'s new first section and `docs/release-notes/v1.0.0.md`. R3 owns `Source/model/Presets.*`
+and the tests that count presets. R4 owns `Tests/Fingerprints.h`, `Tests/fixtures/state/v1_0_*`, `docs/parameters-v1.json`.
+
+**The architect's decisions.**
+1. **The version is 1.0.0**, the tag `v1.0.0`. CMake's `STRANDLOCK_RELEASE` is on only in a build of a tag. The header shows
+   "Test build 1.0.0" without it and "1.0.0" with it; the diagnostics page and the copied report say the same words and the short
+   commit id, so a report always tells which build it came from.
+2. **The release job stands alone**: `release`, `needs` both test jobs, runs on `v*` tags only. (Today the release steps sit in the
+   Windows job, so a tag would publish while Linux still fails.) It stops when the tag and the CMake version differ, zips the
+   VST3 that this same run tested as `StrandLock-v1.0.0-Windows-x64.zip`, and makes a **draft** release with
+   `docs/release-notes/<tag>.md`. Publishing the draft is a separate click.
+3. **A rehearsal.** `workflow_dispatch` gets an input `rehearse_release`: the release job then does everything but
+   `gh release create`, and uploads the zip and the notes as an artifact. The candidate must have one green rehearsal.
+4. **Frozen parameters.** `docs/parameters-v1.json` is a copy of `docs/parameters.json` made by R4. `tools/check-params.js` (Linux
+   job) fails when a frozen entry is missing or moved, or when its id, type, minimum, maximum, default, step, scale, knob centre,
+   automatable flag or list of choices (texts and order) differs. New entries may only follow after the frozen ones. The tool has
+   its own test: a changed copy of each kind must fail.
+5. **Fingerprints.** Every built-in sound preset, notes C1, C3 and C5 (36, 60, 84), velocity 0.8, 1.5 s held and 0.5 s let go,
+   48 kHz, blocks of 256, both channels. Two numbers for every 40 ms: the RMS level and the RMS of the sample-to-sample
+   difference. A number fails when it is off by more than 0.1 % of the larger one plus 1e-6 (GrainLock's rule). The tables come
+   from CI's Windows run, with the run's id in a comment, and are compared on both platforms. They are never made again to make a
+   test pass; a sound change on purpose says so in the commit.
+6. **States of version 1.0.** The writer's names are C identifiers, so the files are `v1_0_<name>.bin` (not `v1-*.bin`):
+   `defaults`, `everything` (every parameter off its default, an own sound inside, 16 patterns, triggers, wheels, all 12 lanes),
+   `linked` (a sound by its path), and one of each file kind (`sound`, `clip`, `kit`). A test loads each, compares parameters, clips
+   and settings with what was written, saves again byte for byte, and compares a render's hash. They are committed from the
+   candidate's CI artifact. From then on both uploads are `if-no-files-found: error`.
+7. **Factory presets.** The 8 sound and 12 clip presets of the prototype stay first, with their ids, names and bytes; the parity
+   tests check exactly those. After them come **12 new sound presets** (20 in all: they fit the menu at 680 px without scrolling)
+   and **6 new clip presets** (18). Every sound preset is a complete, playable sound with a plain English name of at most 24
+   letters; together the new ones use every engine, every Drive Character, every filter type, a long Release, a slow Attack, a
+   plucked envelope, Freeze or Backward, and Chop-friendly material from the beat. The clip presets show the Drive lane, the Pan
+   lane, Divide with Random pan, slides with Drive, a Tone line with Resonance, and a pattern that suits a trigger note.
+   Every sound preset at C1, C3 and C5: finite, no click (the sample-step rule of the engine tests), a peak before the limiter
+   of at most 1.5, loudness within 6 dB of `init`'s at C3, silence after its Release, and at least 3 dB away from every other
+   preset in some third-octave band. A clip preset stays inside its bars, changes no parameter and survives save and load.
+8. **README** in GrainLock's shape and tone, for a musician who is no developer: what it is, download, install, first sound in five
+   minutes, the window, a table of every mode with every gesture and key, the lanes, Shape, sounds and engines, Divide, patterns
+   and trigger notes, kits and presets, mod wheels and MIDI Learn, recording, Quick Controls, prototype saves, good to know
+   (limits), problems, credits, for developers. Three or four pictures from CI's own UI snapshots. Every statement is checked
+   against the code on main, not against this plan. What only Cubase can tell (Quick Controls, Chase Events, dragging a slot) is
+   worded so that it is true either way. It warns that a public issue shows an attached sound to everybody.
+9. **Kalan's short test.** `docs/CUBASE-CHECKLIST.md` starts with "Before the release: 20 minutes": at most 15 steps out of all
+   milestones, the ones that decide something: the three questions above, sound against M8's, save and reopen, export, CPU at his
+   buffer, and one pass over Shape. The longer sections stay below it. (M6 step 4 is out of date and goes.)
+10. **Small debts.** The light theme's playhead, Tone and Sample lines reach 3:1 against the roll's real rows (R2 finds the figures
+    in NOTES-M2, R1 changes the tokens). The slow drag near 4,096 notes, thinned heads and the late chase are written under good
+    to know. The plan's stale places (50 parameters; 8.2's rows of M7) are the architect's.
+
+**M9's review lenses:** (a) a first user who has only the README and the pictures; (b) the machinery: a tag, a rehearsal, a changed
+parameter, a red Linux job, a wrong version; (c) the presets and the fingerprints, by numbers and by reading the spectra.
 
 ## 8. Deviations
 
