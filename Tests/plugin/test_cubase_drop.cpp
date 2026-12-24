@@ -108,7 +108,7 @@ namespace
             { "three paths: the first", "C:\\a.wav\r\nC:\\b.wav\r\nC:\\c.wav", Kind::file, "C:\\a.wav", {}, {}, 3 },
             { "a byte order mark before it", "\xef\xbb\xbf" + take, Kind::file, take },
             // clips without a file
-            { "a clip without a file", sheet ("<region><name>Part 1</name><start>0</start><end>9</end></region>"), Kind::noFile },
+            { "a clip without a file", sheet ("<region><name>Part 1</name><start>0</start><end>9</end></region>"), Kind::noFile, "", {}, {}, 1, false, "Part 1" },
             { "an empty file name", sheet (clip ("a", "  ", "0", "9")), Kind::noFile },
             { "a sheet with nothing in it", "<vst-xml version=\"1.0\"></vst-xml>", Kind::noFile },
             // broken ones

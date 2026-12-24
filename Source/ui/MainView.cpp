@@ -889,8 +889,7 @@ namespace sl::ui
         for (int i = 0; i < 4; ++i)
             if (ui.subLane == core::laneInfo (core::kSampleLanes[i]).code)
                 subLane = i;
-        roll.followUiState();         // T1: the zoom, the scroll, Each note or Across, and the lanes Copy takes, for Reset everything
-        strip.followUiState();
+        strip.followUiState();        // T1: for Reset everything the waveform's view and the lanes Copy takes, too
         copyPaste->followUiState();
         roll.setGrid ((double) ui.gridBeats);
         for (int i = 0; i < (int) gridSteps.size(); ++i)
@@ -904,6 +903,18 @@ namespace sl::ui
         if (ui.folded != 0)
             setFolded (true);
         setMode ((int) ui.mode, subLane);
+
+        // T1: last the roll's zoom and scroll, and Each note or Across: a first view is centred in the height the roll has now, and
+        // the layouts above have written the old view into UIST.
+        syncRollControls();
+        auto now = processor.getUiState();
+        now.zoomH = ui.zoomH;
+        now.zoomV = ui.zoomV;
+        now.scrollBeat = ui.scrollBeat;
+        now.scrollRow = ui.scrollRow;
+        now.scope = ui.scope;
+        processor.setUiState (now);
+        roll.followUiState();
         if (onThemeFollow)
             onThemeFollow();
     }

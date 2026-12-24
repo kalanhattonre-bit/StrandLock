@@ -541,6 +541,9 @@ namespace sl::host
             {
                 d.kind = CubaseDrop::Kind::noFile;
                 d.isClip = true;
+                const auto named = std::find_if (reader.regions.begin(), reader.regions.end(), [] (const Region& r) { return ! r.own.name.empty(); });
+                if (named != reader.regions.end())
+                    d.name = juce::String::fromUTF8 (named->own.name.data(), (int) named->own.name.size());
             }
             return d;
         }

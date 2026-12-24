@@ -1035,7 +1035,10 @@ namespace sl::ui::roll
         if (saved)
             geo.setViewState ({ (double) ui.zoomH, (double) ui.zoomV, ui.scrollBeat, (double) ui.scrollRow });
         else
+        {
+            geo.setViewState ({ 1.0, 1.0, 0.0, 0.0 });   // T1: Reset everything comes here from another zoom
             geo.centreOnNotes();
+        }
         roundScroll();
         saveView();
     }
@@ -1045,6 +1048,7 @@ namespace sl::ui::roll
         gestures->settings().scope = processor.getUiState().scope == 1 ? model::ShapeScope::across : model::ShapeScope::each;
         if (firstView)
             return;   // not laid out yet: the first layout reads them
+        refresh();    // the notes that are there now, which a first view is centred on
         applyFirstView();
         refresh();
     }

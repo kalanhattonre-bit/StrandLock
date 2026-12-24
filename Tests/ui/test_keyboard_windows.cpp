@@ -116,9 +116,12 @@ namespace
             clip.notes.push_back (std::make_shared<const model::Note> (model::mkNote (64, 4.0, 2.0, "b")));
             proc.editClip ("Start", clip);
 
+            // JUCE gives a press only to the window that is really at that place of the screen. So the test's windows are all always
+            // on top, in front of whatever else is there; but for onTop, where the project window is not.
             const DWORD own = WS_OVERLAPPEDWINDOW | WS_CLIPCHILDREN;
             frame = how == Frame::inside ? makeWindow (WS_CHILD | WS_VISIBLE | WS_CLIPCHILDREN, 0, project, 0, 40, 1000, 640)
-                                         : makeWindow (own, how == Frame::onTop ? WS_EX_TOPMOST : 0, how == Frame::owned ? project : nullptr, x, 60, 1000, 640);
+                                         : makeWindow (own, WS_EX_TOPMOST, how == Frame::owned ? project : nullptr, x, 60, 1000, 640);
+            SetWindowPos (project, how == Frame::onTop ? HWND_NOTOPMOST : HWND_TOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
             ShowWindow (frame, SW_SHOWNOACTIVATE);
 
             editor = std::make_unique<StrandLockEditor> (proc);
@@ -164,6 +167,7 @@ namespace
         /** A press of the mouse on the hint bar, as Windows sends it, and its release. */
         void press()
         {
+            SetWindowPos (GetAncestor (frame, GA_ROOT), HWND_TOP, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);   // as a real press does
             const auto hint = editor->getView().getHintBar().getBounds().getCentre();
             const auto lParam = MAKELPARAM (hint.x, hint.y);
             SendMessageW (window(), WM_LBUTTONDOWN, MK_LBUTTON, lParam);

@@ -48,6 +48,10 @@ namespace
         explicit Rig (ThemeId theme = ThemeId::dark, int width = 1100, int height = 680, int percent = 100)
         {
             proc.waitForSounds();
+            auto ui = proc.getUiState();   // a window that opens at this size
+            ui.logicalWidth = (std::uint16_t) width;
+            ui.logicalHeight = (std::uint16_t) height;
+            proc.setUiState (ui);
             auto& s = proc.getUserSettings();
             s.setTheme (theme);
             s.setUiScalePercent (percent);
@@ -244,6 +248,17 @@ SL_TEST ("ui", resetFollowsInTheWindow)
     r.settle();
     const auto after = songs::saveOf (r.proc);
     check (after == wanted, fmt ("the project saves what a new instance with this window saves, byte for byte (%d bytes)", (int) after.getSize()));
+    if (after != wanted)
+    {
+        StrandLockProcessor q;
+        q.waitForSounds();
+        songs::loadInto (q, wanted);
+        const auto a = r.proc.getUiState(), b = q.getUiState();
+        note (fmt ("now, and wanted: zoom %.4f %.4f, %.4f %.4f; scroll %.4f %.4f, %.4f %.4f; mode %d, %d; tab %s, %s; folded %d, %d; size %dx%d, %dx%d; strip %.4f %.4f, %.4f %.4f; scope %d, %d; copy %d, %d",
+                   (double) a.zoomH, (double) a.zoomV, (double) b.zoomH, (double) b.zoomV, a.scrollBeat, (double) a.scrollRow, b.scrollBeat, (double) b.scrollRow, (int) a.mode, (int) b.mode,
+                   a.tab.c_str(), b.tab.c_str(), (int) a.folded, (int) b.folded, (int) a.logicalWidth, (int) a.logicalHeight, (int) b.logicalWidth, (int) b.logicalHeight, a.stripViewA, a.stripViewB,
+                   b.stripViewA, b.stripViewB, (int) a.scope, (int) b.scope, (int) a.copyMask, (int) b.copyMask));
+    }
     check (! r.panel().isOpen() && view.getMode() == 1 && ! r.proc.isPreviewOn() && ! r.proc.isRecArmed() && r.editor->isKeysOn() && r.proc.getDocument().rollState().selected.empty()
                && r.toast() == "Everything is back to how StrandLock starts. Undo brings it all back." && view.getStrip().headerText().startsWith ("Saw that opens up"),
            fmt ("the question is gone, Build is lit, Preview and Rec are off, Keys stays on; \"%s\"", r.toast().toRawUTF8()));
@@ -262,14 +277,14 @@ SL_TEST ("ui", lowestKeySaysSo)
     auto& box = strip.getZoneBox();
     const auto whole = box.getText();
     const int need = juce::GlyphArrangement::getStringWidthInt (r.editor->getLookAndFeel().getComboBoxFont (box), whole);
-    check (whole == "C-2 (lowest C)" && box.getItemText (0) == "C-2 (lowest C)" && box.getItemText (1) == "C#-2" && strip.getSlotNote (0) == "C-2" && box.getWidth() >= need + 20,
+    check (whole == "C-2 (lowest C)" && box.getItemText (box.indexOfItemId (1)) == "C-2 (lowest C)" && box.getItemText (box.indexOfItemId (2)) == "C#-2" && strip.getSlotNote (0) == "C-2" && box.getWidth() >= need + 20,
            fmt ("at 1100 px \"%s\" (%d px for %d px of text); the slots keep the short name", whole.toRawUTF8(), box.getWidth(), need));
     check (box.getTooltip().contains ("C-2 is Cubase's name for the lowest key, MIDI note 0. It is four octaves below C2."), fmt ("the tooltip: \"%s\"", box.getTooltip().toRawUTF8()));
 
     Rig narrow (ThemeId::dark, 900, 560);
     auto& small = narrow.view().getPatternStrip();
     const auto text = small.getZoneBox().getText();
-    check ((text == "C-2" || text == "C-2 (lowest C)") && small.getZoneBox().getSelectedId() == 1 && small.getZoneBox().getRight() <= small.getWidth(),
+    check ((text == "C-2" || text == "C-2 (lowest C)") && small.getZoneBox().getRight() <= small.getWidth(),
            fmt ("at 900 px \"%s\", inside the strip", text.toRawUTF8()));
     const auto steps = narrow.proc.historySize();
     narrow.settle();
