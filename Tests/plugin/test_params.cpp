@@ -61,8 +61,8 @@ SL_TEST ("params", parametersMatchJson)
 
     StrandLockProcessor proc;
     const auto& list = proc.getParameters();
-    check (doc.size() == (std::size_t) params::kNumParams && list.size() == params::kNumParams && params::kNumParams == 56,
-           fmt ("56 parameters: the JSON has %d, the processor %d", (int) doc.size(), list.size()));
+    check (doc.size() == (std::size_t) params::kNumParams && list.size() == params::kNumParams && params::kNumParams == 62,
+           fmt ("62 parameters: the JSON has %d, the processor %d", (int) doc.size(), list.size()));
 
     int good = 0;
     const int n = std::min ((int) doc.size(), list.size());
@@ -185,6 +185,11 @@ SL_TEST ("params", defaultsAreDefaultInst)
         { "root", got.root, f (d.root) }, { "cents", got.cents, f (d.cents) },
         { "shape.ampAttack", got.shape.ampAttack, f (d.shape.ampAttack) }, { "shape.ampDecay", got.shape.ampDecay, f (d.shape.ampDecay) },
         { "shape.ampSustain", got.shape.ampSustain, f (d.shape.ampSustain) }, { "shape.ampRelease", got.shape.ampRelease, f (d.shape.ampRelease) },
+        { "shape.driveAmount", got.shape.driveAmount, f (d.shape.driveAmount) },
+        { "shape.driveChar", (double) (int) got.shape.driveChar, (double) (int) d.shape.driveChar },
+        { "shape.driveHarm", got.shape.driveHarm, f (d.shape.driveHarm) }, { "shape.driveMix", got.shape.driveMix, f (d.shape.driveMix) },
+        { "shape.driveAutoGain", got.shape.driveAutoGain ? 1.0 : 0.0, d.shape.driveAutoGain ? 1.0 : 0.0 },
+        { "shape.driveQuality", (double) (int) got.shape.driveQuality, (double) (int) d.shape.driveQuality },
         { "shape.toneRes", got.shape.toneRes, f (d.shape.toneRes) },
         { "shape.toneType", (double) (int) got.shape.toneType, (double) (int) d.shape.toneType },
         // The state fields of PLUGIN-PLAN 2.2, exactly.
@@ -301,6 +306,10 @@ SL_TEST ("params", rangesAndText)
         { params::P::ampAttack, "120", 120.0 }, { params::P::ampAttack, "0.5 ms", 0.5 }, { params::P::ampDecay, "120 ms", 120.0 },
         { params::P::ampRelease, "1.2 s", 1200.0 }, { params::P::ampRelease, "1.2 sec", 1200.0 }, { params::P::ampRelease, "2 seconds", 2000.0 },
         { params::P::ampRelease, "1 Second", 1000.0 }, { params::P::ampRelease, "12.0 s", 12000.0 }, { params::P::ampSustain, "50", 0.5 },
+        { params::P::driveAmount, "12", 12.0 }, { params::P::driveAmount, "7.5 dB", 7.5 }, { params::P::driveMix, "80%", 0.8 },
+        { params::P::driveChar, "harmonic", 2.0 }, { params::P::driveQuality, "4x", 2.0 }, { params::P::driveAutoGain, "off", 0.0 },
+        { params::P::driveHarm, "all even", 0.0 }, { params::P::driveHarm, "70% even", 0.3 }, { params::P::driveHarm, "even + odd", 0.5 },
+        { params::P::driveHarm, "70% odd", 0.7 }, { params::P::driveHarm, "odd", 1.0 }, { params::P::driveHarm, "even", 0.0 }, { params::P::driveHarm, "80", 0.8 },
     };
     int typedGood = 0;
     for (const auto& t : typed)
@@ -327,6 +336,21 @@ SL_TEST ("params", rangesAndText)
             check (false, fmt ("%.9g ms reads \"%s\" (\"%s\")", t.ms, got.c_str(), t.text));
     }
     check (printedGood == (int) std::size (printed), fmt ("%d of %d envelope times read as written", printedGood, (int) std::size (printed)));
+
+    // Drive and its Harmonics, as the UI spec writes them
+    struct Shown { params::P p; double v; const char* text; };
+    const Shown shown[] = { { params::P::driveAmount, 0.0, "0.0 dB" }, { params::P::driveAmount, 12.0, "12.0 dB" }, { params::P::driveAmount, 36.0, "36.0 dB" },
+                            { params::P::driveHarm, 0.0, "all even" }, { params::P::driveHarm, 0.3, "70% even" }, { params::P::driveHarm, 0.5, "even + odd" },
+                            { params::P::driveHarm, 0.7, "70% odd" }, { params::P::driveHarm, 1.0, "all odd" }, { params::P::driveMix, 0.5, "50%" } };
+    int shownGood = 0;
+    for (const auto& t : shown)
+    {
+        const auto got = params::paramText (params::index (t.p), t.v, nullptr);
+        shownGood += got == t.text ? 1 : 0;
+        if (got != t.text)
+            check (false, fmt ("%s at %.9g reads \"%s\" (\"%s\")", params::spec (t.p).id, t.v, got.c_str(), t.text));
+    }
+    check (shownGood == (int) std::size (shown), fmt ("%d of %d Drive readouts read as written", shownGood, (int) std::size (shown)));
 }
 
 SL_TEST ("params", readoutsMatchThePrototype)

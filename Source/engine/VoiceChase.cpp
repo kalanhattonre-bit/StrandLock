@@ -82,6 +82,7 @@ namespace sl::engine
         vt = 0;
         ph = 0;
         chaseEnvelope (kNow);   // its level, and the 10 ms fade-in
+        drive.reset();          // its next tick is a first tick: the drive is there at once
         for (Head& h : heads)
         {
             h.clearGrains();

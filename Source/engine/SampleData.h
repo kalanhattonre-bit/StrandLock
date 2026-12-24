@@ -20,6 +20,8 @@
 // in the sound's own format. A read faster than 1.25x reads a level instead of the sound, so Tape far up does not
 // alias. A sound made anywhere else (a test, a starter in an engine test) has none, and plays as in M3.
 
+#include "engine/Drive.h"
+
 #include <array>
 #include <cmath>
 #include <cstdint>
@@ -105,6 +107,16 @@ namespace sl::engine
         std::array<OctaveLevel, kMaxOctaveLevels> levels {};
         std::shared_ptr<const void> levelStorage;
 
+        // M8.6: how loud each stretch of the sound is, for Drive (drive-spec section 8). Every maker below builds it beside the
+        // samples, off the audio thread; 16 bytes per 256 frames.
+        DriveLevels driveLevels;
+
+        /** Builds driveLevels from the samples as the engine reads them. Allocates: off the audio thread only. */
+        void buildDriveLevels()
+        {
+            driveLevels.build (n, [this] (int channel, std::int64_t i) { return at (channel, i); });
+        }
+
         /** True when the left channel is there in the stored format. */
         bool hasSamples() const noexcept { return format == SampleFormat::i16 ? L16 != nullptr : L != nullptr; }
 
@@ -163,6 +175,7 @@ namespace sl::engine
         s->stereo = stereo;
         s->name = std::move (name);
         s->storage = std::move (storage);
+        s->buildDriveLevels();
         return s;
     }
 
@@ -212,6 +225,7 @@ namespace sl::engine
         s->stereo = stereo;
         s->name = std::move (name);
         s->storage = std::move (storage);
+        s->buildDriveLevels();
         return s;
     }
 

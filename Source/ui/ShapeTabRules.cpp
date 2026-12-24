@@ -25,6 +25,10 @@ namespace sl::ui::rules
                 return "Every note's Tone line is fully open, so the filter does nothing. Draw the Tone lines lower (5) to hear it.";
             case ShapeRule::noDecay:
                 return "Decay falls to the Sustain level, and Sustain is at 100%. Turn Sustain down to hear it.";
+            case ShapeRule::nothingDriven:
+                return "Nothing is driven yet. Turn up Drive, or draw a Drive line on a note (9).";
+            case ShapeRule::notHarmonic:
+                return "Only the Harmonic character uses it. Pick Harmonic to hear it.";
         }
         return "";
     }
@@ -50,6 +54,11 @@ namespace sl::ui::rules
         return toneAllOpen (together, clip);
     }
 
+    bool nothingDriven (const core::Inst& I, const model::Clip* /*clip*/, const WheelValues& /*wheels*/)
+    {
+        return ! (I.shape.driveAmount > 0.0);
+    }
+
     ShapeFades shapeFades (const core::Inst& I, const model::Clip* clip, const WheelValues& wheels)
     {
         ShapeFades out;
@@ -62,6 +71,8 @@ namespace sl::ui::rules
         };
         set (ShapeRule::filterOpen, filterFullyOpen (I, clip, wheels));
         set (ShapeRule::noDecay, I.shape.ampSustain >= kFullSustain);
+        set (ShapeRule::nothingDriven, nothingDriven (I, clip, wheels));
+        set (ShapeRule::notHarmonic, I.shape.driveChar != core::DriveCharacter::harmonic);
         return out;
     }
 }

@@ -21,6 +21,7 @@
 #include "engine/AmpEnvelope.h"
 #include "engine/Biquad.h"
 #include "engine/Clock.h"
+#include "engine/Drive.h"
 #include "engine/EngineConfig.h"
 #include "engine/Head.h"
 #include "engine/Region.h"
@@ -262,6 +263,9 @@ namespace sl::engine
         /** The resolved settings of the voice's note under the instrument of the moment (clip voices). */
         core::ResolvedNote resolved() const noexcept { return core::resolve (*note, *ctx->inst); }
 
+        /** M8.6: the total Drive of this tick in dB, from the knob (and, S4, the Drive lane at the tick's start). */
+        double driveTotalDb() const noexcept { return ctx->inst->shape.driveAmount; }
+
         /** The next and previous notes of the voice's chain (in the voice's snapshot), or nullptr. */
         const core::NoteSnap* chainNext() const noexcept;
         const core::NoteSnap* chainPrev() const noexcept;
@@ -305,6 +309,7 @@ namespace sl::engine
         double vibBefore = 0, refBefore = 0;    // the two phases before the last tick moved them (chaseJoin runs that tick again)
 
         Biquad hL, hR, fL, fR;                  // hollow cut, formant EQ
+        DriveStage drive;                       // M8.6: the saturation, right after the heads
         ToneFilter toneFilter;                  // Tone: M8.5's low-pass, and M8.6's types and Resonance
         double g0 = 0, g1 = 0, dg = 0;          // the voice gain at the tick's start and end, per-sample step
         double bufL[kCtrl] {}, bufR[kCtrl] {};

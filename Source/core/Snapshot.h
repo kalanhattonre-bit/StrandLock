@@ -64,6 +64,7 @@ namespace sl::core
         bool prevWraps = false;
         bool nextWraps = false;
         bool loops = false;             // the chain closes on itself: it goes round the clip for ever
+        bool driveArmed = false;        // M8.6: some note of the chain has a Drive lane above 0 anywhere (its voice keeps the stage on)
     };
 
     /** Follow markers: -1 = follow the instrument. */
@@ -89,6 +90,7 @@ namespace sl::core
         GlideSnap glides[3];              // one per Auto Slide mode: [0] off, [1] legato, [2] always
         ChainSnap chains[3];
         LaneTab lanes[kNumLanes];         // registry order: the drawing plus its generator, Float32, 0..1
+        bool driveArmed = false;          // M8.6: this note's own Drive lane is above 0 somewhere (live keys read it off the template)
     };
 
     /** One note's 10 lane tables. tables[k] holds 2 values when the lane is flat; fullLength[k] is the length

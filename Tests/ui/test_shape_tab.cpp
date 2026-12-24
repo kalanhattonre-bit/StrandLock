@@ -8,6 +8,8 @@
 // - a drag, a typed value, a double-click and a pick are one host gesture and one undo step each, by their names; a text that is
 //   not a number changes nothing; every readout, typed back, gives the same value;
 // - the hint reaches the hint line.
+// Part S3: the Drive group: Character, Auto Gain, Quality, Drive, Harmonics and Mix, between the two; everything but Character
+//   and Drive is dim while nothing is driven, and Harmonics while Character is not Harmonic.
 // Part S2: the Envelope group: its picture and four knobs before the Filter on the same row; Decay is dim while Sustain is at 100%;
 //   the times read and type as the UI spec writes them; the picture's falls are the engine's own curve, and it redraws only when
 //   one of its four values changed. And pictures, dark and light, at 1100 x 680 and 900 x 560.
@@ -36,6 +38,7 @@
 #include <array>
 #include <cmath>
 #include <cstdint>
+#include <functional>
 #include <memory>
 #include <string>
 #include <utility>
@@ -189,11 +192,13 @@ SL_TEST ("ui", shapeTabFilterGroup)
             r.editor->refreshNow();
             ++cases;
             const int pane = view.getPaneArea().getHeight();
-            whole += pane == 84 ? 1 : 0;
+            // S3: at 900 the Filter group stands on a second row, so a tall window shows 162 px and a low one the first row
+            const bool rows = pane == 84 || (w == 900 && pane == 162);
+            whole += rows ? 1 : 0;
             foldedAway += pane == 0 && view.isAutoFolded() ? 1 : 0;
-            wrong += (pane != 84 && pane != 0) || view.getRollArea().getHeight() < MainView::rollFloor ? 1 : 0;
+            wrong += (! rows && pane != 0) || view.getRollArea().getHeight() < MainView::rollFloor ? 1 : 0;
         }
-    check (cases == 36 && wrong == 0 && whole + foldedAway == cases && whole >= 24, fmt ("%d sizes: whole in %d, folded in %d, %d wrong", cases, whole, foldedAway, wrong));
+    check (cases == 36 && wrong == 0 && whole + foldedAway == cases && whole >= 24, fmt ("%d sizes: whole rows in %d, folded in %d, %d wrong", cases, whole, foldedAway, wrong));
 }
 
 SL_TEST ("ui", shapeTabDimsAndSaysWhy)
@@ -356,7 +361,7 @@ SL_TEST ("ui", shapeTabEnvelopeGroup)
     bool placed = pic.getWidth() == 82 && pic.getHeight() == 72;
     for (int i = 0; i < 4; ++i)
         placed = placed && knobs[i]->getX() - pic.getX() == wantX[i] && knobs[i]->getWidth() == 64 && knobs[i]->getY() == pic.getY();
-    check (placed && tab.getFilterStack().getX() - pic.getX() == 383 && tab.getFilterStack().getY() == pic.getY(),
+    check (placed && tab.getFilterStack().getX() - pic.getX() == 857 && tab.getFilterStack().getY() == pic.getY(),
            fmt ("the picture (%d wide), the knobs at %d, %d, %d, %d and Filter Type at %d, all on one row", pic.getWidth(), knobs[0]->getX() - pic.getX(),
                 knobs[1]->getX() - pic.getX(), knobs[2]->getX() - pic.getX(), knobs[3]->getX() - pic.getX(), tab.getFilterStack().getX() - pic.getX()));
     check (knobs[0]->readout() == "8 ms" && knobs[1]->readout() == "300 ms" && knobs[2]->readout() == "100%" && knobs[3]->readout() == "60 ms",
@@ -446,6 +451,119 @@ SL_TEST ("ui", shapeTabEnvelopeGroup)
            fmt ("the picture redraws for its own values only (%d, then %d)", afterOthers - drawn, pic.getRedraws() - drawn));
 }
 
+SL_TEST ("ui", shapeTabDriveGroup)
+{
+    section ("The Shape tab's Drive group: all three groups on one row at 1100 px, what is dim, and one undo step a change");
+
+    ShapeRig r;
+    auto& tab = r.tab();
+    auto& stack = tab.getDriveStack();
+    auto& character = stack.getCharacter();
+    auto& autoGain = stack.getAutoGain();
+    auto& quality = stack.getQuality();
+    auto& drive = tab.getDrive();
+    auto& harmonics = tab.getHarmonics();
+    auto& mix = tab.getDriveMix();
+    const int x0 = tab.getEnvelopePicture().getX(), y0 = tab.getEnvelopePicture().getY();
+    const juce::Component* const row[] = { &stack, &drive, &harmonics, &mix, &tab.getFilterStack(), &tab.getResonance() };
+    const int wantX[] = { 383, 619, 689, 772, 857, 967 }, wantW[] = { 230, 64, 77, 64, 104, 75 };
+    int placed = 0;
+    std::string where;
+    for (std::size_t i = 0; i < std::size (row); ++i)
+    {
+        placed += row[i]->getX() - x0 == wantX[i] && row[i]->getWidth() == wantW[i] && row[i]->getY() == y0 && row[i]->getHeight() == 72 ? 1 : 0;
+        where += fmt (" %d+%d", row[i]->getX() - x0, row[i]->getWidth());
+    }
+    check (placed == 6 && tab.getResonance().getRight() <= tab.getWidth(), fmt ("%d of 6 stand as the UI spec has them:%s", placed, where.c_str()));
+    check (character.preferredWidth() <= character.getWidth() && quality.preferredWidth() <= quality.getWidth() && autoGain.getRight() < quality.getX()
+               && autoGain.getY() == quality.getY() && quality.getBottom() <= stack.getHeight() && character.getBottom() <= autoGain.getY(),
+           fmt ("inside the stack: the five characters take %d px of %d, Auto Gain %d, Quality %d of %d", character.preferredWidth(), character.getWidth(),
+                autoGain.getWidth(), quality.preferredWidth(), quality.getWidth()));
+    check (character.getLabels().joinIntoString (" ") == "Soft Tape Harmonic Hard Fold" && character.getSelected() == 0
+               && quality.getLabels().joinIntoString (" ") == "Off 2x 4x" && quality.getSelected() == 1 && autoGain.getToggleState()
+               && drive.readout() == "0.0 dB" && harmonics.readout() == "even + odd" && mix.readout() == "100%",
+           fmt ("a new instance: Soft, 2x, Auto Gain on, %s, %s, %s", drive.readout().toRawUTF8(), harmonics.readout().toRawUTF8(), mix.readout().toRawUTF8()));
+
+    // what is dim, and why
+    const juce::String nothing ("Nothing is driven yet. Turn up Drive, or draw a Drive line on a note (9).");
+    const juce::String other ("Only the Harmonic character uses it. Pick Harmonic to hear it.");
+    struct Case { float db; int character; const juce::String* harm; bool rest; };
+    const Case cases[] = { { 0.0f, 0, &nothing, true }, { 0.0f, 2, &nothing, true }, { 0.5f, 0, &other, false }, { 12.0f, 4, &other, false }, { 12.0f, 2, nullptr, false },
+                           { 0.0f, 0, &nothing, true } };
+    int good = 0;
+    for (const auto& c : cases)
+    {
+        params::setPlainValue (r.proc.getParam (params::P::driveAmount), params::index (params::P::driveAmount), c.db);
+        params::setPlainValue (r.proc.getParam (params::P::driveChar), params::index (params::P::driveChar), (float) c.character);
+        r.editor->refreshNow();
+        bool ok = harmonics.isFaded() == (c.harm != nullptr) && (c.harm == nullptr || harmonics.hintText().endsWith (*c.harm));
+        ok = ok && mix.isFaded() == c.rest && mix.hintText().contains (nothing) == c.rest;
+        ok = ok && (autoGain.getAlpha() < 0.7f) == c.rest && tab.autoGainHint().contains (nothing) == c.rest && autoGain.getTooltip().contains (nothing) == c.rest;
+        ok = ok && (quality.getAlpha() < 0.7f) == c.rest && tab.qualityHint (2).contains (nothing) == c.rest && quality.getSegmentTooltip (2).contains (nothing) == c.rest;
+        ok = ok && ! drive.isFaded() && juce::exactlyEqual (character.getAlpha(), 1.0f) && tab.characterHint (1).startsWith ("Tape: Like pushed tape");
+        good += ok ? 1 : 0;
+        if (! ok)
+            note (fmt ("Drive %.1f, character %d: Harmonics says \"%s\", Mix \"%s\"", (double) c.db, c.character, harmonics.hintText().toRawUTF8(), mix.hintText().toRawUTF8()));
+    }
+    check (good == (int) std::size (cases), fmt ("%d of %d settings dim what does nothing, and say why", good, (int) std::size (cases)));
+
+    // one gesture and one undo step each, by its name
+    const auto stepsNow = [&tab] { return (int) tab.getSteps().size(); };
+    {
+        GestureWatch w (r.proc.getParam (params::P::driveAmount));
+        const int before = stepsNow();
+        drive.press (300.0);
+        drive.dragTo (300.0 - 57.0, false);   // a third of the 170 px and a little: 12.07 dB
+        drive.release();
+        check (juce::exactlyEqual (r.plain (params::P::driveAmount), 12.0f) && drive.readout() == "12.0 dB" && w.begins == 1 && w.ends == 1
+                   && stepsNow() == before + 1 && r.undoName() == "Drive",
+               fmt ("a drag of 57 px: %s, one step \"%s\"", drive.readout().toRawUTF8(), r.undoName().c_str()));
+    }
+    struct Pick { params::P p; std::function<void()> go; float value; const char* step; };
+    const Pick picks[] = { { params::P::driveChar, [&character] { character.choose (1); }, 1.0f, "Drive character: Tape" },
+                           { params::P::driveQuality, [&quality] { quality.choose (2); }, 2.0f, "Drive quality: 4x" },
+                           { params::P::driveAutoGain, [&autoGain] { autoGain.setToggleState (false, juce::sendNotificationSync); }, 0.0f, "Auto Gain off" },
+                           { params::P::driveMix, [&mix] { mix.type ("50"); }, 0.5f, "Drive Mix" },
+                           { params::P::driveHarm, [&harmonics] { harmonics.type ("70% odd"); }, 0.7f, "Harmonics" } };
+    int right = 0, back = 0;
+    for (const auto& pick : picks)
+    {
+        const float was = r.plain (pick.p);
+        GestureWatch w (r.proc.getParam (pick.p));
+        const int before = stepsNow();
+        pick.go();
+        const bool ok = std::abs (r.plain (pick.p) - pick.value) < 1e-6f && w.begins == 1 && w.ends == 1 && stepsNow() == before + 1 && r.undoName() == pick.step;
+        right += ok ? 1 : 0;
+        if (! ok)
+            note (fmt ("%s: %.3f, gestures %d / %d, step \"%s\"", pick.step, (double) r.plain (pick.p), w.begins, w.ends, r.undoName().c_str()));
+        r.view().getRoll().undo();
+        r.editor->refreshNow();
+        back += juce::exactlyEqual (r.plain (pick.p), was) ? 1 : 0;
+    }
+    check (right == 5 && back == 5 && character.getSelected() == 0 && quality.getSelected() == 1 && autoGain.getToggleState(),
+           fmt ("%d of 5 controls change in one gesture and one named step, and Undo takes %d back", right, back));
+
+    // every place a drag can land, read and typed back, is the same value; Harmonics holds on to its middle
+    int points = 0, same = 0;
+    for (const auto id : { rules::KnobId::drive, rules::KnobId::harmonics, rules::KnobId::driveMix })
+    {
+        const auto spec = rules::knobSpec (id);
+        for (const bool fine : { false, true })
+            for (int i = 0; i <= 170; ++i)
+            {
+                const double v = std::clamp (rules::knobQuant (spec, rules::fromNorm (spec.range, i / 170.0), fine), spec.range.min, spec.range.max);
+                const auto typed = rules::knobParse (spec, rules::knobText (spec, v));
+                ++points;
+                same += typed.has_value() && std::abs (rules::typedValue (spec, *typed) - v) <= (fine && id != rules::KnobId::drive ? 0.0051 : 1e-9) ? 1 : 0;
+            }
+    }
+    const auto spec = rules::knobSpec (rules::KnobId::harmonics);
+    const auto lands = [&spec] (double v) { return rules::knobQuant (spec, v, false); };
+    check (points == 3 * 2 * 171 && same == points && std::abs (lands (0.515) - 0.5) < 1e-12 && std::abs (lands (0.485) - 0.5) < 1e-12
+               && std::abs (lands (0.53) - 0.53) < 1e-12,
+           fmt ("%d of %d places a drag lands on read and type back as themselves; Harmonics sticks to the middle within 2%%", same, points));
+}
+
 //==================================================================================================
 // Pictures for review: the Filter group as a new instance shows it (dim), in use, with its reason in the hint line, and in the
 // smallest window.
@@ -495,6 +613,37 @@ namespace
 
     constexpr std::array<float, 4> kLongAdsr { 120.0f, 450.0f, 0.5f, 1200.0f }, kShortAdsr { 0.5f, 90.0f, 0.0f, 30.0f }, kLongest { 10000.0f, 10000.0f, 0.2f, 20000.0f };
 }
+
+// Part S3: the Drive group, dim as a new instance has it and in use with Harmonic, with all three groups in every size asked for.
+namespace
+{
+    juce::Image driveShot (ui::ThemeId theme, int width, int height, bool used, int hint = 0, int scale = 100)
+    {
+        ShapeRig r (theme, width, height, scale);
+        if (used)
+        {
+            const std::pair<params::P, float> values[] = { { params::P::driveAmount, 14.0f }, { params::P::driveChar, 2.0f }, { params::P::driveHarm, 0.7f },
+                                                           { params::P::driveMix, 0.8f }, { params::P::ampSustain, 0.6f }, { params::P::toneRes, 0.35f } };
+            for (const auto& [p, v] : values)
+                params::setPlainValue (r.proc.getParam (p), params::index (p), v);
+        }
+        r.proc.editClip ("Start", clipWithTone (used ? 0.55 : 1.0));
+        r.editor->refreshNow();
+        if (hint == 1)
+            r.tab().onHint (r.tab().getHarmonics().hintText());
+        if (hint == 2)
+            r.tab().onHint (r.tab().characterHint (2));
+        return r.picture();
+    }
+}
+
+SL_SNAPSHOT (m86_drive_default_dark)           { return driveShot (ui::ThemeId::dark, 1100, 680, false, 1); }
+SL_SNAPSHOT (m86_drive_default_light)          { return driveShot (ui::ThemeId::light, 1100, 680, false); }
+SL_SNAPSHOT (m86_drive_used_dark)              { return driveShot (ui::ThemeId::dark, 1100, 680, true, 2); }
+SL_SNAPSHOT (m86_drive_used_light)             { return driveShot (ui::ThemeId::light, 1100, 680, true); }
+SL_SNAPSHOT (m86_drive_used_dark_200)          { return driveShot (ui::ThemeId::dark, 1100, 680, true, 0, 200); }
+SL_SNAPSHOT (m86_drive_narrow_dark)            { return driveShot (ui::ThemeId::dark, 900, 560, true); }
+SL_SNAPSHOT (m86_drive_narrow_light)           { return driveShot (ui::ThemeId::light, 900, 560, true); }
 
 SL_SNAPSHOT (m86_envelope_long_dark)           { return envelopeShot (ui::ThemeId::dark, 1100, 680, kLongAdsr); }
 SL_SNAPSHOT (m86_envelope_long_light)          { return envelopeShot (ui::ThemeId::light, 1100, 680, kLongAdsr); }

@@ -65,6 +65,8 @@ namespace sl::engine
                 h.segPeak = h.peak;
         }
         std::int64_t resets = 0;
+        if (drive.on())   // M8.6: a note that is not driven never goes near the stage
+            resets += drive.process (bL, bR, run, ph);
         resets += hL.run (bL, run) ? 1 : 0;
         resets += hR.run (bR, run) ? 1 : 0;
         resets += fL.run (bL, run) ? 1 : 0;

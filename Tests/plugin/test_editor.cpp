@@ -389,7 +389,8 @@ SL_TEST ("ui", editorTabsBoundToParameters)
         sampleKnobs.push_back (&macrosTab.getOffset (i));
     {   // M8.6
         auto& shaping = view.getShapeTab();
-        for (auto* k : { &shaping.getAttack(), &shaping.getDecay(), &shaping.getSustain(), &shaping.getRelease(), &shaping.getResonance() })
+        for (auto* k : { &shaping.getAttack(), &shaping.getDecay(), &shaping.getSustain(), &shaping.getRelease(), &shaping.getDrive(),
+                         &shaping.getHarmonics(), &shaping.getDriveMix(), &shaping.getResonance() })
             sampleKnobs.push_back (k);
     }
     int macroKnobs = 0;
@@ -405,8 +406,10 @@ SL_TEST ("ui", editorTabsBoundToParameters)
            fmt ("Slides: Auto slide and Slide time (%d bound)", slides != nullptr ? slides->getBoundIds().size() : -1));
     // M8.6: the Shape tab holds the Shape parameters.
     auto* shape = view.getTabPanel (MainView::shapeTab);
-    check (shape != nullptr && idsOf (shape->getBoundIds()) == std::set<juce::String> { "ampAttack", "ampDecay", "ampSustain", "ampRelease", "toneType", "toneRes" },
-           fmt ("Shape: the Envelope's four parameters and the Filter's two (%d bound)", shape != nullptr ? shape->getBoundIds().size() : -1));
+    check (shape != nullptr && idsOf (shape->getBoundIds()) == std::set<juce::String> { "ampAttack", "ampDecay", "ampSustain", "ampRelease", "driveAmount",
+                                                                                                   "driveChar", "driveHarm", "driveMix", "driveAutoGain", "driveQuality",
+                                                                                                   "toneType", "toneRes" },
+           fmt ("Shape: the Envelope's four parameters, Drive's six and the Filter's two (%d bound)", shape != nullptr ? shape->getBoundIds().size() : -1));
     std::multiset<juce::String> all;
     for (auto* tab : { macros, sample, sound, slides, shape })
         if (tab != nullptr)
@@ -465,7 +468,7 @@ SL_TEST ("ui", editorTabsBoundToParameters)
             firstFailure = params::spec (s.param).id;
         param.setValueNotifyingHost (param.getDefaultValue());
     }
-    check (moved == total && total == 0 + 3 + 7 + 27,
+    check (moved == total && total == 0 + 3 + 7 + 30,
            fmt ("all %d knobs move their own parameter from end to end (M0's from 0 to 1, the prototype's across their dial; %d did)%s%s", total, moved,
                 firstFailure.isEmpty() ? "" : "; first that did not: ", firstFailure.toRawUTF8()));
 
@@ -491,8 +494,8 @@ SL_TEST ("ui", editorTabsBoundToParameters)
             if (std::abs (at - 0.5) > 1.0e-12)
                 offCentre << params::spec (knob->getSpec().param).id << " (" << juce::String (at, 3) << ") ";
         }
-    check (bipolar == 15 && offCentre.isEmpty(),
-           fmt ("the 15 bipolar knobs (8 macros, 5 offsets, Pitch, Cents) have their default at twelve o'clock (%d bipolar; off centre: %s)",
+    check (bipolar == 16 && offCentre.isEmpty(),
+           fmt ("the 16 bipolar knobs (8 macros, 5 offsets, Pitch, Cents, Harmonics) have their default at twelve o'clock (%d bipolar; off centre: %s)",
                 bipolar, offCentre.isEmpty() ? "none" : offCentre.toRawUTF8()));
 
     // A knob shows the prototype's readout (once the editor's timer has moved the knobs back to their defaults).

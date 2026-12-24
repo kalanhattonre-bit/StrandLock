@@ -101,6 +101,7 @@ namespace sl::engine
         hR.init();
         fL.init();
         fR.init();
+        drive.prepare (sr);   // and off, until its first tick
         toneFilter.init (sr);
 
         g0 = 0;
@@ -265,6 +266,7 @@ namespace sl::engine
         {
             g1 = g0 + dg * ph;
             sus1 = sus0 + dSus * ph;
+            drive.retake (ph);
         }
         toneFilter.cut (ph);
         const core::ShapeSettings& shape = ctx->inst->shape;

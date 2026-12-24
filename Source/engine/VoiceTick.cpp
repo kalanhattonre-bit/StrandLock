@@ -616,6 +616,19 @@ namespace sl::engine
             level = levelSum * gT;
             first = false;
 
+            // M8.6 Drive: what the stage reaches by this tick's end. armed: a note of the slide chain (a live key: the template)
+            // has a Drive lane above 0 somewhere, so the stage stays on where the lane is 0
+            DriveTick dt;
+            dt.db = driveTotalDb();
+            dt.armed = (clip && rn.chain.driveArmed) || (shape != nullptr && shape->driveArmed);
+            dt.character = static_cast<int> (I.shape.driveChar);
+            dt.harmonics = I.shape.driveHarm;
+            dt.mix = I.shape.driveMix;
+            dt.autoGain = I.shape.driveAutoGain;
+            dt.quality = static_cast<int> (I.shape.driveQuality);
+            dt.ref = S.driveLevels.ref (G.rs, G.L);
+            drive.beginTick (dt);
+
             // M8.6: a long tail with nothing left to hear is over, so it takes no voice and no grains from the notes that play
             if (released && vt > 0 && longRelease() && ampEnv.st == EnvStage::release)
             {

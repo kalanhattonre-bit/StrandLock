@@ -71,6 +71,11 @@ namespace sl::core
             s.ampDecay = clampFin (s.ampDecay, d.ampDecay, 1.0, 10000.0);
             s.ampSustain = clampFin (s.ampSustain, d.ampSustain, 0.0, 1.0);
             s.ampRelease = clampFin (s.ampRelease, d.ampRelease, 1.0, 20000.0);
+            s.driveAmount = clampFin (s.driveAmount, d.driveAmount, 0.0, 36.0);
+            s.driveChar = validOr (s.driveChar, kDriveCharacterCodes, d.driveChar);
+            s.driveHarm = clampFin (s.driveHarm, d.driveHarm, 0.0, 1.0);
+            s.driveMix = clampFin (s.driveMix, d.driveMix, 0.0, 1.0);
+            s.driveQuality = validOr (s.driveQuality, kDriveQualityCodes, d.driveQuality);
             s.toneRes = clampFin (s.toneRes, d.toneRes, 0.0, 1.0);
             s.toneType = validOr (s.toneType, kToneTypeCodes, d.toneType);
             return s;

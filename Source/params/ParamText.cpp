@@ -219,6 +219,8 @@ namespace sl::params
                 case P::refreshMode: return core::kRefreshModeCodes[i];
                 case P::atEnd:       return core::kAtEndCodes[i];
                 case P::glideMode:   return core::kGlideModeCodes[i];
+                case P::driveChar:   return core::kDriveCharacterCodes[i];
+                case P::driveQuality: return core::kDriveQualityCodes[i];
                 case P::toneType:    return core::kToneTypeCodes[i];
                 case P::jump:
                 case P::refreshRate: return core::kRates[i].code;
@@ -364,6 +366,23 @@ namespace sl::params
             return jsToFixed (v / 1000.0, v < 9995.0 ? 2 : 1) + " s";
         }
 
+        std::string fmtDrive (double v)
+        {
+            return jsToFixed (v, 1) + " dB";
+        }
+
+        std::string fmtHarm (double v)
+        {
+            const double odd = jsRound (v * 100.0);
+            if (odd <= 0.0)
+                return "all even";
+            if (odd >= 100.0)
+                return "all odd";
+            if (odd == 50.0)
+                return "even + odd";
+            return odd < 50.0 ? jsNumberToString (100.0 - odd) + "% even" : jsNumberToString (odd) + "% odd";
+        }
+
         std::string fmtHeads (double v)
         {
             const double r = jsRound (v * 100.0) / 100.0;
@@ -481,6 +500,18 @@ namespace sl::params
             return v;
         }
 
+        std::optional<double> parseHarm (std::string_view t)
+        {
+            const std::string words = lowerAscii (t);
+            const bool even = words.find ("even") != std::string::npos, odd = words.find ("odd") != std::string::npos;
+            if (even && odd)
+                return 0.5;   // "even + odd"
+            const auto v = parseNum (t);
+            if (! v)
+                return even ? std::optional<double> (0.0) : odd ? std::optional<double> (1.0) : std::nullopt;
+            return (even ? 100.0 - *v : *v) / 100.0;
+        }
+
         std::optional<double> parsePct (std::string_view t)
         {
             const auto v = parseNum (t);
@@ -585,7 +616,10 @@ namespace sl::params
             case P::refreshSkip:
             case P::velSens:
             case P::ampSustain:
+            case P::driveMix:
             case P::toneRes:    return text::fmtPct (v);
+            case P::driveAmount: return text::fmtDrive (v);
+            case P::driveHarm:  return text::fmtHarm (v);
             case P::ampAttack:
             case P::ampDecay:
             case P::ampRelease: return text::fmtTime (v);
@@ -666,7 +700,9 @@ namespace sl::params
             case P::refreshSkip:
             case P::velSens:
             case P::ampSustain:
+            case P::driveMix:
             case P::toneRes:    return text::parsePct (t);
+            case P::driveHarm:  return text::parseHarm (t);
             case P::ampAttack:
             case P::ampDecay:
             case P::ampRelease: return text::parseTime (t);
@@ -712,7 +748,8 @@ namespace sl::params
 
         switch (p)
         {
-            case P::outGain:    return 0.05;
+            case P::outGain:
+            case P::driveAmount: return 0.05;
             case P::speed:      return v <= 0.0 ? 0.0 : 0.5 * std::pow (10.0, std::floor (std::log10 (v)) - 2.0);
             case P::heads:
             case P::spread:
@@ -721,6 +758,8 @@ namespace sl::params
             case P::refreshSkip:
             case P::velSens:
             case P::ampSustain:
+            case P::driveHarm:
+            case P::driveMix:
             case P::toneRes:
             case P::grainVoice:
             case P::pitch:      return 0.005;

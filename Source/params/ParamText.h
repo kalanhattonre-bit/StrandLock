@@ -28,6 +28,12 @@ namespace sl::params
         /** M8.6: the envelope's times (ms in). "0.5 ms", "8 ms", "120 ms", "1.20 s", "12.0 s". */
         std::string fmtTime (double v);
 
+        /** M8.6: Drive in dB, without a plus (it is not a change): "12.0 dB". */
+        std::string fmtDrive (double v);
+
+        /** M8.6: Drive's Harmonics, 0 (even) .. 1 (odd): "all even", "70% even", "even + odd", "70% odd", "all odd". */
+        std::string fmtHarm (double v);
+
         /** SLSampleUI.macroText (i, m): what macro i (0 Speed .. 7 Formant) at m does. */
         std::string macroText (int i, double m);
 
@@ -45,6 +51,9 @@ namespace sl::params
 
         /** M8.6: the envelope's times. A bare number is ms; "1.2 s", "1.2 sec" and "2 seconds" are seconds. */
         std::optional<double> parseTime (std::string_view t);
+
+        /** M8.6: Harmonics as fmtHarm writes it, "even", "odd", or a percent (100 = all odd). */
+        std::optional<double> parseHarm (std::string_view t);
 
         /** SLSampleUI.parsePct: parseNum / 100. */
         std::optional<double> parsePct (std::string_view t);

@@ -35,8 +35,18 @@ namespace sl::ui
                 case rules::KnobColour::tone:    return Tok::laneTone;
                 case rules::KnobColour::formant: return Tok::laneFormant;
                 case rules::KnobColour::hollow:  return Tok::laneHollow;
+                case rules::KnobColour::drive:   break;   // colourOf
             }
             return Tok::laneSample;
+        }
+
+        /** The dial's colour. Drive's is the Drive lane's (ui-spec section 5); S4 makes it the token lane-drive, and this function
+            can then go. */
+        juce::Colour colourOf (const Theme& theme, rules::KnobColour c)
+        {
+            if (c == rules::KnobColour::drive)
+                return juce::Colour (theme.isDark() ? 0xffff3a2au : 0xffb81d12u);
+            return theme (tokOf (c));
         }
 
         /** An SVG angle (degrees clockwise from three o'clock) as JUCE's arc angle (radians clockwise from twelve). */
@@ -65,6 +75,8 @@ namespace sl::ui
                 case rules::KnobFormat::st:        return "-12 semitones";
                 case rules::KnobFormat::ms:        return "1.25 s";
                 case rules::KnobFormat::time:      return "999 ms";
+                case rules::KnobFormat::db:        return "36.0 dB";
+                case rules::KnobFormat::harm:      return "even + odd";
                 case rules::KnobFormat::macro:
                 case rules::KnobFormat::offset:    return "+2.1 oct brighter";
             }
@@ -492,7 +504,7 @@ namespace sl::ui
         const float unit = area.getWidth() / 40.0f;
         const auto centre = area.getCentre();
         const float radius = 15.0f * unit;
-        const auto colour = theme (tokOf (spec.colour));
+        const auto colour = colourOf (theme, spec.colour);
         const auto stroke = juce::PathStrokeType ((spec.macroRow ? 4.5f : 4.0f) * unit, juce::PathStrokeType::curved, juce::PathStrokeType::rounded);
 
         juce::Path track;

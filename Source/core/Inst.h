@@ -28,6 +28,8 @@ namespace sl::core
     enum class RefreshMode : std::uint8_t { smooth, free, sync };
     enum class AtEnd : std::uint8_t { loop, hold, stop };
     enum class GlideMode : std::uint8_t { off, legato, always };
+    enum class DriveCharacter : std::uint8_t { soft, tape, harmonic, hard, fold };   // M8.6 (not in the prototype): engine/Drive.h's order
+    enum class DriveQuality : std::uint8_t { off, x2, x4 };                          // M8.6: the drive stage's oversampling
     enum class ToneType : std::uint8_t { low, band, high };   // M8.6 (not in the prototype): Low-pass, Band-pass, High-pass
 
     // The prototype's strings for them, as saved.
@@ -37,6 +39,8 @@ namespace sl::core
     inline constexpr const char* kRefreshModeCodes[] = { "smooth", "free", "sync" };
     inline constexpr const char* kAtEndCodes[] = { "loop", "hold", "stop" };
     inline constexpr const char* kGlideModeCodes[] = { "off", "legato", "always" };
+    inline constexpr const char* kDriveCharacterCodes[] = { "soft", "tape", "harmonic", "hard", "fold" };
+    inline constexpr const char* kDriveQualityCodes[] = { "off", "2x", "4x" };
     inline constexpr const char* kToneTypeCodes[] = { "low", "band", "high" };
 
     const char* code (Engine) noexcept;
@@ -92,6 +96,12 @@ namespace sl::core
         double ampDecay = 300.0;            // ms, 1 .. 10000: read when a note starts
         double ampSustain = 1.0;            // 0 .. 1
         double ampRelease = 60.0;           // ms, 1 .. 20000: read when a note is let go
+        double driveAmount = 0.0;           // dB, 0 .. 36; the Drive lane adds to it. At 0 the stage does not run
+        DriveCharacter driveChar = DriveCharacter::soft;
+        double driveHarm = 0.5;             // the Harmonic character's overtones: 0 = even, 1 = odd
+        double driveMix = 1.0;              // 0 .. 1
+        bool driveAutoGain = true;
+        DriveQuality driveQuality = DriveQuality::x2;
         double toneRes = 0.0;               // Resonance of the filter the Tone lane drives, 0 .. 1
         ToneType toneType = ToneType::low;
     };

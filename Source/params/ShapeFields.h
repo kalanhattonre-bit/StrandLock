@@ -17,6 +17,12 @@ namespace sl::params
         fn (P::ampDecay, shape.ampDecay);
         fn (P::ampSustain, shape.ampSustain);
         fn (P::ampRelease, shape.ampRelease);
+        fn (P::driveAmount, shape.driveAmount);
+        fn (P::driveChar, shape.driveChar);
+        fn (P::driveHarm, shape.driveHarm);
+        fn (P::driveMix, shape.driveMix);
+        fn (P::driveAutoGain, shape.driveAutoGain);
+        fn (P::driveQuality, shape.driveQuality);
         fn (P::toneRes, shape.toneRes);
         fn (P::toneType, shape.toneType);
     }

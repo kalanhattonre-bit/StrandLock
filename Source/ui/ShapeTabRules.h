@@ -18,10 +18,12 @@ namespace sl::ui::rules
     enum class ShapeRule : std::uint8_t
     {
         filterOpen,   // Filter Type and Resonance: the filter is fully open everywhere
-        noDecay       // Decay: Sustain is at 100 %, so there is nothing to fall to
+        noDecay,      // Decay: Sustain is at 100 %, so there is nothing to fall to
+        nothingDriven,   // Harmonics, Mix, Auto Gain and Quality: no note, key or wheel is driven
+        notHarmonic   // Harmonics: another Character is picked
     };
 
-    inline constexpr int kNumShapeRules = 2;
+    inline constexpr int kNumShapeRules = 4;
 
     /** From this Sustain on it counts as 100 % (it reads so): Decay does nothing, and the envelope's picture shows none. */
     inline constexpr double kFullSustain = 0.995;
@@ -44,6 +46,10 @@ namespace sl::ui::rules
     /** True when no note, no live key and no wheel lowers Tone: every Tone line with the whole-clip offset and the Tone
         macro added (as the engine adds them) stays fully open. */
     bool filterFullyOpen (const core::Inst& inst, const model::Clip* clip, const WheelValues& wheels = kWheelsAtRest);
+
+    /** True when nothing goes through the Drive stage: the knob is at 0. (S4: and every note's Drive line is flat 0, the live
+        template's too, and no wheel moves Drive.) */
+    bool nothingDriven (const core::Inst& inst, const model::Clip* clip, const WheelValues& wheels = kWheelsAtRest);
 
     /** Every rule's state now. clip may be null (no notes). */
     ShapeFades shapeFades (const core::Inst& inst, const model::Clip* clip, const WheelValues& wheels = kWheelsAtRest);

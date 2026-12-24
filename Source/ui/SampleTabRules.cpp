@@ -545,6 +545,7 @@ namespace sl::ui::rules
     namespace
     {
         constexpr double kSpeedMarks[] = { 0.25, 0.5, 1, 2, 4 };
+        constexpr double kHarmMarks[] = { 0.5 };   // Drive's Harmonics (M8.6): even and odd alike
         constexpr double kHeadsMarks[] = { 1, 2, 3, 4, 5, 6, 7, 8 };
         constexpr double kVoiceGrainMarks[] = { 0.5, 1, 2, 4, 8 };
         constexpr double kCloudGrainMarks[] = { 20, 50, 100, 140, 200, 500, 1000 };
@@ -770,6 +771,34 @@ namespace sl::ui::rules
                 s.example = "120 ms or 1.2 s";
                 return s;
             }
+            case KnobId::drive:
+            {
+                auto s = make (id, "Drive", "Drive",
+                               "Pushes the sound into saturation: warm at first, then dirty. Each note's Drive line (9) adds to this.", P::driveAmount,
+                               { 0.0, 36.0, false, 0.0 }, KnobFormat::db, KnobQuant::db, KnobParse::num, std::nullopt);
+                s.colour = KnobColour::drive;
+                s.example = "12";
+                return s;
+            }
+            case KnobId::harmonics:
+            {
+                auto s = make (id, "Harmonics", "Harmonics",
+                               "Which overtones the Harmonic character adds. Left = even (warm, like an octave), right = odd (hollow and buzzy).",
+                               P::driveHarm, { 0.0, 1.0, false, 0.5 }, KnobFormat::harm, KnobQuant::harm, KnobParse::harm, std::nullopt);
+                s.bipolar = true;
+                s.colour = KnobColour::drive;
+                s.example = "70% odd";
+                return s;
+            }
+            case KnobId::driveMix:
+            {
+                auto s = make (id, "Mix", "Drive Mix",
+                               "How much of the driven sound you hear. 100% = all of it, lower = some of the clean sound with it.", P::driveMix,
+                               { 0.0, 1.0, false, 1.0 }, KnobFormat::pct, KnobQuant::pct, KnobParse::pct, std::nullopt);
+                s.colour = KnobColour::drive;
+                s.example = "50";
+                return s;
+            }
             default:
                 break;
         }
@@ -823,6 +852,8 @@ namespace sl::ui::rules
             case KnobFormat::st:        return t::fmtSt (v);
             case KnobFormat::ms:        return t::fmtMs (v);
             case KnobFormat::time:      return t::fmtTime (v);
+            case KnobFormat::db:        return t::fmtDrive (v);
+            case KnobFormat::harm:      return t::fmtHarm (v);
             case KnobFormat::macro:     return macroText (s.index, v);
             case KnobFormat::offset:    return offsetText (s.index, v);
         }
@@ -845,6 +876,8 @@ namespace sl::ui::rules
                 if (fine)   // what the readout shows
                     return v < 9.95 ? r6 (core::jsRound (v * 10.0) / 10.0) : v < 999.5 ? core::jsRound (v) : core::jsRound (v / 10.0) * 10.0;
                 return v < 10.0 ? core::jsRound (v * 2.0) / 2.0 : v < 100.0 ? core::jsRound (v) : core::jsRound (v / (v < 1000.0 ? 5.0 : 50.0)) * (v < 1000.0 ? 5.0 : 50.0);
+            case KnobQuant::db:         return qLin (0.5, 0.1, {}, 0.0, v, fine);
+            case KnobQuant::harm:       return qLin (0.01, 0.001, kHarmMarks, 0.02 + 1e-9, v, fine);
             case KnobQuant::macro:
                 return fine ? r6 (core::jsRound (v * 1000.0) / 1000.0) : std::fabs (v - 0.5) < 0.02 ? 0.5 : r6 (core::jsRound (v * 200.0) / 200.0);
             case KnobQuant::offset:
@@ -862,6 +895,7 @@ namespace sl::ui::rules
             case KnobParse::ms:   return parseMs (text);
             case KnobParse::pct:  return parsePct (text);
             case KnobParse::time: return params::text::parseTime (text);
+            case KnobParse::harm: return params::text::parseHarm (text);
         }
         return std::nullopt;
     }

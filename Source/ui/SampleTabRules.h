@@ -190,15 +190,15 @@ namespace sl::ui::rules
         macro1, macro2, macro3, macro4, macro5, macro6, macro7, macro8,
         ampOffset, vibOffset, toneOffset, formantOffset, hollowOffset,
         // the Shape tab's (M8.6): the plugin's own, after the prototype's and not in allKnobs
-        resonance, attack, decay, sustain, release
+        resonance, attack, decay, sustain, release, drive, harmonics, driveMix
     };
 
     inline constexpr int kNumKnobs = 22;   // the prototype's: the fixtures compare every one
 
-    enum class KnobFormat : std::uint8_t { x, heads, pct, cycles, cloudMs, lockWaves, st, ms, macro, offset, time };
-    enum class KnobQuant : std::uint8_t { speed, heads, pct, voiceGrain, cloudGrain, lockGrain, pitch, refreshMs, macro, offset, time };
-    enum class KnobParse : std::uint8_t { none, num, ms, pct, time };
-    enum class KnobColour : std::uint8_t { sample, pitch, amp, vib, tone, formant, hollow };
+    enum class KnobFormat : std::uint8_t { x, heads, pct, cycles, cloudMs, lockWaves, st, ms, macro, offset, time, db, harm };
+    enum class KnobQuant : std::uint8_t { speed, heads, pct, voiceGrain, cloudGrain, lockGrain, pitch, refreshMs, macro, offset, time, db, harm };
+    enum class KnobParse : std::uint8_t { none, num, ms, pct, time, harm };
+    enum class KnobColour : std::uint8_t { sample, pitch, amp, vib, tone, formant, hollow, drive };
 
     /** One knob as the tab shows it now (its spec merged with the Grain knob's engine, sl-ui-sample.js dyn). */
     struct KnobSpec

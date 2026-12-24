@@ -16,7 +16,7 @@ namespace sl::params
     /** ParameterID { id, kParamVersionHint } for every v1 parameter (GrainLock's convention). */
     inline constexpr int kParamVersionHint = 1;
 
-    inline constexpr int kNumParams = 56;
+    inline constexpr int kNumParams = 62;
 
     /** Indices into the parameter list (the host's parameter order). */
     enum class P : int
@@ -33,6 +33,7 @@ namespace sl::params
         rootNote, rootCents,
         bypass,
         ampAttack, ampDecay, ampSustain, ampRelease,
+        driveAmount, driveChar, driveHarm, driveMix, driveAutoGain, driveQuality,
         toneRes, toneType
     };
 
@@ -79,6 +80,8 @@ namespace sl::params
     inline constexpr const char* kRefreshModeChoices[] = { "Smooth", "Free", "Synced" };
     inline constexpr const char* kAtEndChoices[] = { "Loop", "Hold", "Stop" };
     inline constexpr const char* kGlideModeChoices[] = { "Off", "Legato", "Always" };
+    inline constexpr const char* kDriveCharChoices[] = { "Soft", "Tape", "Harmonic", "Hard", "Fold" };
+    inline constexpr const char* kDriveQualityChoices[] = { "Off", "2x", "4x" };
     inline constexpr const char* kToneTypeChoices[] = { "Low-pass", "Band-pass", "High-pass" };
     inline constexpr auto kRateChoices = detail::makeRateChoices();
     inline constexpr auto kVibSyncChoices = detail::makeVibSyncChoices();
@@ -139,6 +142,12 @@ namespace sl::params
         { "ampDecay",        "Decay",                 Kind::real,   1.0f, 10000.0f, 300.0f, false, 0.0f,  nullptr, 0, true },
         { "ampSustain",      "Sustain",               Kind::real,   0.0f,   1.0f,    1.0f,  false, 0.0f,   nullptr, 0 },
         { "ampRelease",      "Release",               Kind::real,   1.0f, 20000.0f, 60.0f,  false, 0.0f,   nullptr, 0, true },
+        { "driveAmount",     "Drive",                 Kind::real,   0.0f,  36.0f,    0.0f,  false, 0.0f,   nullptr, 0 },
+        { "driveChar",       "Drive Character",       Kind::choice, 0.0f,   4.0f,    0.0f,  false, 0.0f,   kDriveCharChoices, 5 },
+        { "driveHarm",       "Drive Harmonics",       Kind::real,   0.0f,   1.0f,    0.5f,  false, 0.0f,   nullptr, 0 },
+        { "driveMix",        "Drive Mix",             Kind::real,   0.0f,   1.0f,    1.0f,  false, 0.0f,   nullptr, 0 },
+        { "driveAutoGain",   "Drive Auto Gain",       Kind::toggle, 0.0f,   1.0f,    1.0f,  false, 0.0f,   nullptr, 0 },
+        { "driveQuality",    "Drive Quality",         Kind::choice, 0.0f,   2.0f,    1.0f,  false, 0.0f,   kDriveQualityChoices, 3 },
         { "toneRes",         "Filter Resonance",      Kind::real,   0.0f,   1.0f,    0.0f,  false, 0.0f,   nullptr, 0 },
         { "toneType",        "Filter Type",           Kind::choice, 0.0f,   2.0f,    0.0f,  false, 0.0f,   kToneTypeChoices, 3 },
     };
