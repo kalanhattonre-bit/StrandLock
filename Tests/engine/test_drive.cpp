@@ -192,7 +192,7 @@ SL_TEST ("engine", driveMatchesReference)
         {
             const double a = num (args[i][0]);
             const double got = fn == "pow2" ? engine::drivePow2 (a) : fn == "sin" ? engine::driveSin (a) : engine::driveHardMean (a, num (args[i][1]));
-            if (! sameBits (got, num (values[i])))
+            if (! fixture::same (got, num (values[i])))   // JSON has no -0 (hardMean (-1, 1) gives it): the zeros count as equal here
                 ++bad;
         }
         check (bad == 0 && args.size() >= 40 && values.size() == args.size(), fmt ("%s: %zu values, %zu differ", fn.c_str(), args.size(), bad));
