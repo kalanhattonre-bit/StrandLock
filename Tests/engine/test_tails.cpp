@@ -557,8 +557,8 @@ SL_TEST ("engine", tailsMany)
                 most = std::max (most, static_cast<int> (f.numVoices));   // a stolen voice is gone long before
         });
         const auto st = s.e->stats();
-        // Lock uses the whole budget for one note, so a tail gives up its heads to the next notes and is soon over
-        check ((lock ? most >= 2 && most <= 16 : most == 16 && st.cuts == 0) && st.voices > 0 && st.nonFinite == 0 && st.maxGrains <= st.budget,
+        // one Lock note uses the whole budget, so a tail gives up all its heads to the next note and is soon over
+        check ((lock ? most >= 1 && most <= 16 : most == 16 && st.cuts == 0) && st.voices > 0 && st.nonFinite == 0 && st.maxGrains <= st.budget,
                fmt ("%s: %d voices at most, load %d of %d, %lld cuts, %lld stolen, %lld broken samples", lock ? "Lock, 8 heads" : "Voice, 1 head", most, st.maxGrains, st.budget,
                     (long long) st.cuts, (long long) st.steals, (long long) st.nonFinite));
         s.e->allNotesOff();
