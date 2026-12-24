@@ -148,6 +148,8 @@ namespace sl::host
         return isDown (VK_CONTROL) && (isDown ('Z') || isDown ('Y'));
     }
 
+    bool KeyboardHandover::isEscapeDown() { return isDown (VK_ESCAPE); }
+
     void KeyboardHandover::passOn (const juce::KeyPress& key)
     {
         const HWND ours = handleOf (editor);
@@ -184,6 +186,7 @@ namespace sl::host
     bool KeyboardHandover::handBack() { return false; }
     bool KeyboardHandover::isBackspaceOrDeleteDown() { return false; }
     bool KeyboardHandover::isUndoOrRedoDown() { return false; }
+    bool KeyboardHandover::isEscapeDown() { return false; }
     void KeyboardHandover::passOn (const juce::KeyPress&) {}
    #endif
 

@@ -135,6 +135,7 @@ namespace sl::ui
         void syncRollControls();
 
         void showDropOverlay (bool show, const juce::String& what = {});
+        juce::String getDropText() const { return dropShown ? dropText : juce::String(); }
 
         /** A short message over the top of the roll for ms milliseconds (sl-ui.js toast: 2.4 s unless it says). */
         void showToast (const juce::String& text, int ms = 2600);

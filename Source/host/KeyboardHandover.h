@@ -42,6 +42,7 @@ namespace sl::host
         /** Whether the key that is going down now is one of these (JUCE's keyStateChanged does not say which key moved). */
         static bool isBackspaceOrDeleteDown();
         static bool isUndoOrRedoDown();   // Ctrl with Z or Y
+        static bool isEscapeDown();
 
         /** What a JUCE list that is open asks for a key it has no use for: JUCE keeps every key while a list is open, so the
             editor closes the list, passes the key on itself (passOn) and gives the keyboard back. True when an editor took

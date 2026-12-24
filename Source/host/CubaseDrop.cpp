@@ -383,20 +383,33 @@ namespace sl::host
             }
         }
 
-        /** The end of the tag that begins at `from` (a > inside quotes does not count), or the text's end. */
+        /** The end of the tag that begins at `from`, or the text's end. A > inside quotes does not count, unless the quotes never
+            close. */
         std::size_t endOfTag (const std::string& s, std::size_t from)
         {
+            constexpr std::size_t kLongestValue = 10000;
             char quote = 0;
+            std::size_t opened = from;
             for (std::size_t i = from; i < s.size(); ++i)
             {
                 if (quote != 0)
-                    quote = s[i] == quote ? (char) 0 : quote;
+                {
+                    if (s[i] == quote)
+                        quote = 0;
+                    else if (i - opened > kLongestValue)
+                        break;
+                }
                 else if (s[i] == '"' || s[i] == '\'')
+                {
                     quote = s[i];
+                    opened = i;
+                }
                 else if (s[i] == '>')
+                {
                     return i;
+                }
             }
-            return s.size();
+            return std::min (s.size(), s.find ('>', opened));
         }
 
         /** The end of <!DOCTYPE ... >: its DTD may stand inside it, in square brackets. */
@@ -423,11 +436,13 @@ namespace sl::host
             };
             while (at < s.size())
             {
-                const auto tag = std::min (s.size(), s.find ('<', at));
+                auto tag = s.find ('<', at);
+                while (tag != std::string::npos && ! (tag + 1 < s.size() && (isLetter (s[tag + 1]) || s[tag + 1] == '/' || s[tag + 1] == '!' || s[tag + 1] == '?' || s[tag + 1] == '_')))
+                    tag = s.find ('<', tag + 1);   // a < that begins no tag
+                if (tag == std::string::npos)
+                    break;                         // what is cut off does not count: a number might miss its end
                 if (tag > at)
                     text (withoutEntities (s.substr (at, tag - at)));
-                if (tag >= s.size())
-                    break;
                 if (s.compare (tag, 4, "<!--") == 0)
                 {
                     const auto end = s.find ("-->", tag + 4);
@@ -562,8 +577,9 @@ namespace sl::host
 
         if (s.find ('<') != std::string::npos)
         {
-            const bool isVstXml = lowered (s).find ("<vst-xml") != std::string::npos;
-            const auto d = dropOf (readXml (s), isVstXml);
+            const auto root = lowered (s).find ("<vst-xml");
+            const bool isVstXml = root != std::string::npos;
+            const auto d = dropOf (readXml (isVstXml ? s.substr (root) : s), isVstXml);
             if (d.kind != CubaseDrop::Kind::unknown)
                 return d;
         }

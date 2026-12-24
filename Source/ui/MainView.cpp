@@ -352,7 +352,7 @@ namespace sl::ui
         // M8.5: the third preset menu
         kits.setTooltip ("Kits: the whole instrument in one file, the sound with every setting and all patterns");
         kits.onClick = [this] { presets->openKits (kits); };
-        for (auto* b : { &selectAll, &duplicate, &deleteNotes, &clearAll, &clipPresets, &kits, &freehandButton, &linkButton, &multiButton })
+        for (auto* b : { &selectAll, &duplicate, &deleteNotes, &clearAll, &resetAll, &clipPresets, &kits, &freehandButton, &linkButton, &multiButton })
             addAndMakeVisible (*b);
         // the selection bar (M5) under the selection row: a drawer that opens or closes moves what is below it
         addAndMakeVisible (selectionBar);

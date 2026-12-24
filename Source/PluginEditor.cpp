@@ -230,7 +230,7 @@ bool StrandLockEditor::keyStateChanged (bool isKeyDown)
             return false;
         const bool deletes = Keyboard::isBackspaceOrDeleteDown();
         deleteKeyKept = deleteKeyKept || deletes;
-        return deletes || (view.keepsUndo() && Keyboard::isUndoOrRedoDown());
+        return deletes || (view.keepsUndo() && Keyboard::isUndoOrRedoDown()) || (view.getMessagePanel().isOpen() && Keyboard::isEscapeDown());
     }
 
     // A key went up: a B that was held may toggle Slide into again (its repeats do not; fix pass F4). The key itself goes on as
@@ -380,6 +380,7 @@ double StrandLockEditor::desktopScale() const
 
 void StrandLockEditor::refreshNow()
 {
+    keepKeyboard();
     proc.getDiag().setDisplayScale (desktopScale(), uiScalePercent);
     const auto snap = proc.getDiag().snapshot();
     view.tick (snap, keysOn);
@@ -421,7 +422,6 @@ void StrandLockEditor::timerCallback()
     // 30 Hz: the controls and the heads, and what Rec and MIDI Learn heard (M8 W3); 15 Hz: the rest of the page; 10 Hz: free
     // old versions (plan 1.3).
     ++ticks;
-    keepKeyboard();
     proc.hearAudioThread();
     if (ticks % 2 == 0)
     {
@@ -429,6 +429,7 @@ void StrandLockEditor::timerCallback()
     }
     else
     {
+        keepKeyboard();
         view.syncControls();
         takeDisplayFrame();
     }
