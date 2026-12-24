@@ -11,7 +11,7 @@ Branch `m9-readme`. No code is changed here, so no sound and no test changes.
 - Done: `README.md`; `docs/release-notes/v1.0.0.md`; `docs/CUBASE-CHECKLIST.md`'s first section "Before the release: 20 minutes" (15 steps) and M6's old step 4
   taken out; the table below.
 - Pictures: `docs/images/` holds four of CI's own snapshots (see below).
-- In progress: written against branch `m86-lanes`, because S3 and S4 are not on main yet; the line numbers are that branch's. Next: when "M8.6 S4" is on main, run the table and the pictures again, check the lines about Drive, Pan, modes 9 and 0, then merge.
+- Done: checked again on M8.6 S4 as it is on main (81b2d50): the Drive knobs, the Drive and Pan lines, modes 9 and 0, the number pad and the Keys message. All 98 rows of the table have their lines there. Next: nothing in this part.
 
 ### What the architect should know
 
@@ -32,7 +32,7 @@ Branch `m9-readme`. No code is changed here, so no sound and no test changes.
 
 ### The pictures
 
-For now from run 51524206338 (branch `m86-lanes`, not green), to be replaced: `window-dark.png` is `strandlock_dark_100.png`, `window-light.png` is `strandlock_light_100.png`, `lane-drive.png` is `m86_drive_dark.png`, `shape-tab.png` is `m86_shape_used_dark.png`. All are under 125 KB.
+From run 51537070655 (green, commit 81b2d50): `window-dark.png` is `strandlock_dark_100.png`, `window-light.png` is `strandlock_light_100.png`, `lane-drive.png` is `m86_drive_dark.png`, `shape-tab.png` is `m86_shape_used_dark.png`. Each is under 125 KB, and each was looked at.
 
 They still say "Test build" at the top right. R4 may take them again from the candidate's run: the same four file names, from the same snapshots.
 
@@ -44,7 +44,7 @@ They still say "Test build" at the top right. R4 may take them again from the ca
 
 ### Every statement of the README, and what proves it
 
-The numbers are the README's sections. The places are files of this commit. A file without a folder at its start is under `Source/`.
+The numbers are the README's sections. The places are lines of the code at this commit; a script looked each one up by its text. A file without a folder at its start is under `Source/`.
 
 | Section | Statement | Where |
 |---|---|---|
@@ -64,7 +64,7 @@ The numbers are the README's sections. The places are files of this commit. A fi
 | 4 | A faded control still works and says why | `ui/SampleTabRules.cpp:150`, `ui/tabs/SampleTab.h:98` |
 | 4 | The window can be made bigger | `PluginEditor.cpp:51` |
 | 5 Keys | Off: every key goes to Cubase. On: all but Space stay | `ui/KeyRouter.cpp:71`, `ui/MainView.cpp:278` |
-| 5 all | Click selects; Ctrl or Multi adds or takes out | `ui/roll/RollGestures.cpp:310`, `ui/roll/RollGestures.cpp:964` |
+| 5 all | Click selects; Ctrl or Multi adds or takes out | `ui/roll/RollGestures.cpp:310`, `ui/roll/RollGestures.cpp:964`, `ui/roll/RollGestures.cpp:970` |
 | 5 all | A box on empty space: Shift adds, Ctrl toggles | `ui/roll/RollGestures.cpp:820`, `ui/roll/RollGestures.cpp:625` |
 | 5 all | A click on empty space lets go | `ui/roll/RollGestures.cpp:933` |
 | 5 all | Wheel scrolls, Shift sideways, Ctrl zooms at the pointer; over a selected note in Build it divides | `ui/roll/RollView.cpp:956`, `ui/roll/RollView.cpp:982`, `ui/roll/DivideGesture.cpp:34` |
@@ -112,7 +112,7 @@ The numbers are the README's sections. The places are files of this commit. A fi
 | 7 | Eight recipes, Dice, pins, Preview | `ui/tabs/SampleTab.cpp:62`, `ui/tabs/SampleTab.cpp:42`, `ui/tabs/SampleTab.cpp:49` |
 | 7 | Up to 32 voices | `docs/parameters.json:47` |
 | 7 | The Sound tab | `ui/tabs/SoundTab.cpp:124`, `ui/tabs/SoundTab.cpp:178`, `ui/tabs/SoundTab.cpp:97`, `ui/tabs/SoundTab.cpp:111` |
-| 7 | Keep the sound: 20 MB, 50 MB, the Region | `ui/tabs/SoundTab.cpp:198`, `doc/SampleManager.h:321`, `PluginProcessor.cpp:1736` |
+| 7 | Keep the sound: 20 MB, 50 MB, the Region | `ui/tabs/SoundTab.cpp:198`, `doc/SampleManager.h:321`, `PluginProcessor.cpp:1736`, `PluginProcessor.cpp:1851` |
 | 7 | Locate sample... | `ui/SoundBanner.cpp:15` |
 | 8 | The envelope and its ranges; Release up to 20 s | `docs/parameters.json:52`, `docs/parameters.json:55`, `ui/SampleTabRules.cpp:760` |
 | 8 | The five characters, in words | `ui/tabs/ShapeTab.cpp:22`, `ui/tabs/ShapeTab.cpp:26` |
@@ -133,7 +133,7 @@ The numbers are the README's sections. The places are files of this commit. A fi
 | 12 | The live template | `ui/tabs/ModWheelsTab.cpp:65` |
 | 12 | Rec: keys, wheels, bend, pedal; red; press Play | `ui/MainView.cpp:265`, `ui/MainView.cpp:270`, `engine/RecTap.h:46` |
 | 12 | Grid moves the starts; Free does not | `doc/Recorder.cpp:448` |
-| 12 | Overdub, one Undo step for each time round | `docs/PLUGIN-PLAN.md:2337`, `docs/CUBASE-CHECKLIST.md:769` |
+| 12 | Overdub, one Undo step for each time round | `docs/PLUGIN-PLAN.md:2337`, `docs/CUBASE-CHECKLIST.md:839` |
 | 12 | No delay of its own: the reported latency is 0 | `Tests/plugin/test_plugin_type.cpp:40` |
 | 13 | The eight macros and their names; the centre changes nothing | `ui/SampleTabRules.cpp:554`, `ui/tabs/MacrosTab.cpp:57` |
 | 14 | Paste prototype save; a .json file; a sound of your own | `ui/tabs/SoundTab.cpp:233`, `PluginEditor.cpp:200`, `docs/PLUGIN-PLAN.md:879`, `ui/SoundBanner.cpp:21` |

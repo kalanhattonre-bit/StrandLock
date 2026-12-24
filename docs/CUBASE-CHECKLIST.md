@@ -1,5 +1,7 @@
 # StrandLock: the Cubase checklist
 
+Short of time? Do only **Before the release: 20 minutes**, right below this introduction.
+
 The first test build (M0) was the "probe": the StrandLock window with its final look, all of its knobs, and a
 plain saw sound you can play. It was there to find out how Cubase treats StrandLock on your computer, and its
 steps below (The checklist) still apply. The M2 build plays the real sound engine: its own steps are in
