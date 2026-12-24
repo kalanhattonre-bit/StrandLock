@@ -44,15 +44,15 @@ namespace sl::test::v1_0
     inline constexpr int kNumFiles = 6;
     inline constexpr const char* kNames[kNumFiles] = { "v1_0_defaults", "v1_0_everything", "v1_0_linked", "v1_0_sound", "v1_0_clip", "v1_0_kit" };
 
-    /** What each file plays (hashOf (play (...))), for Windows and for Linux: the two maths libraries round differently. Empty until
-        the files are committed; the test prints the lines to put here. */
+    /** What each file plays (hashOf (play (...))), for Windows and for Linux: the two maths libraries round differently. The test
+        prints them. */
     inline constexpr const char* kPlayed[kNumFiles][2] = {
-        { "", "" },
-        { "", "" },
-        { "", "" },
-        { "", "" },
-        { "", "" },
-        { "", "" },
+        { "af43a242", "85b56391" },   // defaults
+        { "b7dc53f3", "b7dc53f3" },   // everything
+        { "fdec441a", "fdec441a" },   // linked
+        { "eeaaa354", "eeaaa354" },   // sound
+        { "cbb6eddb", "0e529f1a" },   // clip
+        { "b7dc53f3", "b7dc53f3" },   // kit
     };
 
     constexpr const char* nameOf (File f) noexcept { return kNames[static_cast<int> (f)]; }
