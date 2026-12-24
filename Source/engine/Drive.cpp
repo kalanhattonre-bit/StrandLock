@@ -27,7 +27,7 @@ namespace sl::engine
         constexpr double kGauss = 1.2533141373155003;     // sqrt (pi / 2)
         constexpr double kFadeInDb = 12;
         constexpr double kSlewDbPerS = 3000;
-        constexpr double kSlewSeconds = 0.010;
+        constexpr double kDriveSlewSeconds = 0.010;
         constexpr double kFadeSeconds = 0.004;
         constexpr double kIdleSeconds = 0.020;
         constexpr double kDcHz = 20;
@@ -620,7 +620,7 @@ namespace sl::engine
         sr = sampleRate;
         stepDb = kSlewDbPerS * kCtrl / sr;
         stepRef = driveDbGain (stepDb);
-        stepUnit = kCtrl / (sr * kSlewSeconds);
+        stepUnit = kCtrl / (sr * kDriveSlewSeconds);
         fadeLen = static_cast<int> (std::max (1.0, std::floor (kFadeSeconds * sr / kCtrl + 0.5))) * kCtrl;
         idleTicks = static_cast<int> (std::max (1.0, std::floor (kIdleSeconds * sr / kCtrl + 0.5)));
         reset();
