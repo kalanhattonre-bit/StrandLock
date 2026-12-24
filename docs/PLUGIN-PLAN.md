@@ -2258,9 +2258,13 @@ and the tests that count presets. R5 owns the pattern strip's second row and the
     (h) The release job reads the version out of the zip's own `moduleinfo.json`, refuses a commit that is not on main, and takes
     pluginval only with the SHA-256 written in the workflow. A rehearsal may run on a branch: there the main check only says what a tag would get.
     (i) The two private paths leave `prototype-v4/BLUEPRINT.md`. The history is not rewritten.
-    (j) The first text of `jump` and `refreshRate` and the second of `vibSync` become "4 beats" (they said "1 bar", which is wrong in any other time
-    signature, and the host shows the parameter's own text). StrandLock's window goes on saying "1 bar" where a bar has 4 beats.
-    (k) Slower rates (2 and 4 bars) cannot be added to these three lists after the tag. Whether 1.0 should have them is Kalan's question.
+    (j) In `jump`, `refreshRate` and `vibSync` the three texts "1 bar", "1 bar triplet" and "1 bar dotted" become "4 beats", "4 beats triplet" and
+    "4 beats dotted". They are 4, 2.67 and 6 beats in every time signature, and the host shows the parameter's own text. Only the parameters' texts
+    change (`makeRateChoices`, `makeVibSyncChoices`, both JSON files); the labels in `core::kRates` are the prototype's and stay. The old texts and
+    codes still find their entry when somebody types them: without that, "1 bar" would be read as the number 1 and give the triplet.
+    StrandLock's window says "1 bar" where a bar has 4 beats and "4 beats" elsewhere, in every box that shows a rate (8.2 row 31).
+    (k) The longest steps are 4 beats, and 6 with "4 beats dotted". 2 and 4 bars cannot be added to these three lists after the tag; a later
+    version would need a new parameter beside them. Whether 1.0 should have them is Kalan's question.
 
 **M9's review lenses:** (a) a first user who has only the README and the pictures; (b) the machinery: a tag, a rehearsal, a changed
 parameter, a red Linux job, a wrong version; (c) the presets and the fingerprints, by numbers and by reading the spectra.
