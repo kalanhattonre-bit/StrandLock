@@ -2368,8 +2368,9 @@ pass, and a green rehearsal on the head Kalan gets.
     nearest one;
     (b) a note's **line** (from 0.7 row above to 0.8 row below it, as `onNoteLine`): the nearest line, **selected or not**. This is point 6.
     Where two notes touch, the side of the boundary decides. The last 10 px of a line (at most 30 % of the note, and up to 4 px past it
-    where no other note begins) are its end, the first its start. In a lane mode the press pulls the curve (17) when the curve of that same
-    note runs within 7 px of the pointer: an empty lane lies on the line;
+    where no other note begins) are its end, the first its start: they come before the curve in every mode (point 7). On the rest of the
+    line a press in a lane mode pulls the curve (17) when the curve of that same note runs within 7 px of the pointer (an empty lane lies
+    on the line);
     (c) in a lane mode the lane's curve of a note (7 px): the selected notes first;
     (d) a handle within 13 px of the pointer;
     (e) the area above a line: in a lane mode the selected notes first, else the note with the nearest line;
@@ -2404,8 +2405,9 @@ pass, and a green rehearsal on the head Kalan gets.
 *The keys (C)*
 22. **Keys off: Backspace and Delete work all the same.** A press anywhere in StrandLock's window takes the keyboard, as in any plug-in. With Keys
     off StrandLock then uses only Backspace and Delete; every other key goes on to Cubase as it does with Keys on for Space, and in the
-    same moment StrandLock hands the keyboard back to the window of Cubase that had it (else to its own frame), so the keys after it
-    go straight to Cubase. A modifier alone hands nothing back.
+    same moment StrandLock hands the keyboard back to the window of Cubase that had it, so the keys after it go straight to Cubase. When
+    that would bring another window in front of StrandLock's (StrandLock's window is neither always on top nor owned by the other one),
+    or when nobody had it, it goes to the frame Cubase put around StrandLock instead. A modifier alone hands nothing back.
 23. While StrandLock has the keyboard, Backspace and Delete never reach Cubase, also with nothing selected: Cubase would delete a part in the
     project. After such a delete with Keys off, Ctrl+Z, Ctrl+Shift+Z and Ctrl+Y are StrandLock's too, until another key or a press of the mouse;
     otherwise Ctrl+Z would undo something in Cubase that nobody sees. The toast: "Node deleted. Ctrl+Z brings it back." (or "Note", "3
