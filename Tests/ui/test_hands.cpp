@@ -21,6 +21,7 @@
 #include "model/History.h"
 #include "model/ModelFixture.h"
 #include "model/Node.h"
+#include "model/NoteSettings.h"
 #include "support/Check.h"
 #include "support/FixtureJson.h"
 #include "support/TestRegistry.h"

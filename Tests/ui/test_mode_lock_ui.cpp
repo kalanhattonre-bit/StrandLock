@@ -1,8 +1,9 @@
 // The lane-mode lock through the roll's gestures (PLUGIN-PLAN 4 M4 "lane-mode lock", PROMPT 14.5): in a lane mode the
-// notes are locked and only that lane changes. 500 seeded gestures in each lane mode (2 to 7, and Sample mode 8 across
+// notes stay put and only that lane changes; a note's ends are the one exception (7.14 decision 15). 500 seeded gestures in each lane mode (2 to 7, and Sample mode 8 across
 // its four sub-lanes): presses on nodes, segment diamonds, slide handles, note lines, bands and empty space, single and
 // double, with Shift, Ctrl, Multi and Freehand, 0 to 3 moves, and now and then a shape from the right-click menu. After
-// every one: 0 changes to any note's start, length, pitch, velocity, sample settings or any other lane (nor to its
+// every one: 0 changes to any note's start or length (unless the press was on that note's end, its start, or its first or last
+// node), pitch, velocity, sample settings or any other lane (nor to its
 // slide outside Pitch mode, where the slide handles live), no note added or removed, and exactly one undo step when the
 // clip changed, none when it did not.
 
@@ -45,10 +46,23 @@ namespace
             && a.jump == b.jump && a.engine == b.engine && a.lock == b.lock && a.restart == b.restart;
     }
 
-    /** What changed besides the active lane (empty = nothing); laneChanged says whether the active lane did. */
-    std::string lockBroken (const model::Clip& before, const model::Clip& after, core::LaneId lane, bool pitchMode, bool& laneChanged)
+    /** The note whose end, start, first or last node a press at (x, y) takes: only its start and length may change ("": none). */
+    std::string endTaken (const ui::roll::RollGestures& g, const model::Clip& clip, core::LaneId lane, double x, double y, Mods mods)
     {
-        laneChanged = false;
+        using ui::roll::SpotKind;
+        const auto spot = g.spotAt (x, y, mods);
+        const auto* n = modelfx::findNote (clip, spot.id);
+        const bool ends = spot.kind == SpotKind::start || spot.kind == SpotKind::end
+                       || (spot.kind == SpotKind::node && n != nullptr && (spot.k == 0 || spot.k + 1 == (int) model::noteLane (*n, lane).size()));
+        return ends ? spot.id : std::string();
+    }
+
+    /** What changed besides the active lane (empty = nothing); laneChanged says whether the active lane did, resized whether the note
+        named by end has another start or length. */
+    std::string lockBroken (const model::Clip& before, const model::Clip& after, core::LaneId lane, bool pitchMode, const std::string& end,
+                            bool& laneChanged, bool& resized)
+    {
+        laneChanged = resized = false;
         if (before.notes.size() != after.notes.size())
             return fmt ("the clip went from %zu to %zu notes", before.notes.size(), after.notes.size());
         if (before.bars != after.bars)
@@ -59,8 +73,10 @@ namespace
             const auto& b = *after.notes[i];
             if (a.id != b.id)
                 return "note " + std::to_string (i) + " is now " + b.id + " (was " + a.id + ")";
-            if (! fixture::same (a.s, b.s) || ! fixture::same (a.l, b.l) || ! fixture::same (a.p, b.p))
+            const bool placed = fixture::same (a.s, b.s) && fixture::same (a.l, b.l);
+            if (! fixture::same (a.p, b.p) || (! placed && a.id != end))
                 return "note " + a.id + " moved: start, length or pitch";
+            resized = resized || ! placed;
             if (! fixture::same (a.vel, b.vel) || ! sameSample (a.sample, b.sample))
                 return "note " + a.id + ": velocity or sample settings";
             if (! pitchMode && (a.glide.has_value() != b.glide.has_value() || (a.glide && ! fixture::same (*a.glide, *b.glide))
@@ -95,17 +111,18 @@ SL_TEST ("ui", laneModesLockTheNotes)
         g.setMode (mode);
         g.sync();
         const auto& geo = g.geometry();
-        int broken = 0, laneChanges = 0, unchanged = 0, badSteps = 0, menuPicks = 0;
+        int broken = 0, laneChanges = 0, unchanged = 0, badSteps = 0, menuPicks = 0, resizes = 0;
         std::string firstBroken, firstBadStep;
         double clock = 1e6;
 
         // one gesture: checks the lock and the undo step against the clip before it
-        auto finish = [&] (const model::ClipPtr& before, int stepsBefore, const std::string& what)
+        auto finish = [&] (const model::ClipPtr& before, int stepsBefore, const std::string& what, const std::string& end = {})
         {
             const auto after = rig.doc.current();
             const auto lane = *rig.doc.rollState().activeLane();
-            bool laneChanged = false;
-            const std::string why = lockBroken (*before, *after, lane, mode == 2, laneChanged);
+            bool laneChanged = false, resized = false;
+            const std::string why = lockBroken (*before, *after, lane, mode == 2, end, laneChanged, resized);
+            resizes += resized ? 1 : 0;
             if (! why.empty())
             {
                 if (broken++ == 0)
@@ -224,6 +241,7 @@ SL_TEST ("ui", laneModesLockTheNotes)
             }
             const auto before = rig.doc.current();
             const int s0 = rig.steps;
+            const std::string end = endTaken (g, *before, lane, x, y, mods);
             g.pointerDown (x, y, mods, clock);
             const int moves = rnd.below (4);
             double mx = x, my = y;
@@ -234,15 +252,16 @@ SL_TEST ("ui", laneModesLockTheNotes)
                 g.pointerMove (mx, my, { rnd() < 0.2, false });
             }
             g.pointerUp();
-            finish (before, s0, fmt ("mode %d gesture %d (at %g, %g, %d moves)", mode, i, x, y, moves));
+            finish (before, s0, fmt ("mode %d gesture %d (at %g, %g, %d moves)", mode, i, x, y, moves), end);
             clock += 700.0;
         }
 
         note (fmt ("mode %d: %d gestures changed the lane, %d changed nothing, %d menu picks, %d undo steps%s%s%s%s", mode, laneChanges, unchanged,
                    menuPicks, rig.steps, firstBroken.empty() ? "" : "; first lock break: ", firstBroken.c_str(),
                    firstBadStep.empty() ? "" : "; first step miscount: ", firstBadStep.c_str()));
-        check (broken == 0, fmt ("mode %d (%s): 0 changes to a note's start, length, pitch, settings or any other lane in 500 gestures (%d)", mode,
-                                 core::kModes[mode - 1].name, broken));
+        check (broken == 0, fmt ("mode %d (%s): 0 changes to a note's place, pitch, settings or any other lane in 500 gestures (%d), but for the %d "
+                                 "drags of an end", mode, core::kModes[mode - 1].name, broken, resizes));
+        check (resizes >= 5, fmt ("mode %d: the ends do work here (%d drags changed a start or a length)", mode, resizes));
         check (badSteps == 0, fmt ("mode %d: every gesture that changed the lane is 1 undo step, every other 0 (%d miscounted)", mode, badSteps));
         check (laneChanges >= 60 && unchanged >= 60, fmt ("mode %d: the gestures did change the lane (%d times) and also left it alone (%d)", mode,
                                                          laneChanges, unchanged));

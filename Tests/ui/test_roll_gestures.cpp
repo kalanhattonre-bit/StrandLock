@@ -885,7 +885,7 @@ SL_TEST ("ui", rollAddNodeOnFullLane)
         auto& g = rig.gestures();
         g.setMode (3);
         rig.doc.setSelection ({ id }, id);
-        g.geometry().setZoom (400.0, 14.0);
+        g.geometry().setZoom (400.0, 16.0);   // rows so high that no node is within 13 px of the double-click (7.14 decision 13)
         g.sync();
         const auto& geo = g.geometry();
         const auto c0 = rig.doc.current();

@@ -139,7 +139,7 @@ SL_TEST ("ui", modeRowOfTen)
 
 SL_TEST ("ui", drivePanDrags)
 {
-    section ("Modes 9 and 0: 400 seeded drags each: one undo step a change, and nothing but the mode's own lane ever moves");
+    section ("Modes 9 and 0: 400 seeded drags each: one undo step a change, and nothing but the mode's own lane and a note's ends ever moves");
 
     for (const int mode : { 9, 10 })
     {
@@ -184,6 +184,11 @@ SL_TEST ("ui", drivePanDrags)
             }
             const auto middle = rig.doc.current();
             const int stepsMiddle = rig.steps;
+            // 7.14 decision 15: a press on a note's end, its start, its first or its last node may change its start and its length
+            using ui::roll::SpotKind;
+            const auto spot = g.spotAt (x, y, mods);
+            const bool onEnd = spot.kind == SpotKind::start || spot.kind == SpotKind::end || (spot.kind == SpotKind::node && spot.id == n.id
+                                   && (spot.k == 0 || spot.k + 1 == (int) nodes.size()));
             g.pointerDown (x, y, mods, clock);
             for (int k = (int) (rnd() * 4.0); k > 0; --k)
                 g.pointerMove (x += (rnd() - 0.5) * 120.0, y += (rnd() - 0.5) * 60.0, mods);
@@ -197,7 +202,7 @@ SL_TEST ("ui", drivePanDrags)
             for (std::size_t k = 0; clean && k < after->notes.size(); ++k)
             {
                 const auto &a = *after->notes[k], &b = *before->notes[k];
-                clean = std::abs (a.p - b.p) <= 0 && std::abs (a.s - b.s) <= 0 && std::abs (a.l - b.l) <= 0;
+                clean = std::abs (a.p - b.p) <= 0 && ((std::abs (a.s - b.s) <= 0 && std::abs (a.l - b.l) <= 0) || (onEnd && a.id == spot.id));
                 for (int li = 0; clean && li < core::kNumLanes; ++li)
                     clean = li == core::laneIndex (lane) || model::sameNodes (a.c[static_cast<std::size_t> (li)], b.c[static_cast<std::size_t> (li)]);
             }
