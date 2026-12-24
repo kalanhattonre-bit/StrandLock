@@ -225,6 +225,41 @@ SL_TEST ("cpu", grainEnginesCpu96k)
         note ("not gated on this platform (the plan gates CPU on Windows)");
 }
 
+SL_TEST ("cpu", drivenVoicesCpu96k)
+{
+    section ("CPU: M8.6 Drive at 4x on every voice, 96 kHz, 16 voices x 8 heads, 64-sample blocks, best of 2 (gate > 1x on Windows)");
+
+    struct Row
+    {
+        const char* name;
+        core::Engine engine;
+        bool lock;
+    };
+    const Row rows[] = { { "Tape", core::Engine::tape, false }, { "Cloud", core::Engine::cloud, false }, { "Lock", core::Engine::cloud, true } };
+    static constexpr const char* names[] = { "Soft", "Tape", "Harmonic", "Hard", "Fold" };
+    for (const Row& r : rows)
+    {
+        core::Inst inst = benchInst (r.engine, r.lock, 8);
+        const Bench plain = bench (inst, 96000, 16, 40, 3, 4, 2);
+        note (fmt ("%s, no Drive (the M8 figure): %.1f x real time", r.name, plain.x));
+        inst.shape.driveAmount = 24;
+        inst.shape.driveQuality = core::DriveQuality::x4;
+        for (int c = 0; c < 5; ++c)
+        {
+            if (r.engine != core::Engine::tape && c != 1 && c != 4)
+                continue;   // the dearest two are enough for the grain engines
+            inst.shape.driveChar = static_cast<core::DriveCharacter> (c);
+            const Bench b = bench (inst, 96000, 16, 40, 3, 4, 2);
+            note (fmt ("%s with Drive %s 4x: %.1f x real time (%.1f %% of a core more)", r.name, names[c], b.x, 100 / b.x - 100 / plain.x));
+            check (b.voices == 16, fmt ("%s, %s: 16 voices sound (%d)", r.name, names[c], b.voices));
+            if (kGateTimes)
+                check (b.x > 1.0, fmt ("%s, %s: faster than real time (%.1f x)", r.name, names[c], b.x));
+        }
+    }
+    if (! kGateTimes)
+        note ("not gated on this platform (the plan gates CPU on Windows)");
+}
+
 SL_TEST ("cpu", everyEngineCpu48kTypical)
 {
     section ("CPU: a typical load, 8 voices x 2 heads per engine at 48 kHz, 64-sample blocks, best of 3 (targets >= 20x real time, gate > 1x "

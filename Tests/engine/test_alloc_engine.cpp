@@ -225,6 +225,53 @@ namespace
                         t.news, t.deletes, most, held));
         }
 
+        // M8.6 (S3): 16 driven voices; every Drive setting, the Region and the sound change under them.
+        {
+            core::Inst I = base;
+            I.engine = core::Engine::tape;
+            I.heads = 2;
+            I.polyphony = 16;
+            I.shape.driveAmount = 24;
+            I.shape.driveQuality = core::DriveQuality::x4;
+            auto driven = std::make_unique<engine::Engine>();
+            driven->prepare (48000);
+            int most = 0;
+            double sum = 0;
+            alloc::reset();
+            {
+                const alloc::Scope counting;
+                driven->setInst (I);
+                driven->setSample (sampleA.get(), 1);
+                for (int b = 0; b < 1500; ++b)   // 4 s
+                {
+                    if (b % 750 == 0)
+                        for (int i = 0; i < 16; ++i)
+                            driven->noteOn (40 + 2 * i, 0.9);
+                    if (b % 20 == 10)
+                    {
+                        const int k = b / 20;
+                        I.shape.driveChar = static_cast<core::DriveCharacter> (k % 5);
+                        I.shape.driveQuality = static_cast<core::DriveQuality> (k % 3);
+                        I.shape.driveAmount = k % 7 == 6 ? 0.0 : 6.0 + 5.0 * (k % 6);
+                        I.shape.driveHarm = 0.25 * (k % 4);
+                        I.shape.driveMix = k % 4 == 1 ? 0.5 : 1.0;
+                        I.shape.driveAutoGain = k % 5 != 3;
+                        I.region.start = k % 9 == 4 ? 0.4 : 0.0;
+                        driven->setInst (I);
+                    }
+                    if (b == 749)
+                        driven->setSample (sampleB.get(), 2);
+                    driven->process (L.data(), R.data(), 128);
+                    most = std::max (most, static_cast<int> (driven->stats().voices));
+                    sum += std::abs (static_cast<double> (L[0]));
+                }
+            }
+            const alloc::Counts d = alloc::counts();
+            check (d.news == 0 && d.deletes == 0 && most >= 16 && sum > 1 && driven->stats().nonFinite == 0 && driven->stats().filterResets == 0,
+                   fmt ("16 driven voices, 75 changes of every Drive setting, a new Region and a new sound: %lld allocations and %lld frees (%d voices)", d.news,
+                        d.deletes, most));
+        }
+
         // A no-op is not a pass: the counter sees an allocation made the same way.
         alloc::reset();
         {

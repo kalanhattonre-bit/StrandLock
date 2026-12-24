@@ -775,12 +775,13 @@ SL_TEST ("engine", envelopeChains)
 
 SL_TEST ("engine", envelopeRetakeLines)
 {
-    section ("E10: a voice that takes its place again 7 samples into a tick: Sustain and the filter go on from there");
+    section ("E10: a voice that takes its place again 7 samples into a tick: Sustain, the filter and Drive go on from there");
 
     rig::VoiceRig r;
     core::Inst I = instOf ({ 8, 20, 0.9, 60 });
     I.shape.toneType = core::ToneType::high;
     I.shape.toneRes = 1;
+    I.shape.driveAmount = 12;
     r.setInst (I);
     r.setSample (rig::sampleOf (std::vector<float> (96000, 0.25f), kSr));
     rig::RawNote n;
@@ -795,15 +796,20 @@ SL_TEST ("engine", envelopeRetakeLines)
     std::vector<float> L (4000), R (4000);
     r.render (v, L, R, 0, 71 * kCtrl, 256);
     I.shape.ampSustain = 0.4;   // the smoother is the engine's; here the whole step falls into one tick
+    I.shape.driveAmount = 24;   // and Drive goes 2 dB a tick
     r.setInst (I);
     r.render (v, L, R, 71 * kCtrl, 71 * kCtrl + 7, 256);
     const double before0 = v.sus0, before1 = v.sus1, env = v.ampEnv.env;
     const auto g0 = v.toneFilter.playing().lineStart().g, g1 = v.toneFilter.playing().lineEnd().g;
+    const double gi0 = v.drive.tickStart().gi, gi1 = v.drive.tickEnd().gi;
     const int at = v.ph;
     v.retakePlace (71 * kCtrl + 7);
     const double wantSus = before0 + (before1 - before0) * at / kCtrl, wantG = g0 + (g1 - g0) * at / kCtrl;
     note (fmt ("Sustain's line %.4f to %.4f, the filter's g %.4f to %.4f", before0, before1, g0, g1));
     check (at == 7 && std::abs (v.toneFilter.playing().lineStart().g - wantG) < 1e-12 && std::abs (g1 - wantG) > 1e-4, "the filter starts at 7/32 of its line");
     check (std::abs (v.sus0 - wantSus) < 1e-12 && std::abs (before1 - wantSus) > 0.1, fmt ("Sustain starts at 7/32 of its line (%.2g away)", std::abs (v.sus0 - wantSus)));
+    const double wantGi = gi0 + (gi1 - gi0) * at / kCtrl;
+    check (std::abs (v.drive.tickStart().gi / wantGi - 1) < 1e-12 && std::abs (gi1 / wantGi - 1) > 0.05,
+           fmt ("Drive starts at 7/32 of its line (%.3f to %.3f, from %.3f)", gi0, gi1, v.drive.tickStart().gi));
     check (v.ampEnv.st == EnvStage::attack && std::abs (v.ampEnv.env - env) <= 0, "the envelope starts a new attack from the level it has");
 }
