@@ -57,6 +57,20 @@ namespace sl::core
         { RateId::r1_64D, "1/64D", 0.0625 * 1.5,          "1/64 dotted" },
     };
 
+    /** The words that are true in every time signature: "4 beats", "4 beats triplet" and "4 beats dotted" for the three "1 bar" rates, the
+        prototype's label for the other 18, "" for an invalid id. The parameters show these to the host (PLUGIN-PLAN 7.13 decision 12 (j));
+        kRates keeps the prototype's labels. */
+    constexpr const char* rateBeatsLabel (RateId id) noexcept
+    {
+        switch (id)
+        {
+            case RateId::r1bar:  return "4 beats";
+            case RateId::r1barT: return "4 beats triplet";
+            case RateId::r1barD: return "4 beats dotted";
+            default:             return static_cast<int> (id) < kNumRates ? kRates[static_cast<int> (id)].label : "";
+        }
+    }
+
     /** What an unknown rate id plays (SLModel.rateBeats and the engine's copy): 1/16. */
     inline constexpr double kUnknownRateBeats = 0.25;
 
@@ -81,6 +95,10 @@ namespace sl::core
 
     /** "1/16 triplet"; "" for an invalid id. */
     const char* rateLabel (RateId id) noexcept;
+
+    /** The words of StrandLock's window for a clip whose bars hold beatsPerBar beats: "1 bar" where that is 4 beats, "4 beats" elsewhere
+        (8.2 #31). */
+    const char* rateLabel (RateId id, int beatsPerBar) noexcept;
 
     /** SLModel.rateLabel for a saved string: the label of one of the 21 ids, else the string itself. */
     std::string rateLabel (std::string_view code);

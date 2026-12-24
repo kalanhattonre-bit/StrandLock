@@ -152,11 +152,12 @@ namespace sl::ui::roll
     };
 
     /** A rate (sl-ui-panels.js ratePicker): a list of bases (1 bar .. 1/64, or some of them) and Straight / Triplet /
-        Dotted. onPick gets the rate they make together. */
+        Dotted. onPick gets the rate they make together. beatsPerBar is the clip's: its first base reads "1 bar" where that is 4 beats
+        and "4 beats" elsewhere (core::rateLabel, PLUGIN-PLAN 8.2 #31). */
     class RatePicker final : public juce::Component
     {
     public:
-        RatePicker (const Theme&, const juce::String& caption, core::RateId value, std::vector<int> bases);
+        RatePicker (const Theme&, const juce::String& caption, core::RateId value, std::vector<int> bases, int beatsPerBar = 4);
 
         std::function<void (core::RateId)> onPick;
 

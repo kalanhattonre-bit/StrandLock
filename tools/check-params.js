@@ -5,17 +5,44 @@
 // automation as 0..1 values, so nothing about a released parameter may change. docs/parameters-v1.json is a copy of
 // docs/parameters.json made for the first release; docs/parameters.json is compared with the code by the tests.
 //
-//   node tools/check-params.js              compares; says "nothing frozen yet" and passes while there is no frozen copy
-//   node tools/check-params.js --release    a missing copy, or a parameter that is not in it, fails (also when CI builds a v* tag)
+//   node tools/check-params.js              compares; a frozen copy that is missing, cut short or changed fails everywhere
+//   node tools/check-params.js --release    a parameter that is not frozen fails too (also when CI builds a v* tag, or rehearses one)
 //
 // Exit code 0 when nothing released changed, 1 when something did. Its own test: tools/test-release-tools.js.
 
+const crypto = require('crypto');
 const fs = require('fs');
 const path = require('path');
 
 const ROOT = path.join(__dirname, '..');
 const FROZEN = path.join(ROOT, 'docs', 'parameters-v1.json');
 const CURRENT = path.join(ROOT, 'docs', 'parameters.json');
+
+// The frozen copy itself is pinned here (7.13 decision 12 (g)), so that changing a released parameter takes two edits on purpose, not a
+// second copy of parameters.json. One line for every release that froze parameters: how many entries the file had then, and the hash of
+// those entries. Until the tag of a release its line may be renewed, in a commit that says so; after the tag, never. A version with new
+// parameters adds their entries to the end of the file and a line of its own here. Run the tool: it prints the line it expects.
+const PINS = [
+  { release: '1.0.0', count: 62, sha256: 'a23cf9ac27f7514b8d048bcc188000f6fa59d12bb499a637cdad44642cec90e4' },
+];
+
+/** The SHA-256 of the first `count` entries: of the data, so line ends and spaces do not count. */
+function hashOf(frozen, count) {
+  return crypto.createHash('sha256').update(JSON.stringify(frozen.slice(0, count))).digest('hex');
+}
+
+/** What is wrong with the frozen copy itself: an empty list when it is the one that was pinned. */
+function pinProblems(frozen, pins) {
+  if (!Array.isArray(frozen) || !Array.isArray(pins) || pins.length === 0) return ['there is no list or no pin to hold it to'];
+  const out = [];
+  for (const pin of pins) {
+    if (frozen.length < pin.count) out.push(`${pin.release} froze ${pin.count} parameters and the frozen copy has ${frozen.length}`);
+    else if (hashOf(frozen, pin.count) !== pin.sha256) out.push(`the ${pin.count} parameters that ${pin.release} froze were changed in the frozen copy itself (sha256 ${hashOf(frozen, pin.count)})`);
+  }
+  const last = pins[pins.length - 1].count;
+  if (frozen.length > last) out.push(`the frozen copy has ${frozen.length} parameters and only ${last} are pinned (all ${frozen.length}: sha256 ${hashOf(frozen, frozen.length)})`);
+  return out;
+}
 
 // What a project or its automation depends on. The names, the texts and the notes may change.
 const FIELDS = ['id', 'type', 'min', 'max', 'default', 'step', 'scale', 'skewCentre', 'automatable'];
@@ -63,8 +90,8 @@ function compare(frozen, current, { release = false } = {}) {
   return out;
 }
 
-function main(argv, env, { frozenPath = FROZEN, currentPath = CURRENT, say = console.log } = {}) {
-  const release = argv.includes('--release') || String(env.GITHUB_REF || '').startsWith('refs/tags/v');
+function main(argv, env, { frozenPath = FROZEN, currentPath = CURRENT, pins = PINS, say = console.log } = {}) {
+  const release = argv.includes('--release') || env.STRANDLOCK_REHEARSAL === '1' || String(env.GITHUB_REF || '').startsWith('refs/tags/v');
   let current, frozen;
   try {
     current = JSON.parse(fs.readFileSync(currentPath, 'utf8'));
@@ -73,17 +100,19 @@ function main(argv, env, { frozenPath = FROZEN, currentPath = CURRENT, say = con
     return 1;
   }
   if (!fs.existsSync(frozenPath)) {
-    if (release) {
-      say('check-params FAILED: a release needs docs/parameters-v1.json, the frozen copy of docs/parameters.json');
-      return 1;
-    }
-    say(`check-params: nothing frozen yet (${current.length} parameters; docs/parameters-v1.json comes with the release candidate)`);
-    return 0;
+    say('check-params FAILED: docs/parameters-v1.json is missing. It is the frozen copy of the released parameters: take it back from the history, never make a new one.');
+    return 1;
   }
   try {
     frozen = JSON.parse(fs.readFileSync(frozenPath, 'utf8'));
   } catch (e) {
     say(`check-params FAILED: ${frozenPath} cannot be read: ${e.message}`);
+    return 1;
+  }
+  const pinned = pinProblems(frozen, pins);
+  if (pinned.length) {
+    say('check-params FAILED: docs/parameters-v1.json is not the frozen copy any more.');
+    pinned.forEach((p) => say('  ' + p));
     return 1;
   }
   const problems = compare(frozen, current, { release });
@@ -96,5 +125,5 @@ function main(argv, env, { frozenPath = FROZEN, currentPath = CURRENT, say = con
   return 0;
 }
 
-module.exports = { compare, main, FIELDS };
+module.exports = { compare, main, hashOf, pinProblems, FIELDS, PINS };
 if (require.main === module) process.exitCode = main(process.argv.slice(2), process.env);

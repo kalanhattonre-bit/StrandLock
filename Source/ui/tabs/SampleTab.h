@@ -242,6 +242,7 @@ namespace sl::ui
         juce::String segTitle (const Seg&, int index) const;
         juce::String rerollTitle() const;
         const rules::Fade* fadeOf (std::optional<rules::Rule> r) const;
+        void syncRateWords();
         void applyFades();
 
         // T3
@@ -300,6 +301,7 @@ namespace sl::ui
         std::size_t scopeShown = static_cast<std::size_t> (-1);   // the selection size the recipes' scope text says
         int rolls = 0;
         std::int32_t lastSeed = 0;
+        int rateWordsFor = 0;             // the beats in a bar that the two rate lists' words are for (0: the parameter's own words)
         // the boxes above the rows: the width they were measured at (-1: measure again), and their heights there
         int topWidth = -1, noticeHeight = 0, suggestionHeight = 0;
     };

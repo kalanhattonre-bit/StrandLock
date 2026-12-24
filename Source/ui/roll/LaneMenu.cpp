@@ -108,8 +108,9 @@ namespace sl::ui::roll
             {
                 return std::optional<model::Clip> (tools.putGen (*tools.clip(), ids, L, kind));
             };
-            const std::string label = pattern ? "Pattern: " + lower (genShapeName (S.pat.shape)) + " " + core::rateLabel (S.pat.rate)
-                                              : std::string ("Random ") + core::rateLabel (S.rnd.rate);
+            const int bpb = tools.clip()->beatsPerBar;
+            const std::string label = pattern ? "Pattern: " + lower (genShapeName (S.pat.shape)) + " " + core::rateLabel (S.pat.rate, bpb)
+                                              : std::string ("Random ") + core::rateLabel (S.rnd.rate, bpb);
             item (label, false, [&tools, make, name, pattern]
             {
                 if (auto r = make())

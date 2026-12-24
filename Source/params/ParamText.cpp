@@ -229,6 +229,19 @@ namespace sl::params
             }
         }
 
+        /** Another text that finds a choice: the prototype's label of a rate, which StrandLock's window shows where a bar has 4 beats
+            ("1 bar"; the parameter's own text is "4 beats"). Without it "1 bar" would be read as the number 1. "" for none. */
+        const char* choiceAlias (P p, int i)
+        {
+            switch (p)
+            {
+                case P::jump:
+                case P::refreshRate: return core::kRates[i].label;
+                case P::vibSync:     return i == 0 ? "" : core::kRates[i - 1].label;
+                default:             return "";
+            }
+        }
+
         std::optional<double> choiceFromText (P p, std::string_view t)
         {
             const ParamSpec& s = spec (p);
@@ -237,7 +250,7 @@ namespace sl::params
                 if (lowerText == lowerAscii (s.choices[i]))
                     return static_cast<double> (i);
             for (int i = 0; i < s.numChoices; ++i)
-                if (t == choiceCode (p, i))
+                if (lowerText == lowerAscii (choiceCode (p, i)) || (! t.empty() && lowerText == lowerAscii (choiceAlias (p, i))))
                     return static_cast<double> (i);
             if (const auto n = text::parseNum (t); n && jsRound (*n) >= 0.0 && jsRound (*n) < s.numChoices)
                 return jsRound (*n);

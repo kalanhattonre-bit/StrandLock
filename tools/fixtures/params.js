@@ -43,6 +43,8 @@ function check() {
   let P;
   try { P = JSON.parse(fs.readFileSync(file, 'utf8')); } catch (e) { return ['docs/parameters.json: cannot be read (' + e.message + ')']; }
   const d = M.defaultInst(), L = lists(M);
+  // the host reads the prototype's '1 bar' as the 4 beats it is in every time signature (PLUGIN-PLAN 7.13 decision 12 (j))
+  const hostRateLabel = (r) => M.rateLabel(r).replace(/^1 bar/, '4 beats');
   const ids = new Set();
   P.forEach((p, i) => {
     if (p.index !== i) bad(p.id, 'index ' + p.index + ', expected ' + i);
@@ -75,7 +77,7 @@ function check() {
     if (f.startsWith('vibSync')) {   // a plugin addition (8.2 #12): Free + the 21 rates
       if (JSON.stringify(p.rateIds) !== JSON.stringify([null].concat(M.RATES))) bad(p.id, 'rateIds must be [null, ...SLModel.RATES]');
       if (p.choices.length !== 22 || p.choices[0] !== 'Free') bad(p.id, 'choices must be Free + 21 rates');
-      else M.RATES.forEach((r, j) => { if (p.choices[j + 1] !== M.rateLabel(r)) bad(p.id, 'choice ' + (j + 1) + ' is ' + p.choices[j + 1] + ', rateLabel says ' + M.rateLabel(r)); });
+      else M.RATES.forEach((r, j) => { if (p.choices[j + 1] !== hostRateLabel(r)) bad(p.id, 'choice ' + (j + 1) + ' is ' + p.choices[j + 1] + ', the rate is ' + hostRateLabel(r)); });
       continue;
     }
     const dv = getField(d, f);
@@ -88,7 +90,7 @@ function check() {
       if (list.indexOf(dv) !== p.default) bad(p.id, 'default ' + p.default + ', SLModel default ' + JSON.stringify(dv) + ' is index ' + list.indexOf(dv));
       if (list === M.RATES) {
         if (JSON.stringify(p.rateIds) !== JSON.stringify(M.RATES)) bad(p.id, 'rateIds must equal SLModel.RATES');
-        list.forEach((r, j) => { if (p.choices[j] !== M.rateLabel(r)) bad(p.id, 'choice ' + j + ' is ' + p.choices[j] + ', rateLabel says ' + M.rateLabel(r)); });
+        list.forEach((r, j) => { if (p.choices[j] !== hostRateLabel(r)) bad(p.id, 'choice ' + j + ' is ' + p.choices[j] + ', the rate is ' + hostRateLabel(r)); });
       } else list.forEach((id, j) => { const c = String(p.choices[j] || '').toLowerCase(); if (!c.startsWith(id)) bad(p.id, 'choice ' + j + ' "' + p.choices[j] + '" does not name SLModel id ' + id); });
       // normalizeInst falls back to the default for an unknown value
       if (getField(M.normalizeInst(patchFor(d, f, '__unknown__')), f) !== dv) bad(p.id, 'normalizeInst does not fall back to the default');

@@ -6,6 +6,7 @@
 
 #include "PluginProcessor.h"
 #include "core/Inst.h"
+#include "core/Rates.h"
 #include "params/ParamText.h"
 #include "params/ParameterLayout.h"
 #include "support/Check.h"
@@ -351,6 +352,53 @@ SL_TEST ("params", rangesAndText)
             check (false, fmt ("%s at %.9g reads \"%s\" (\"%s\")", params::spec (t.p).id, t.v, got.c_str(), t.text));
     }
     check (shownGood == (int) std::size (shown), fmt ("%d of %d Drive readouts read as written", shownGood, (int) std::size (shown)));
+}
+
+SL_TEST ("params", rateTextsAreTrueInEveryBar)
+{
+    section ("Jump Every, Refresh Every, Vibrato Sync: the host reads \"4 beats\", and the old texts and codes still find their entry, in any case (7.13 decision 12 (j))");
+
+    StrandLockProcessor proc;
+    const struct { params::P p; int first; } lists[] = { { params::P::jump, 0 }, { params::P::refreshRate, 0 }, { params::P::vibSync, 1 } };
+    const char* const hostTexts[] = { "4 beats", "4 beats triplet", "4 beats dotted" };
+    const char* const typed[3][8] = {
+        { "4 beats", "4 BEATS", "1 bar", "1 Bar", "1 BAR", "1bar", "1BAR", " 1 bar " },
+        { "4 beats triplet", "4 Beats Triplet", "1 bar triplet", "1 Bar Triplet", "1 BAR TRIPLET", "1barT", "1bart", "1BART" },
+        { "4 beats dotted", "4 Beats Dotted", "1 bar dotted", "1 Bar Dotted", "1 BAR DOTTED", "1barD", "1bard", "1BARD" },
+    };
+    int shown = 0, found = 0, rest = 0, restWanted = 0;
+    for (const auto& list : lists)
+    {
+        auto& p = proc.getParam (list.p);
+        const auto indexOf = [&p] (const juce::String& t) { return juce::roundToInt (p.convertFrom0to1 (p.getValueForText (t))); };
+        for (int k = 0; k < 3; ++k)
+        {
+            const float place = p.convertTo0to1 ((float) (list.first + k));
+            shown += p.getText (place, 64) == juce::String (hostTexts[k]) ? 1 : 0;
+            for (const char* t : typed[k])
+            {
+                const int got = indexOf (t);
+                found += got == list.first + k ? 1 : 0;
+                if (got != list.first + k)
+                    note (fmt ("%s: \"%s\" gives entry %d, not %d", params::spec (list.p).id, t, got, list.first + k));
+            }
+        }
+        // the other 18 keep the prototype's words, and their codes are found in any case too
+        for (int i = 3; i < core::kNumRates; ++i)
+        {
+            const auto& r = core::kRates[i];
+            restWanted += 3;
+            rest += p.getText (p.convertTo0to1 ((float) (list.first + i)), 64) == juce::String (r.label) ? 1 : 0;
+            rest += indexOf (r.label) == list.first + i ? 1 : 0;
+            rest += indexOf (juce::String (r.code).toLowerCase()) == list.first + i ? 1 : 0;
+        }
+    }
+    check (shown == 9, fmt ("%d of 9 texts are the true ones: 4 beats, 4 beats triplet, 4 beats dotted", shown));
+    check (found == 72, fmt ("%d of 72 typed texts find their entry (\"1 bar\" is the first rate, not the number 1)", found));
+    check (rest == restWanted && restWanted == 162, fmt ("%d of %d: the other 18 rates read and are found as before", rest, restWanted));
+    check (std::string (core::kRates[0].label) == "1 bar" && std::string (core::rateLabel (core::RateId::r1barT, 4)) == "1 bar triplet"
+               && std::string (core::rateLabel (core::RateId::r1barT, 3)) == "4 beats triplet" && std::string (core::rateLabel (core::RateId::r1_8D, 3)) == "1/8 dotted",
+           "kRates keeps the prototype's labels, and the window's words follow the beats in a bar");
 }
 
 SL_TEST ("params", readoutsMatchThePrototype)

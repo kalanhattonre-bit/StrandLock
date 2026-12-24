@@ -141,6 +141,7 @@ namespace sl::ui
         bool asleep = true;
         bool spotMixed = false, rangeMixed = false, velMixed = false;   // the sliders read "mixed"
         bool jumpHasMixed = false;
+        int beatsPerBar = 4;                                            // the clip's: the words of the Jump list
         int syncs = 0, fits = 0;
         std::map<const juce::Component*, juce::String> titles;          // each control's own text
         std::vector<std::unique_ptr<HoverWatch>> hovers;

@@ -13,8 +13,8 @@ namespace sl::ui
 {
     /** Vibrato sync (vibSync, M8 W1; PLUGIN-PLAN 7.10 decision 8) in the Sound tab's knob row, beside Vibrato speed: its
         caption over a list of Free and the 21 rates, and under it what the vibrato plays now ("5.5 Hz, the knob" or
-        "4.00 Hz at 120 bpm"). The list is the parameter's, and reads "1 bar" as "4 beats" when the clip's bars do not
-        hold 4 beats (PLUGIN-PLAN 2: rates are quarter-note beats, so a synced rate keeps its sound in 3/4). */
+        "4.00 Hz at 120 bpm"). The list is the parameter's, and says "1 bar" for its "4 beats" while the clip's bars
+        hold 4 beats (core::rateLabel; rates are quarter-note beats, so a synced rate keeps its sound in 3/4). */
     class VibratoSyncColumn final : public juce::Component
     {
     public:
@@ -93,7 +93,7 @@ namespace sl::ui
         FlatButton* pastePrototype = nullptr;
         Knob* vibSpeed = nullptr;
         VibratoSyncColumn* vibSync = nullptr;
-        int shownBeatsPerBar = 4;   // the words the sync's list has now
+        int shownBeatsPerBar = 0;   // the words the sync's list has now (0: the parameter's own, before the first refresh)
         double hostTempo = 120.0;   // the host's tempo at the last refresh that gave one (HostSync's 120 when none)
         bool syncing = false;
     };

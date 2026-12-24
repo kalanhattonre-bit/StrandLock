@@ -39,6 +39,11 @@ namespace sl::core
         return isValidRate (id) ? kRates[static_cast<int> (id)].label : "";
     }
 
+    const char* rateLabel (RateId id, int beatsPerBar) noexcept
+    {
+        return beatsPerBar == 4 ? rateLabel (id) : rateBeatsLabel (id);
+    }
+
     std::string rateLabel (std::string_view code)
     {
         const auto id = parseRate (code);

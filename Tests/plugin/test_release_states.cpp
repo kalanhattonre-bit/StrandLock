@@ -65,6 +65,16 @@ SL_STATE_FIXTURE (v1_0_sound)      { return v1_0::write (File::sound); }
 SL_STATE_FIXTURE (v1_0_clip)       { return v1_0::write (File::clip); }
 SL_STATE_FIXTURE (v1_0_kit)        { return v1_0::write (File::kit); }
 
+SL_TEST ("state", releaseGatesSwitchOn)
+{
+    section ("The gates of a release: on once the parameters are frozen, on a v* tag, and in a rehearsal of one (7.13 decision 12 (f))");
+
+    check (! release::isCandidate (false, "refs/heads/main", "") && ! release::isCandidate (false, "refs/heads/v1", "0"), "a branch with nothing frozen is no candidate");
+    check (release::isCandidate (false, "refs/tags/v1.0.0", ""), "a v* tag is one");
+    check (release::isCandidate (false, "refs/heads/m9-fixes", "1"), "a rehearsal on a branch is one (the workflow's STRANDLOCK_REHEARSAL)");
+    check (release::isCandidate (true, "", "") && release::isCandidate(), "docs/parameters-v1.json makes one, and it is there");
+}
+
 SL_TEST ("state", releaseStatesLoad)
 {
     section ("Version 1.0's files: each loads as it was made, saves again byte for byte, and plays the same samples");

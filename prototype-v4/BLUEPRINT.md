@@ -5,11 +5,10 @@ extends `../StrandLock-handoff/reference/prototype-v3-strandlock.html` (v3). v3 
 v4 can do. Where this file and v3 disagree, this file wins.
 
 Background (read when you need detail, not up front):
-- Kalan's picks page data: `C:\Users\ThinkPad\.claude\projects\C--Users-ThinkPad-Desktop-PDF-Bundler\strandlock-design\page\data.json`
-  (every idea's wording; ids like S3, Y5 below refer to it).
-- Research and reviewer verdicts: `...\strandlock-design\research\` (critique.json = merged verdicts, design-*.json = proposals,
+- Kalan's picks page data: kept outside this repository (`data.json`; every idea's wording; ids like S3, Y5 below refer to it).
+- Research and reviewer verdicts: kept there too (critique.json = merged verdicts, design-*.json = proposals,
   code.md = how v3's engine and GrainLock/PulseLock code work, risks.md = spec problems).
-- The suite plugins (read-only, never modify): `C:\Users\ThinkPad\Desktop\GrainLock`, `...\PulseLock`, `...\CycleLock`.
+- The suite plugins (read-only, never modify): GrainLock, PulseLock and CycleLock, each in a repository of its own.
 
 ## 0. Who owns which file
 

@@ -25,13 +25,13 @@ const byId = (list, id) => list.find((p) => p.id === id);
 const renumber = (list) => (list.forEach((p, i) => (p.index = i)), list);
 
 /** Runs the tool on two lists as files: { code, text }. */
-function run(frozen, current, argv = [], env = {}) {
+function run(frozen, current, argv = [], env = {}, pins = Array.isArray(frozen) ? [{ release: 'test', count: frozen.length, sha256: params.hashOf(frozen, frozen.length) }] : undefined) {
   const frozenPath = path.join(dir, 'frozen.json'), currentPath = path.join(dir, 'current.json');
   fs.rmSync(frozenPath, { force: true });
   if (frozen !== null) fs.writeFileSync(frozenPath, typeof frozen === 'string' ? frozen : JSON.stringify(frozen));
   fs.writeFileSync(currentPath, JSON.stringify(current));
   const lines = [];
-  const code = params.main(argv, env, { frozenPath, currentPath, say: (s) => lines.push(s) });
+  const code = params.main(argv, env, { frozenPath, currentPath, pins, say: (s) => lines.push(s) });
   return { code, text: lines.join('\n') };
 }
 
@@ -44,6 +44,9 @@ r = run(original, added);
 check(r.code === 0 && r.text.includes('1 new after them'), 'a new parameter after the frozen ones passes');
 r = run(original, added, ['--release']);
 check(r.code === 1 && r.text.includes('brandNew'), 'but not in a release that does not freeze it too');
+r = run(original, added, [], { STRANDLOCK_REHEARSAL: '1' });
+check(r.code === 1 && r.text.includes('brandNew'), 'nor in a rehearsal, which switches on what a tag switches on');
+check(run(original, added, [], { STRANDLOCK_REHEARSAL: '' }).code === 0, 'an empty STRANDLOCK_REHEARSAL is no rehearsal');
 const worded = copy();
 byId(worded, 'pitch').name = 'Tune';
 byId(worded, 'pitch').note = 'Another note.';
@@ -96,10 +99,33 @@ check(seen === wanted && wanted === original.length * 9, `each of the ${params.F
 
 // No frozen copy, and broken ones.
 r = run(null, copy());
-check(r.code === 0 && r.text.includes('nothing frozen yet'), 'without a frozen copy it says "nothing frozen yet" and passes');
-check(run(null, copy(), ['--release']).code === 1 && run(null, copy(), [], { GITHUB_REF: 'refs/tags/v1.0.0' }).code === 1, 'but on a tag, or with --release, a missing copy fails');
-check(run(null, copy(), [], { GITHUB_REF: 'refs/heads/main' }).code === 0, 'a branch is no tag');
+check(r.code === 1 && r.text.includes('parameters-v1.json is missing'), 'a missing frozen copy fails, on a branch too');
+check(run(null, copy(), ['--release']).code === 1 && run(null, copy(), [], { GITHUB_REF: 'refs/tags/v1.0.0' }).code === 1, 'and on a tag, or with --release');
+check(run(original, added, [], { GITHUB_REF: 'refs/heads/main' }).code === 0 && run(original, added, [], { GITHUB_REF: 'refs/tags/v1.1.0' }).code === 1, 'a new parameter that is not frozen passes on a branch and fails on a tag');
 check(run('[', copy()).code === 1 && run([], copy()).code === 1 && run({}, copy()).code === 1, 'a damaged or empty frozen copy fails');
+
+// The frozen copy itself is pinned: the file in the repository, with the tool's own pins, and every way to change it.
+const real = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'docs', 'parameters-v1.json'), 'utf8'));
+const pinned = (frozen, current = frozen) => run(frozen, current, [], {}, params.PINS);
+const bent = (change) => { const list = JSON.parse(JSON.stringify(real)); change(list); return list; };
+check(params.PINS[0].count === 62 && params.PINS[0].release === '1.0.0' && pinned(real).code === 0, 'docs/parameters-v1.json is the copy that was pinned');
+r = pinned(bent((l) => l.splice(1)), real);
+check(r.code === 1 && r.text.includes('froze 62 parameters and the frozen copy has 1'), 'cut short to one entry it fails');
+r = pinned(bent((l) => l.pop()));
+check(r.code === 1 && r.text.includes('has 61'), 'so it does with the last entry gone');
+const both = bent((l) => (byId(l, 'pitch').max = 25));
+r = pinned(both, both);
+check(r.code === 1 && r.text.includes('changed in the frozen copy itself'), 'the same change in both files fails');
+check(pinned(bent((l) => (byId(l, 'jump').choices[0] = '1 bar'))).code === 1, "a choice's old text in both files fails");
+const grown = bent((l) => l.push({ ...l[0], index: l.length, id: 'brandNew', name: 'Brand New' }));
+r = pinned(grown);
+check(r.code === 1 && r.text.includes('only 62 are pinned'), 'an entry added to the frozen copy without a pin fails');
+const two = [...params.PINS, { release: '1.1.0', count: 63, sha256: params.hashOf(grown, 63) }];
+check(run(grown, grown, ['--release'], {}, two).code === 0, 'with a pin of its own version it passes, and the old pin still holds');
+const early = JSON.parse(JSON.stringify(grown));
+byId(early, 'pitch').max = 25;
+check(run(early, early, ['--release'], {}, [params.PINS[0], { ...two[1], sha256: params.hashOf(early, 63) }]).code === 1, 'an old entry changed under a new pin fails');
+check(run(original, copy(), [], {}, []).code === 1, 'no pins at all fails');
 
 // release-check: the tag, the version, the notes.
 const root = path.join(dir, 'tree');
@@ -123,10 +149,20 @@ check(ask('refs/tags/v1.0.0').problems.length === 1 && ask('refs/heads/main').pr
 check(release.versionOf('project(Other VERSION 1.0.0)') === null, 'a CMakeLists.txt without the version is found');
 const output = path.join(dir, 'output.txt');
 cmake('1.0.0');
-const quiet = { root, say: () => {} };
+const quiet = { root, say: () => {}, isOnMain: () => true };
 check(release.main({ GITHUB_REF: 'refs/tags/v1.0.0', GITHUB_OUTPUT: output }, quiet) === 0
   && fs.readFileSync(output, 'utf8') === 'tag=v1.0.0\nzip=StrandLock-v1.0.0-Windows-x64.zip\nnotes=docs/release-notes/v1.0.0.md\n'
   && release.main({ GITHUB_REF: 'refs/tags/v9.9.9' }, quiet) === 1, 'the job gets its names from it, and exit code 1 on a wrong tag');
+// The commit has to be on main (7.13 decision 12 (h)). A rehearsal on a branch only says what a tag would get.
+const said = [];
+const off = { root, say: (s) => said.push(s), isOnMain: () => false };
+check(release.main({ GITHUB_REF: 'refs/tags/v1.0.0' }, off) === 1 && said.join().includes('is not on main'), 'a tag on a commit that is not on main stops');
+said.length = 0;
+check(release.main({ GITHUB_REF: 'refs/heads/m9-candidate' }, off) === 0 && said.join().includes('a tag on this commit would be refused'), 'a rehearsal of it goes on and says that a tag would be refused');
+said.length = 0;
+check(release.main({ GITHUB_REF: 'refs/heads/main' }, { ...off, isOnMain: () => true }) === 0 && ! said.join().includes('refused'), 'and says nothing of it on main');
+const unknown = { root, say: () => {}, isOnMain: () => { throw new Error('no history'); } };
+check(release.main({ GITHUB_REF: 'refs/tags/v1.0.0' }, unknown) === 1, 'a tag stops when git cannot tell');
 
 fs.rmSync(dir, { recursive: true, force: true });
 console.log(`\n${failed ? 'FAILED' : 'ALL PASSED'}: ${checks} checks, ${failed} failure(s)`);

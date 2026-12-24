@@ -501,7 +501,7 @@ namespace sl::ui
         jump->clear (juce::dontSendNotification);
         jump->addItem ("Follow", 1);
         for (int i = 0; i < core::kNumRates; ++i)
-            jump->addItem (core::rateLabel ((core::RateId) i), i + 2);
+            jump->addItem (core::rateLabel ((core::RateId) i, beatsPerBar), i + 2);
         if (withMixed)
         {
             jump->addItem ("mixed", jumpMixedId);
@@ -681,7 +681,7 @@ namespace sl::ui
         }
         const auto rate = (core::RateId) (id - 2);
         patch.jump = own (rate);
-        setNS (patch, std::string ("Jump every ") + core::rateLabel (rate));
+        setNS (patch, std::string ("Jump every ") + core::rateLabel (rate, beatsPerBar));
     }
 
     void NoteSettingsTab::slide (const std::string& key, const std::string& label, const model::SamplePatch& patch, bool final)
@@ -793,6 +793,13 @@ namespace sl::ui
         seen.seconds = secs;
         seen.valid = true;
         ++syncs;
+
+        // Jump every says "1 bar" where a bar has 4 beats and "4 beats" elsewhere (8.2 #31); what it shows is picked again below
+        const int bpb = clip != nullptr ? std::max (1, clip->beatsPerBar) : 4;
+        const bool otherWords = (bpb == 4) != (beatsPerBar == 4);
+        beatsPerBar = bpb;
+        if (otherWords)
+            fillJump (jumpHasMixed);
 
         bool layout = false;
         const auto mx = clip != nullptr && ! ids.empty() ? model::getMixed (*clip, ids) : std::nullopt;
@@ -929,12 +936,12 @@ namespace sl::ui
 
         // Jump every: Follow names the Sample tab's rate; "mixed" while the notes differ
         {
-            jump->changeItemText (1, "Follow (" + juce::String (core::rateLabel (I.jump)) + ")");
+            jump->changeItemText (1, "Follow (" + juce::String (core::rateLabel (I.jump, beatsPerBar)) + ")");
             const bool jumpMixed = mx->jump.mixed;
             if (jumpMixed != jumpHasMixed)
             {
                 fillJump (jumpMixed);
-                jump->changeItemText (1, "Follow (" + juce::String (core::rateLabel (I.jump)) + ")");
+                jump->changeItemText (1, "Follow (" + juce::String (core::rateLabel (I.jump, beatsPerBar)) + ")");
             }
             jump->setSelectedId (jumpMixed ? jumpMixedId : mx->jump.value ? 2 + (int) *mx->jump.value : 1, juce::dontSendNotification);
             group (Group::jump).setMixed (jumpMixed);

@@ -22,17 +22,10 @@ namespace sl::ui
 
     juce::StringArray VibratoSyncColumn::labelsFor (int beatsPerBar)
     {
-        // the parameter's words (Free, then rateLabel), with "1 bar" read as the 4 beats it is when a bar holds another
-        // number of beats (PLUGIN-PLAN 2, 8.2 #31)
         juce::StringArray out;
         out.add ("Free");
         for (int i = 0; i < core::kNumRates; ++i)
-        {
-            juce::String label (core::kRates[i].label);
-            if (beatsPerBar != 4 && label.startsWith ("1 bar"))
-                label = "4 beats" + label.substring (5);
-            out.add (label);
-        }
+            out.add (core::rateLabel (core::kRates[i].id, beatsPerBar));
         return out;
     }
 
@@ -258,7 +251,7 @@ namespace sl::ui
     void SoundTab::refresh (std::optional<double> hostBpm)
     {
         // M8 W1: the vibrato group. A rate sets the speed from the tempo (HostSync plays 120 bpm when the host gives none),
-        // so the knob fades then; the list reads "4 beats" for "1 bar" when the clip's bars hold another number of beats.
+        // so the knob fades then; the list reads "1 bar" where the clip's bars hold 4 beats and "4 beats" elsewhere.
         if (hostBpm.has_value())
             hostTempo = *hostBpm >= 1.0 && *hostBpm <= 1000.0 ? *hostBpm : 120.0;
         {
@@ -274,7 +267,7 @@ namespace sl::ui
             vibSync->setReadout (vibratoText (inst, hostTempo));
             const auto clip = processor.getDocument().current();
             const int bpb = clip != nullptr ? std::max (1, clip->beatsPerBar) : 4;
-            if ((bpb == 4) != (shownBeatsPerBar == 4))
+            if (shownBeatsPerBar == 0 || (bpb == 4) != (shownBeatsPerBar == 4))
                 vibSync->getChoice().setLabels (VibratoSyncColumn::labelsFor (bpb));
             shownBeatsPerBar = bpb;
         }

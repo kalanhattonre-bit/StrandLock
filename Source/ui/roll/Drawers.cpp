@@ -7,6 +7,7 @@
 #include "core/JsCompat.h"
 #include "core/Lanes.h"
 #include "core/Music.h"
+#include "core/Rates.h"
 #include "model/LaneFormat.h"
 
 #include <algorithm>
@@ -31,7 +32,7 @@ namespace sl::ui::roll
         const juce::String kDiamond = juce::String::charToString ((juce::juce_wchar) 0x25c6);
 
         // sl-ui-panels.js RATE_BASES: 1 bar .. 1/64 (a RateId is base * 3 + 0 straight, 1 triplet, 2 dotted)
-        const char* const kBaseNames[] = { "1 bar", "1/2", "1/4", "1/8", "1/16", "1/32", "1/64" };
+        const char* baseName (int base, int beatsPerBar) { return core::rateLabel (static_cast<core::RateId> (base * 3), beatsPerBar); }
 
         juce::String str (const std::string& s) { return juce::String::fromUTF8 (s.c_str()); }
         juce::Font noteFont() { return Theme::px (11.5f); }
@@ -359,7 +360,7 @@ namespace sl::ui::roll
     }
 
     //==============================================================================================
-    RatePicker::RatePicker (const Theme& t, const juce::String& captionText, core::RateId value, std::vector<int> baseList)
+    RatePicker::RatePicker (const Theme& t, const juce::String& captionText, core::RateId value, std::vector<int> baseList, int beatsPerBar)
         : caption (t, captionText, Caption::Style::label),
           kinds (t, juce::StringArray ("Straight", "Triplet", "Dotted"), (int) value % 3),
           bases (std::move (baseList))
@@ -369,12 +370,12 @@ namespace sl::ui::roll
         int shown = 0;
         for (int i = 0; i < (int) bases.size(); ++i)
         {
-            baseBox.addItem (kBaseNames[bases[(std::size_t) i]], i + 1);
+            baseBox.addItem (baseName (bases[(std::size_t) i], beatsPerBar), i + 1);
             if (bases[(std::size_t) i] == base)
                 shown = i;
         }
         baseBox.setSelectedId (shown + 1, juce::dontSendNotification);
-        baseBox.setTooltip ("How often it repeats: 1 bar down to 1/64");
+        baseBox.setTooltip ("How often it repeats: " + juce::String (baseName (0, beatsPerBar)) + " down to 1/64");
         baseBox.onChange = [this] { fire(); };
         kinds.onPick = [this] (int) { fire(); };
         addAndMakeVisible (caption);
@@ -1324,8 +1325,11 @@ namespace sl::ui::roll
 
         // the rate (1 bar .. 1/64, straight, triplet or dotted)
         {
-            auto rp = std::make_unique<RatePicker> (theme, "Rate", pattern ? S.pat.rate : S.rnd.rate, std::vector<int> { 0, 1, 2, 3, 4, 5, 6 });
-            rp->getBaseBox().setTooltip (pattern ? "How often it repeats: 1 bar down to 1/64" : "A new random value starts on this grid");
+            const auto clip = tools.clip();
+            auto rp = std::make_unique<RatePicker> (theme, "Rate", pattern ? S.pat.rate : S.rnd.rate, std::vector<int> { 0, 1, 2, 3, 4, 5, 6 },
+                                                    clip != nullptr ? clip->beatsPerBar : 4);
+            if (! pattern)
+                rp->getBaseBox().setTooltip ("A new random value starts on this grid");
             rp->onPick = [this] (core::RateId r)
             {
                 auto& set = tools.settings();

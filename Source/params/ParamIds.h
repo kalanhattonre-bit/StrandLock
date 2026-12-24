@@ -56,11 +56,13 @@ namespace sl::params
 
     namespace detail
     {
+        // The words of a rate for the host: true in every time signature (7.13 decision 12 (j)). ParamText also reads the prototype's
+        // "1 bar", "1 bar triplet" and "1 bar dotted".
         constexpr std::array<const char*, core::kNumRates> makeRateChoices() noexcept
         {
             std::array<const char*, core::kNumRates> a {};
             for (int i = 0; i < core::kNumRates; ++i)
-                a[static_cast<std::size_t> (i)] = core::kRates[i].label;
+                a[static_cast<std::size_t> (i)] = core::rateBeatsLabel (core::kRates[i].id);
             return a;
         }
 
@@ -69,7 +71,7 @@ namespace sl::params
             std::array<const char*, core::kNumRates + 1> a {};
             a[0] = "Free";
             for (int i = 0; i < core::kNumRates; ++i)
-                a[static_cast<std::size_t> (i + 1)] = core::kRates[i].label;
+                a[static_cast<std::size_t> (i + 1)] = core::rateBeatsLabel (core::kRates[i].id);
             return a;
         }
     }

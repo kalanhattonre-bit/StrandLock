@@ -170,11 +170,14 @@ namespace sl::ui
             return out;
         }
 
-        /** The rate's words as the parameter lists them ("1/8 triplet"). */
-        juce::String rateLabel (const juce::RangedAudioParameter& p)
+        /** The beats in a bar of the clip on screen (4 before there is one). */
+        int beatsPerBarOf (const model::Clip* clip) { return clip != nullptr ? std::max (1, clip->beatsPerBar) : 4; }
+
+        /** The rate's words as the list shows them ("1/8 triplet"). */
+        std::string rateLabel (const juce::RangedAudioParameter& p, int beatsPerBar)
         {
             const int i = juce::roundToInt (params::plainValueOf (p));
-            return i >= 0 && i < core::kNumRates ? juce::String (core::kRates[i].label) : juce::String();
+            return i >= 0 && i < core::kNumRates ? core::rateLabel (core::kRates[i].id, beatsPerBar) : "";
         }
 
         /** sl-ui-sample.js toggle () and rateSel (): the hint line's text. */
@@ -310,7 +313,7 @@ namespace sl::ui
         setItemWidth (*jump, jump->preferredWidth());
         jump->onUserChange = [this]
         {
-            actions.commit ("Jump every " + rateLabel (jump->getParameter()).toStdString(), { P::jump });
+            actions.commit ("Jump every " + rateLabel (jump->getParameter(), beatsPerBarOf (settings.clip())), { P::jump });
         };
         jumpFader = std::make_unique<Fader> (*jump, [this] { return plainHint ("Jump every", kJumpTitle, fadeOf (Rule::jump)); }, showHint);
         {
@@ -383,7 +386,7 @@ namespace sl::ui
         refreshRate = &choice (P::refreshRate, "Every", 118);
         refreshRate->onUserChange = [this]
         {
-            actions.commit ("Refresh every " + rateLabel (refreshRate->getParameter()).toStdString(), { P::refreshRate });
+            actions.commit ("Refresh every " + rateLabel (refreshRate->getParameter(), beatsPerBarOf (settings.clip())), { P::refreshRate });
         };
         rateFader = std::make_unique<Fader> (*refreshRate, [this] { return plainHint ("Every", kEveryTitle, fadeOf (Rule::refreshRate)); }, showHint);
 
@@ -757,7 +760,7 @@ namespace sl::ui
         parts.add (motions[juce::jlimit (0, 5, static_cast<int> (rolled.motion))]);
         parts.add (str (params::text::fmtHeads (rolled.heads)));
         if (rolled.refresh.mode != core::RefreshMode::smooth)
-            parts.add ("Refresh " + (rolled.refresh.mode == core::RefreshMode::sync ? juce::String (core::rateLabel (rolled.refresh.rate))
+            parts.add ("Refresh " + (rolled.refresh.mode == core::RefreshMode::sync ? juce::String (core::rateLabel (rolled.refresh.rate, beatsPerBarOf (settings.clip())))
                                                                                     : str (params::text::fmtMs (rolled.refresh.ms))));
         toast ("Dice: " + parts.joinIntoString (juce::String::fromUTF8 (" \xc2\xb7 ")) + ". Undo steps back.", 3500);
     }
@@ -929,7 +932,22 @@ namespace sl::ui
         syncRecipeScope();
         if (! settings.update (force))
             return;
+        syncRateWords();
         applyFades();
+    }
+
+    void SampleTab::syncRateWords()
+    {
+        // Jump every and Refresh every say "1 bar" where a bar has 4 beats and "4 beats" elsewhere, as Vibrato sync does (8.2 #31)
+        const int bpb = beatsPerBarOf (settings.clip());
+        if (rateWordsFor != 0 && (bpb == 4) == (rateWordsFor == 4))
+            return;
+        rateWordsFor = bpb;
+        juce::StringArray words;
+        for (const auto& r : core::kRates)
+            words.add (core::rateLabel (r.id, bpb));
+        jump->setLabels (words);
+        refreshRate->setLabels (words);
     }
 
     void SampleTab::applyFades()

@@ -11,6 +11,7 @@
 
 #include "PluginEditor.h"
 #include "PluginProcessor.h"
+#include "core/Rates.h"
 #include "model/Clip.h"
 #include "model/ClipCodec.h"
 #include "params/ParamIds.h"
@@ -19,7 +20,10 @@
 #include "support/TestRegistry.h"
 #include "ui/MainView.h"
 #include "ui/Theme.h"
+#include "ui/roll/Drawers.h"
 #include "ui/roll/RollView.h"
+#include "ui/tabs/NoteSettingsTab.h"
+#include "ui/tabs/SampleTab.h"
 #include "ui/tabs/SlidesTab.h"
 #include "ui/tabs/SoundTab.h"
 
@@ -213,6 +217,47 @@ SL_TEST ("ui", vibratoSyncBesideSpeed)
     e.editor->refreshNow();
     check (fourBeats && box.getItemText (1) == "1 bar" && box.getItemText (3) == "1 bar dotted",
            "in 3/4 the list reads \"4 beats\", \"4 beats triplet\", \"4 beats dotted\"; in 4/4 \"1 bar\" again");
+}
+
+SL_TEST ("ui", rateListsFollowTheBar)
+{
+    section ("Every list of rates in the window says \"1 bar\" where a bar has 4 beats and \"4 beats\" elsewhere: Jump every, Refresh every, a note's own Jump every, a pattern's Rate");
+
+    EditorRig e;
+    auto& view = e.view();
+    auto& sample = view.getSampleTab();
+    auto& jump = sample.getJump().getBox();
+    auto& every = sample.getRefreshRate().getBox();
+    auto& own = view.getNoteSettingsTab().getJump();
+    const ui::Theme theme;
+
+    const auto reads = [&] (int beatsPerBar, const char* one)
+    {
+        model::Clip c = model::newClip (4);
+        c.beatsPerBar = beatsPerBar;
+        c.notes.push_back (std::make_shared<const model::Note> (model::mkNote (60, 0, 1, "n-1")));
+        e.proc.editClip ("bars", c);
+        e.editor->refreshNow();
+        view.getSampleTab().sync();
+        view.getNoteSettingsTab().sync (true);
+        const juce::String first (one), triplet = first + " triplet", dotted = first + " dotted";
+        bool ok = true;
+        for (auto* box : { &jump, &every })
+            ok = ok && box->getNumItems() == core::kNumRates && box->getItemText (0) == first && box->getItemText (1) == triplet && box->getItemText (2) == dotted
+              && box->getItemText (9) == "1/8" && box->getItemText (20) == "1/64 dotted";
+        ok = ok && own.getItemText (1) == first && own.getItemText (2) == triplet && own.getItemText (3) == dotted && own.getItemText (10) == "1/8";
+        ui::roll::RatePicker picker (theme, "Rate", core::RateId::r1bar, { 0, 1, 2, 3, 4, 5, 6 }, beatsPerBar);
+        ok = ok && picker.getBaseBox().getText() == first && picker.getBaseBox().getItemText (1) == "1/2" && picker.getBaseBox().getTooltip().contains (first + " down to 1/64");
+        return ok;
+    };
+    check (reads (4, "1 bar"), "4 beats in a bar: \"1 bar\", \"1 bar triplet\", \"1 bar dotted\"");
+    jump.setSelectedItemIndex (0, juce::sendNotificationSync);
+    check (e.proc.undoLabel().value_or ("") == "Jump every 1 bar" && juce::exactlyEqual (plainOf (e.proc, params::P::jump), 0.0f),
+           fmt ("the first one picked: \"%s\"", e.proc.undoLabel().value_or ("").c_str()));
+    check (reads (3, "4 beats") && jump.getSelectedItemIndex() == 0 && jump.getText() == "4 beats", "3 beats in a bar: \"4 beats\", and the picked one stays picked");
+    every.setSelectedItemIndex (1, juce::sendNotificationSync);
+    check (e.proc.undoLabel().value_or ("") == "Refresh every 4 beats triplet", fmt ("a pick there: \"%s\"", e.proc.undoLabel().value_or ("").c_str()));
+    check (reads (6, "4 beats") && reads (4, "1 bar") && every.getSelectedItemIndex() == 1, "6 beats the same, and back to 4 the words come back");
 }
 
 SL_SNAPSHOT (w1_slides_hold_off_dark_100)   { return slidesHoldOff (ui::ThemeId::dark); }
