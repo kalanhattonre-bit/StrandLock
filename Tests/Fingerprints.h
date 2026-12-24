@@ -1,7 +1,7 @@
 #pragma once
 
 // The sound fingerprints of the built-in sound presets (PLUGIN-PLAN 7.13 decision 5): what Tests/FingerprintScript.h plays and measures.
-// Made by StrandLockTests --write-fingerprint, CI run 51584681770 (Windows) on 2827611.
+// Made by StrandLockTests --write-fingerprint, CI run 51585507801 (Windows) on e96eda9.
 //
 // Never make them again to make a test pass. When the sound changes on purpose, the commit says so. How: tools/README-release.md.
 
