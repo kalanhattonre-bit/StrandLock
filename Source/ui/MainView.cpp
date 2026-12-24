@@ -1606,7 +1606,13 @@ namespace sl::ui
         juce::PathStrokeType (4.0f).createDashedStroke (dashed, border, dashes, 2);
         g.setColour (theme (Tok::acc));
         g.fillPath (dashed);
-        g.setFont (Theme::px (20.0f, true));
+        // T1: a card behind the words, so that they can be read over the notes
+        const auto font = Theme::px (20.0f, true);
+        const auto words = getLocalBounds().withSizeKeepingCentre (juce::jmin (getWidth() - 40, (int) std::ceil (Theme::textWidth (font, dropText)) + 48), 60).toFloat();
+        g.setColour (theme (Tok::menu));
+        g.fillRoundedRectangle (words, 8.0f);
+        g.setColour (theme (Tok::acc));
+        g.setFont (font);
         g.drawFittedText (dropText.isNotEmpty() ? dropText : juce::String ("Drop it: the Diagnostics page shows what arrived"),
                           getLocalBounds().reduced (40), juce::Justification::centred, 3, 0.8f);
     }
