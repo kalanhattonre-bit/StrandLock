@@ -427,7 +427,7 @@ Drive at 4x on all 16 voices takes 8 to 13 % of a core more.
 | M8's and M8.5's 8 songs, both lanes drawn, saved, loaded, undone | 8 of 8 as they were | 8 |
 | 400 seeded drags in mode 9 and in mode 0 | 0 wrong undo steps, 0 other lanes touched | 0 |
 | The mode row at 1100 / 900 px | 1 / 2 rows, nothing covers anything | the same |
-| 219 older pictures against S3's | only the mode row and the selection row differ; and the two new chips of Copy / Paste, and the menus that hang from moved buttons | the same |
+| 220 older pictures against S3's | only the mode row and the selection row differ; and the two new chips of Copy / Paste, and the menus that hang from moved buttons | the same |
 
 ### For the README (M9)
 
@@ -458,7 +458,7 @@ What was measured, in plain sentences:
 - **The filter.** Its three types follow the design to the last bit. At full resonance the peak is 14 to 16 dB. With the Tone line
   open nothing is heard of it: High-pass is flat within 0.09 dB.
 - **Drive.** At 0 it is not there at all. All five characters match their design to the last bit. Auto Gain keeps the loudness within
-  4 dB from 3 to 36 dB of drive on every starter sound, and within 1.3 dB on noise. Changing any knob under a held note makes no
+  4 dB from 3 to 36 dB of drive on every starter sound, and within 1.3 dB on pink noise. Changing any knob under a held note makes no
   click. At 4x with 16 voices at 96 kHz it takes about an eighth of one processor core more.
 - **Pan.** Hard left is silent on the right, exactly. The centre changes nothing, exactly. A jump from side to side takes 5 ms.
 - **Loudness guard.** The hardest case (hard left, full resonance, Drive moving) stays at 0.90. The output never passes 0.98.
