@@ -736,6 +736,13 @@ SL_TEST ("ui", patternLengthFits)
                    fmt ("%d x %d at %d %%, %s: trigger notes to %d, the name %d..%d (all of it needs %d), BARS %d..%d, the box %d..%d of %d", s.width, s.height, s.percent,
                         triggered ? "Triggered" : "Follow song", zone.getRight(), name.getX(), name.getRight(), strip.getStatus().preferredWidth(), label.getX(), label.getRight(), box.getX(),
                         box.getRight(), strip.getWidth()));
+
+            // "Pattern 1" is shorter than the least a cut name gets, and is shown whole
+            r.proc.getDocument().replaceBank (model::bankOf (shared (sixNotes())), 0);
+            r.editor->refreshNow();
+            check (strip.getStatusText() == "Pattern 1" && strip.getStatus().isVisible() && strip.getStatus().getWidth() == strip.getStatus().preferredWidth()
+                       && strip.getStatus().getRight() < strip.getBarsLabel().getX(),
+                   fmt ("a short name stands there whole, %d px", strip.getStatus().getWidth()));
         }
 
     for (const auto theme : { ThemeId::dark, ThemeId::light })

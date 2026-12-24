@@ -594,8 +594,8 @@ namespace sl::ui::bank
         const int label = barsLabel.preferredWidth();
         barsLabel.setBounds (barsBox.getX() - kGap - label, kControlsTop, label, kControlHeight);
         const int nameEnd = barsLabel.getX() - kGroupGap;
-        const int w = juce::jmin (status.preferredWidth(), nameEnd - x);
-        status.setVisible (w >= 60);
+        const int whole = status.preferredWidth(), w = juce::jmin (whole, nameEnd - x);
+        status.setVisible (w >= juce::jmin (whole, 60));   // less than that says nothing
         status.setBounds (nameEnd - juce::jmax (0, w), kControlsTop, juce::jmax (0, w), kControlHeight);
 
         if (naming >= 0)
