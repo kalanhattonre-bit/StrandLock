@@ -390,5 +390,5 @@ function plainFromHost(x, d01, defaultPlain, from) {
   return x === d01 || x === nextFloat(d01, false) || x === nextFloat(d01, true) ? defaultPlain : from(x);
 }
 
-module.exports = { wheelPan, logFrom0to1, logTo0to1, nextFloat, plainFromHost, attackSamples, closingChase, firstPieceAttack, kCtrl, bend, makeFall, fallAt, fadeStep, AmpEnvelope, ATTACK, DECAY, SUSTAIN, RELEASE, STEAL,
+module.exports = { wheelPan, logFrom0to1, logTo0to1, nextFloat, plainFromHost, attackSamples, closingChase, firstPieceAttack, kCtrl, bend, makeFall, fallAt, fadeStep, effMs, AmpEnvelope, ATTACK, DECAY, SUSTAIN, RELEASE, STEAL,
   LOW, BAND, HIGH, closed, resNow, resQ, toneHz, setLow, svfSet, isPlain, ToneCore, ToneFilter, panGains, Pan, clamp };

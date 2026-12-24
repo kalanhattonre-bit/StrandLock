@@ -166,6 +166,65 @@ namespace
                fmt ("and it played (energy %.1f; %lld voices during the bounded chase; %d display frames with Lock voices playing)", energy,
                     static_cast<long long> (maxChaseVoices), lockFrames));
 
+        // M8.6 (E13): 20 s tails at 32 voices, on keys and on patterns that triggers start and stop, their versions edited meanwhile.
+        {
+            core::Inst I = base;
+            I.engine = core::Engine::voice;
+            I.heads = 2;
+            I.polyphony = 32;
+            I.shape.ampAttack = 40;
+            I.shape.ampDecay = 200;
+            I.shape.ampSustain = 0.6;
+            I.shape.ampRelease = 20000;
+            auto tails = std::make_unique<engine::Engine>();
+            tails->prepare (48000);
+            tails->setSample (sampleA.get(), 1);
+            engine::Engine::SnapshotReads reads;
+            int most = 0, held = 0;
+            alloc::reset();
+            {
+                const alloc::Scope counting;
+                tails->setInst (I);
+                for (int s = 0; s < 4; ++s)
+                    tails->setPattern (s, demo.get(), 1);
+                tails->setBankPlay (true, 0);
+                tails->setTransport (transportAt (true, 0));
+                std::uint64_t epoch = 1;
+                for (int b = 0; b < 3750; ++b)   // 10 s
+                {
+                    if (b % 47 == 0)
+                        tails->noteOn (50 + b % 19, 0.9);
+                    if (b % 47 == 23)
+                        tails->noteOff (50 + (b - 23) % 19);
+                    if (b % 90 == 0)
+                        tails->triggerPattern ((b / 90) % 4);
+                    if (b % 90 == 70)
+                        tails->releasePattern ((b / 90) % 4);
+                    if (b % 5 == 0)
+                    {
+                        ++epoch;
+                        tails->setPattern ((b / 5) % 4, epoch % 2 == 0 ? longNotes.get() : demo.get(), epoch);
+                    }
+                    if (b % 400 == 200)
+                    {
+                        I.shape.ampSustain = I.shape.ampSustain > 0.7 ? 0.4 : 0.9;
+                        tails->setInst (I);
+                    }
+                    if (b == 3600)
+                        tails->allNotesOff();
+                    tails->process (L.data(), R.data(), 128);
+                    tails->snapshotReads (reads);
+                    most = std::max (most, static_cast<int> (tails->stats().voices));
+                    for (const int n : reads.count)
+                        held = std::max (held, n);
+                }
+            }
+            const alloc::Counts t = alloc::counts();
+            check (t.news == 0 && t.deletes == 0 && most >= 32 && held >= 3 && tails->stats().nonFinite == 0,
+                   fmt ("20 s tails, 32 voices, triggers over 4 patterns, 750 edits: %lld allocations and %lld frees (%d voices at most, %d versions of one pattern read at once)",
+                        t.news, t.deletes, most, held));
+        }
+
         // A no-op is not a pass: the counter sees an allocation made the same way.
         alloc::reset();
         {

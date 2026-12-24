@@ -5,6 +5,9 @@
 // filter.json: 'settings' = the state-variable settings, the opening and the frequency at chosen Tone and Resonance values;
 // 'render' = a script of ticks (type, Tone, Resonance, and sometimes a tick cut short) through ToneFilter on a plain saw. The
 // saw is counted in whole numbers, so C++ makes the same one; the output is kept one sample in 13.
+//
+// envelope.json (S2): 'values' = the bend, the falls and their closed form, the fade steps, the first piece's attack and where a
+// chase into a closing chain counts from; 'script' = calls on one AmpEnvelope in order, the level kept one sample in 13.
 'use strict';
 const path = require('path');
 const C = require('./common.js');
@@ -55,6 +58,76 @@ function renders() {
   ];
 }
 
+//====================================================================================================== the amp envelope (S2)
+
+function envelopeValues() {
+  const rates = [44100, 48000, 88200, 96000], bends = [], falls = [], steps = [], pieces = [], chases = [];
+  for (const ms of [0.5, 1, 8, 40, 59.9, 60, 60.001, 60.1, 61, 65, 80, 100, 150, 200, 300, 400, 599.9, 600, 601, 1000, 2000, 10000, 20000]) {
+    bends.push([ms, R.bend(ms)]);
+    for (const sr of rates) {
+      const f = R.makeFall(R.fadeStep(ms, sr, 0), ms), len = ms / 1000 * sr;
+      falls.push([ms, sr, f.r, f.c].concat([0, 1, len * 0.1, len * 0.5, len * 0.95, len, len * 2].map((n) => R.fallAt(f, n))));
+    }
+  }
+  for (const sr of rates)
+    for (const ms of [0.5, 8, 60, 500, 2000])
+      for (const piece of [0, 0.5, 47, 750, 1500, 1e6]) {
+        const st = R.fadeStep(ms, sr, piece);
+        steps.push([ms, sr, piece, st, R.effMs(ms, sr, st), R.attackSamples(st)]);
+      }
+  const db = 1 / 24000;   // 120 bpm at 48 kHz
+  for (const [ms, l, a, r] of [[500, 1 / 8, 0, 1 / 32], [500, 1 / 128, 0, 1 / 512], [500, 1, 0, 0.03], [500, 1 / 8, 0, 0], [500, 1 / 8, 1 / 32, 1 / 32], [8, 1 / 8, 0, 1 / 32],
+    [12, 1, 0, 1 / 4], [8.001, 1 / 8, 0, 1 / 32], [10000, 4, 0, 1], [10, 1 / 8, 0, 1 / 32]])
+    pieces.push([ms, l, a, r, R.firstPieceAttack(ms, l, a, r, db, 48000)]);
+  for (const na of [1, 24, 384, 95999, 96000, 96001, 144000, 480000])
+    for (const pass of [90494.9, 96000])
+      for (const mF of [0, 1, 2, 3, 7, 1000]) {
+        const q = R.closingChase(mF, na, pass);
+        chases.push([mF, na, pass, q.N, q.back, q.again ? 1 : 0]);
+      }
+  return { kind: 'values', bends, falls, steps, pieces, chases };
+}
+
+/** calls: ['init', attack, decay, piece], ['run', samples, sustain, its step], ['release', ms, piece, sustain], ['steal'],
+    ['retake', attack, decay, sustain], ['chase', age], ['closing', age, len, sustain]. A run is cut into ticks of 32. */
+function envelopeScript(name, sr, calls) {
+  const v = new R.AmpEnvelope(), out = [], b = new Float64Array(R.kCtrl);
+  let i = 0;
+  for (const [what, a1, a2, a3] of calls) {
+    if (what === 'init') v.init(sr, { attack: a1, decay: a2 }, a3);
+    else if (what === 'release') v.release(a1, a2, a3);
+    else if (what === 'steal') v.steal();
+    else if (what === 'retake') v.retake({ attack: a1, decay: a2 }, a3);
+    else if (what === 'chase') v.chase(a1, null);
+    else if (what === 'closing') v.chase(a1, { len: a2, s: a3 });
+    else for (let k = 0, s = a2; k < a1; k += R.kCtrl, s += a3 * R.kCtrl) {
+      const n = Math.min(R.kCtrl, a1 - k);
+      v.run(b, n, s, a3, 0);
+      for (let j = 0; j < n; ++j) if ((i + j) % EVERY === 0) out.push(b[j]);
+      i += n;
+    }
+  }
+  return { kind: 'script', name, sr, every: EVERY, samples: i, done: v.done ? 1 : 0, calls, out };
+}
+
+function envelopeScripts() {
+  return [
+    envelopeScript('the defaults, held and let go', 48000, [['init', 8, 300, 0], ['run', 20000, 1, 0], ['release', 60, 0, 1], ['run', 3200, 1, 0]]),
+    envelopeScript('Attack 100, Decay 200, Sustain 0.5, Release 300', 44100, [['init', 100, 200, 0], ['run', 22000, 0.5, 0], ['release', 300, 0, 0.5], ['run', 14000, 0.5, 0]]),
+    envelopeScript('released in the attack', 48000, [['init', 200, 300, 0], ['run', 3000, 0.4, 0], ['release', 700, 0, 0.4], ['run', 34000, 0.4, 0]]),
+    envelopeScript('released in the decay, then stolen', 96000, [['init', 1, 400, 0], ['run', 9000, 0.2, 0], ['release', 2000, 0, 0.2], ['run', 6000, 0.2, 0], ['steal'], ['run', 600, 0.2, 0]]),
+    envelopeScript('a short piece', 48000, [['init', 500, 300, 1500], ['run', 6000, 1, 0], ['release', 2000, 1500, 1], ['run', 1600, 1, 0]]),
+    envelopeScript('Sustain moving', 48000, [['init', 8, 300, 0], ['run', 9600, 1, 0], ['run', 960, 1, -0.8 / 960], ['run', 3200, 0.2, 0], ['run', 960, 0.2, 0.8 / 960], ['run', 640, 1, 0]]),
+    envelopeScript('chased into the decay, let go in the fade', 48000, [['init', 50, 1000, 0], ['chase', 12345], ['run', 200, 0.3, 0], ['release', 500, 0, 0.3], ['run', 24100, 0.3, 0]]),
+    envelopeScript('chased into a slow attack, let go in the fade', 88200, [['init', 500, 1000, 0], ['chase', 20000], ['run', 100, 0.3, 0], ['release', 100, 0, 0.3], ['run', 9000, 0.3, 0]]),
+    envelopeScript('chased into an attack of 10 ms', 48000, [['init', 10, 300, 0], ['chase', 100], ['run', 9000, 0.5, 0]]),
+    envelopeScript('closing steps, one on an unfinished attack', 48000, [['init', 100, 200, 0], ['run', 9600, 0.3, 0], ['retake', 100, 200, 0.3], ['run', 1600, 0.3, 0], ['retake', 20, 50, 0.3],
+      ['run', 8000, 0.3, 0], ['retake', 20, 50, 0.3], ['run', 7000, 0.3, 0]]),
+    envelopeScript('chased into a closing chain', 48000, [['init', 100, 500, 0], ['closing', 2400, 96000, 0.3], ['run', 20000, 0.3, 0], ['retake', 100, 500, 0.3], ['run', 6000, 0.3, 0]]),
+    envelopeScript('chased to the very sample of a closing step', 48000, [['init', 100, 500, 0], ['chase', 12000], ['retake', 100, 500, 0.3], ['run', 9600, 0.3, 0]]),
+  ];
+}
+
 module.exports = function () {
   return {
     'shaping/filter.json': {
@@ -62,6 +135,13 @@ module.exports = function () {
       tolerance: { settings: 'relative 1e-12', render: 'absolute 1e-9' },
       notes: ['made from tools/shaping/shape-ref.js, not from the prototype', 'settings rows: type, Tone, Resonance, closed, Hz, plain, g, k, m0, m1, m2; the four rates one after the other'],
       cases: [settings()].concat(renders()),
+    },
+    'shaping/envelope.json': {
+      prototype: C.prototypeHashes(),
+      tolerance: { values: 'relative 1e-12, or 1e-15 for the falls\' r and c', script: 'absolute 1e-9' },
+      notes: ['made from tools/shaping/shape-ref.js, not from the prototype', 'values: bends = ms, bend; falls = ms, rate, r, c, then the closed form at 0, 1, 10 %, 50 %, 95 %, 100 % and 200 % of the length',
+        'steps = ms, rate, piece in samples, step, the length the bend is taken from, attack samples; pieces = Attack ms, l, attackMax, releaseMax, the ms that plays (120 bpm, 48 kHz); chases = pass, attack samples, samples a pass, N, back, again'],
+      cases: [envelopeValues()].concat(envelopeScripts()),
     },
   };
 };

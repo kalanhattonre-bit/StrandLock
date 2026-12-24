@@ -509,6 +509,62 @@ SL_TEST ("engine", filterTypesInAVoice)
     }
 }
 
+SL_TEST ("engine", filterCoreUsedAgain)
+{
+    section ("The Tone filter: a filter core used again (a type change takes the one that rested) is as a new one");
+
+    // every way a core can have been used, then every way it can be started: the output and its lines, bit for bit
+    int differ = 0, runs = 0, control = 0;
+    for (const ToneType usedAs : kTypes)
+        for (const double usedRes : { 0.0, 0.7 })
+            for (const ToneType type : kTypes)
+                for (const double res : { 0.0, 0.7 })
+                {
+                    ToneCore again, fresh, dirty;
+                    std::array<double, kCtrl> x {};
+                    signals::Lcg lcg (17);
+                    for (ToneCore* c : { &again, &dirty })
+                    {
+                        c->start (usedAs, 44100.0, 0.3, usedRes);
+                        for (int t = 0; t < 41; ++t)
+                        {
+                            c->tick (0.3 + 0.01 * t, t < 30 ? usedRes : 0.0);   // the end glides onto the plain settings
+                            for (double& v : x)
+                                v = lcg() - 0.5;
+                            for (const int channel : { 0, 1 })
+                                c->run (x.data(), channel, kCtrl, 0);
+                        }
+                    }
+                    again.start (type, 48000.0, 0.6, res);
+                    fresh.start (type, 48000.0, 0.6, res);
+                    for (int t = 0; t < 60; ++t)
+                    {
+                        const double v = 0.6 + 0.005 * t, r = t < 20 ? res : 0.35 - res / 2;
+                        for (ToneCore* c : { &again, &fresh, &dirty })
+                            if (t > 0)
+                                c->tick (v, r);
+                        std::array<double, kCtrl> a {}, b {}, d {};
+                        for (std::size_t i = 0; i < a.size(); ++i)
+                            a[i] = b[i] = d[i] = lcg() - 0.5;
+                        for (const int channel : { 0, 1 })
+                        {
+                            auto p = a, q = b, s = d;
+                            again.run (p.data(), channel, kCtrl, 0);
+                            fresh.run (q.data(), channel, kCtrl, 0);
+                            dirty.run (s.data(), channel, kCtrl, 0);
+                            for (std::size_t i = 0; i < p.size(); ++i)
+                            {
+                                differ += sameBits (p[i], q[i]) ? 0 : 1;
+                                control += sameBits (s[i], q[i]) ? 0 : 1;
+                                ++runs;
+                            }
+                        }
+                    }
+                }
+    check (differ == 0 && runs == 36 * 60 * 2 * kCtrl, fmt ("used in 6 ways, started in 6: %d of %d samples differ from a new core", differ, runs));
+    check (control > 100000, fmt ("the control: a core that is not started again differs in %d", control));
+}
+
 SL_TEST ("engine", filterTypesCost)
 {
     section ("The Tone filter: what it costs (printed, not judged)");

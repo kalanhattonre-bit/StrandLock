@@ -449,6 +449,43 @@ SL_TEST ("engine", versionExchangeSemantics)
     }
 
     {
+        // M8.6: the audio side says which epochs it reads (setReads): one old version held for long does not keep the rest.
+        Exchange ex (true);
+        ex.setPrepared (true);
+        const auto take = [&ex] (std::uint64_t serial)
+        {
+            auto v = makeVersion (serial);
+            const TestVersion* p = v.get();
+            ex.publish (std::move (v));
+            ex.acquire();
+            return p;
+        };
+        std::array<const TestVersion*, 6> v {};
+        for (std::size_t i = 0; i < 5; ++i)
+            v[i] = take (i + 1);
+        const std::uint64_t held[] = { 5, 2, 5, 2 };   // the slot's own, and a tail on version 2
+        ex.setReads (held, 4);
+        ex.collect();
+        check (ex.poolSize() == 2 && ex.freedCount() == 3 && ex.holdsFreed (v[0]) && ! ex.holdsFreed (v[1]) && ex.holdsFreed (v[2]) && ex.holdsFreed (v[3]) && intact (v[1])
+                   && intact (v[4]) && ex.inUse() == 2,
+               fmt ("versions 2 and 5 read: %zu kept, %llu freed, the lowest in use is %llu", ex.poolSize(), (unsigned long long) ex.freedCount(), (unsigned long long) ex.inUse()));
+
+        // the list is older than the newest version: what came after it stays, whatever the list says
+        v[5] = take (6);
+        ex.publish (makeVersion (7));
+        ex.collect();
+        check (ex.poolSize() == 4 && ! ex.holdsFreed (v[4]) && ! ex.holdsFreed (v[5]), fmt ("two versions newer than the list: all four stay (%zu)", ex.poolSize()));
+        const std::uint64_t now[] = { 6 };
+        ex.setReads (now, 1);
+        ex.collect();
+        check (ex.poolSize() == 2 && ex.holdsFreed (v[1]) && ex.holdsFreed (v[4]) && ex.inUseRegressions() == 0, fmt ("the tail over: %zu left (the playing one and the waiting one)", ex.poolSize()));
+        ex.acquire();
+        ex.setReads (nullptr, 0);   // nothing read: the current one stays all the same
+        ex.collect();
+        check (ex.poolSize() == 1 && ex.currentEpoch() == 7 && intact (ex.current()), "nothing read: the current version stays");
+    }
+
+    {
         // Poisoning off: freed versions really go back to the heap at once.
         Exchange ex (false);
         ex.setPrepared (true);
