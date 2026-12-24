@@ -102,6 +102,11 @@ namespace sl::engine
 
     inline constexpr double kRampMs = 20.0;          // the ramp20ms smoothers (engine/InstSmoother, 2.3)
 
+    // T1 (plan 7.14 decision 5): hearing notes while they are edited.
+    inline constexpr double kHeardFadeMs = 20;             // a heard note that is replaced or stopped fades out this fast
+    inline constexpr double kHeardSeconds = 4;             // the longest a note is heard once the mouse button is up
+    inline constexpr double kToneAttackMs = 20;            // the longest attack of a plain tone: its pitch must be heard at once
+
     // M7 V4: the raw audition (Engine::rawAuditionOn; sl-ui.js rawAuditionStart and rawAuditionStop).
     inline constexpr double kRawGain = 0.7;                // the prototype's gain node: 0.7
     inline constexpr double kRawFadeInSeconds = 0.012;     // linearRampToValueAtTime (0.7, t + 0.012)

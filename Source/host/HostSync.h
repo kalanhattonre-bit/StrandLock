@@ -109,6 +109,15 @@ namespace sl::host
         void setPreview (bool on) noexcept { previewOn = on; }
         bool isPreviewOn() const noexcept { return previewOn; }
 
+        /** T1 (7.14 decision 9), set before each plan too: the beat of the pattern where Preview starts (StrandLock's own start
+            marker; NaN: at the host's position), and a count of the presses that play from there. While Preview runs a new count
+            starts its clock there again, as a move of the host's position does at that position. */
+        void setStart (double markerBeat, std::uint32_t jumps) noexcept
+        {
+            marker = markerBeat;
+            jumpsNow = jumps;
+        }
+
         /** The last plan played the Preview clock. */
         bool isPreviewing() const noexcept { return previewRunning; }
 
@@ -136,5 +145,9 @@ namespace sl::host
         double previewBeat0 = 0.0;
         std::int64_t previewSamples = 0;
         double previewBpm = kFallbackBpm;
+
+        // T1: the start marker, and the presses to play from it (those already taken, and now)
+        double marker = std::numeric_limits<double>::quiet_NaN();
+        std::uint32_t jumpsNow = 0, jumpsTaken = 0;
     };
 }

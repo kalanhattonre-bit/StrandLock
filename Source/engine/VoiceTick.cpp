@@ -152,7 +152,8 @@ namespace sl::engine
                     // F3 (M8): a next note that wraps starts in the next loop pass; that step is followed only while
                     // the clip loops with tieAcrossLoop on (Clock::ties)
                     const bool wraps = rn.chain.nextWraps;
-                    const core::NoteSnap* nx = wraps && ! C.ties() ? nullptr : snapshotNote (snap, rn.chain.nextIndex);
+                    // (T1: a heard note never hands over: it slides, and ends at its end)
+                    const core::NoteSnap* nx = heard || (wraps && ! C.ties()) ? nullptr : snapshotNote (snap, rn.chain.nextIndex);
                     if (C.once && nx != nullptr && nx->s >= C.Lb)
                         nx = nullptr;   // M8.5: a pattern that plays once has no notes past its end
                     const double Un = nx != nullptr ? nx->s + static_cast<double> (wraps ? m + 1 : m) * C.Lb : 0;
@@ -232,7 +233,7 @@ namespace sl::engine
             for (int li = 0; li < core::kNumLanes; ++li)
                 lv[li] = laneDef (li);
         }
-        if (! clip)
+        if (! clip && ! heard)   // (T1: a plain tone follows no wheel)
         {
             if (E.wheelTouched[0] && I.mod1.target >= 0 && I.mod1.target < core::kNumLanes)
                 lv[I.mod1.target] = core::wheelOnLane (static_cast<core::LaneId> (I.mod1.target), E.wheel[0]);
@@ -273,7 +274,7 @@ namespace sl::engine
         vibPh += vibHz * kCtrl / sr;
         vibPh -= std::floor (vibPh);
         const double vib = lv[L_VIB] * std::sin (kTau * vibPh);
-        const double bend = clip ? 0 : E.bend * I.bendRange;
+        const double bend = clip || heard ? 0 : E.bend * I.bendRange;
         const double rootMidi = I.root + I.cents / 100, rootHz = 440 * pow2 ((rootMidi - 69) / 12);
         const double semisNow = fin (X.p - rootMidi + (lv[L_PITCH] - 0.5) * 24 + glide + vib + bend + I.pitch, 0);
         semis = semisNow;
@@ -648,7 +649,7 @@ namespace sl::engine
             if (released && vt > 0 && longRelease() && ampEnv.st == EnvStage::release)
             {
                 // silent, and its lines stand still, so only a wheel on Volume can bring it back
-                const bool wheelOnVolume = ! clip && ((E.wheelTouched[0] && I.mod1.target == L_AMP) || (E.wheelTouched[1] && I.mod2.target == L_AMP));
+                const bool wheelOnVolume = ! clip && ! heard && ((E.wheelTouched[0] && I.mod1.target == L_AMP) || (E.wheelTouched[1] && I.mod2.target == L_AMP));
                 if (! (g0 > 0) && ! (g1 > 0) && ! wheelOnVolume)
                 {
                     done = true;

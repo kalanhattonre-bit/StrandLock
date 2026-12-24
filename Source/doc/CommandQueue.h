@@ -19,6 +19,11 @@
 //                                                                Region (startPos = where, 0..1 of the sound): the sound
 //                                                                as recorded from there
 //   rawAuditionOff engine.rawAuditionOff ()                      its 30 ms fade out
+//   hearNote       kept (the newest one) until the engine has a snapshot of its pattern with at least that clip version, then
+//                  engine.hearNote; dropped after 1 s (T1, plan 7.14 decision 6). hearChord is the same with the notes around it
+//   hearTone       engine.hearTone (velocity = 0..1, startPos = the pitch, key = again)
+//   hearLetGo      engine.hearLetGo ()                           the mouse button is up
+//   hearStop       engine.hearStop ()                            silence now
 
 #include "rt/SpscFifo.h"
 
@@ -40,7 +45,12 @@ namespace sl::doc
         midiLearnArm,
         rawAuditionOn,    // M7 V4
         rawAuditionOff,
-        setController     // M8 W3
+        setController,    // M8 W3
+        hearNote,         // T1
+        hearChord,
+        hearTone,
+        hearLetGo,
+        hearStop
     };
 
     struct UiCommand
@@ -53,6 +63,51 @@ namespace sl::doc
         double velocity = 0.8;           // auditionOn: 0..1 (the prototype auditions at 0.7 on the strip, 0.8 on the waveform);
                                          // setController: the value
         double startPos = std::numeric_limits<double>::quiet_NaN();   // auditionOn: 0..1 of the Region, NaN = none
+
+        // T1: hearing notes. stamp is when it was asked for (juce::Time::getMillisecondCounter): Cubase can stop asking for sound
+        // while it is stopped, and what waited here since then must not sound when it goes on.
+        std::int8_t slot = 0;            // hearNote, hearChord: the pattern
+        std::uint32_t idHash = 0;        // the note's id (core::idHash)
+        std::uint32_t stamp = 0;
+        std::uint64_t clipVersion = 0;   // the document's version that holds the note as it is now
+
+        /** T1: the note with this id in a pattern, as the song plays it; chord: with every note that sounds where it starts. */
+        static UiCommand hearNote (int pattern, std::uint32_t noteIdHash, std::uint64_t version, bool chord, std::uint32_t now) noexcept
+        {
+            UiCommand c;
+            c.kind = chord ? UiCommandKind::hearChord : UiCommandKind::hearNote;
+            c.slot = static_cast<std::int8_t> (pattern < 0 ? 0 : pattern > 127 ? 127 : pattern);
+            c.idHash = noteIdHash;
+            c.clipVersion = version;
+            c.stamp = now;
+            return c;
+        }
+
+        /** T1: a plain tone at any pitch; again: a new start, else the tone that sounds moves there. */
+        static UiCommand hearTone (double pitch, double vel, bool again, std::uint32_t now) noexcept
+        {
+            UiCommand c;
+            c.kind = UiCommandKind::hearTone;
+            c.startPos = pitch;
+            c.velocity = vel;
+            c.key = again;
+            c.stamp = now;
+            return c;
+        }
+
+        static UiCommand hearLetGo() noexcept
+        {
+            UiCommand c;
+            c.kind = UiCommandKind::hearLetGo;
+            return c;
+        }
+
+        static UiCommand hearStop() noexcept
+        {
+            UiCommand c;
+            c.kind = UiCommandKind::hearStop;
+            return c;
+        }
 
         static UiCommand auditionOn (int midiNote, double vel, double startPosition = std::numeric_limits<double>::quiet_NaN()) noexcept
         {

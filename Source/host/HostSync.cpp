@@ -38,6 +38,8 @@ namespace sl::host
         constexpr double nan = std::numeric_limits<double>::quiet_NaN();
         const double offset = std::isfinite (offsetBeats) ? offsetBeats : 0.0;
         const bool hasPpq = host.hasPosition && host.hasPpq && std::isfinite (host.ppq);
+        const bool jump = jumpsNow != jumpsTaken;
+        jumpsTaken = jumpsNow;
 
         BlockTransport out;
         out.start.bpm = tempoOf (host);
@@ -80,12 +82,13 @@ namespace sl::host
             // reached when the tempo changes.
             const double bpm = out.start.bpm;
             const bool moved = hasPpq && haveLast && std::abs (host.ppq - lastPpq) > kStoppedMoveBeats;
-            if (! previewRunning || moved)
+            if (! previewRunning || moved || jump)
             {
                 // a move while Preview plays: the engine's clock starts again exactly there too (fix pass F1)
                 out.restart = previewRunning;
+                const bool fromMarker = (! previewRunning || jump) && std::isfinite (marker);   // T1: else at Cubase's cursor
                 previewRunning = true;
-                previewBeat0 = hasPpq ? host.ppq - offset : 0.0;
+                previewBeat0 = fromMarker ? (clipBeats > 0.0 && marker >= clipBeats ? 0.0 : marker) : hasPpq ? host.ppq - offset : 0.0;
                 previewSamples = 0;
                 previewBpm = bpm;
             }

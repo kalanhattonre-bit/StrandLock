@@ -444,6 +444,7 @@ namespace sl::doc
         }
         // after the snapshots: a block that sees this also finds them
         playWord.store (bank.play.pack(), std::memory_order_release);
+        servedVersion.store (bank.clipVersion, std::memory_order_release);
 
         const double ms = std::chrono::duration<double, std::milli> (std::chrono::steady_clock::now() - t0).count();
         {

@@ -292,6 +292,34 @@ namespace sl::engine
         void rawAuditionOff() noexcept;
 
         //==========================================================================================
+        // T1 (plan 7.14 decisions 1 to 8, EngineHear.cpp): hearing notes while they are edited, beside the song. A heard note is a
+        // clip voice on a clock of its own, which starts at the note's start with the first sample rendered next. Nothing of the
+        // song's touches it, it hands over to no note, and the live keys, Rec and playingPattern () do not know it. A new hearing
+        // fades the one before out in 20 ms. With no hearing the engine runs as it did without these.
+
+        /** The note with this id (its hash) in a pattern, at this tempo, from its start. chord: every note that sounds at the beat
+            where it starts too, each from where it is there, by the chase's own rules. False when the pattern does not play such
+            a note: then nothing sounds. */
+        bool hearNote (int slot, std::uint32_t idHash, double bpm, bool chord) noexcept;
+
+        /** A plain tone: the instrument at a pitch (parts of a semitone count) with no lane, wheel or bend. again: a new start.
+            Else the tone that sounds moves to the pitch; one that has fallen silent starts again at the next semitone. */
+        void hearTone (double pitch, double velocity, bool again) noexcept;
+
+        /** The mouse button is up: a tone ends, and a note plays on until 4 s after its start at most. (Every hearNote and hearTone
+            counts as held until this.) */
+        void hearLetGo() noexcept;
+
+        /** Everything heard fades out in 20 ms. */
+        void hearStop() noexcept;
+
+        /** The same for the notes of every pattern but this one. */
+        void hearOnly (int slot) noexcept;
+
+        /** A heard note or tone sounds (one that fades out after a new one does not count). */
+        bool isHearing() const noexcept;
+
+        //==========================================================================================
         // Read-only (any thread while the audio thread is idle; the audio thread itself at any time).
 
         double sampleRate() const noexcept { return sr; }
@@ -442,12 +470,19 @@ namespace sl::engine
         /** A bounded chase's voice replays the chain up to this start and hands over to it by itself. */
         bool chaseReaches (const Voice& v, const StartEvent& e) const noexcept;
         void doChase (std::int64_t kNow) noexcept;
+        /** T1: doChase for any clock and snapshot; hearing: its voices are heard ones, each with a copy of that clock. */
+        void chaseNotes (const Clock& C, const core::Snapshot* sn, std::uint64_t epoch, std::int64_t kNow, bool hearing) noexcept;
         void continueChases (std::int64_t kNow) noexcept;
+        void chaseSome (std::int64_t kNow, std::int64_t& budget32, bool hearing) noexcept;
         void finishChase (int slot, std::int64_t kNow) noexcept;
 
         // EnginePlan.cpp
         void plan() noexcept;
         void measure() noexcept;
+
+        // EngineHear.cpp (T1)
+        void endHeardNotes (std::int64_t kNow) noexcept;   // the 4 s of a note that is let go
+        Voice* soundingTone() noexcept;                    // the newest tone that is not fading out, or null
 
         // EngineRaw.cpp (M7 V4): the raw audition. renderRaw adds the players to out[from .. from + count), the bypass
         // fade going from byp0 to byp1 over the grid cell (gridPos, as outputStage); stopRaw ends them at once.
@@ -461,6 +496,11 @@ namespace sl::engine
         std::array<bool, kVoicePool> slotUsed {};
         std::uint64_t serial = 0;
         bool anyChasing = false;
+
+        // T1: hearing notes
+        bool anyHeard = false;                  // a voice may be a heard one
+        bool hearingHeld = false;               // the mouse button is down: a heard note plays to its end
+        int toneKey = 0;                        // the semitone the tone started at
 
         double sr = kDefaultSampleRate;
         std::int64_t k = 0;

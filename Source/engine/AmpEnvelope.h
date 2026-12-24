@@ -87,6 +87,9 @@ namespace sl::engine
 
         void steal() noexcept;
 
+        /** T1: a heard note is replaced or stopped. As steal, over ms, whatever the Release says; a steal under way goes on. */
+        void fadeOut (double ms) noexcept;
+
         /** The envelope of n samples into out. s0, ds = Sustain at the tick's start and its step per sample (0 when it does not
             move), ph = the samples into the tick. */
         void run (double* out, int n, double s0, double ds, int ph) noexcept;

@@ -198,6 +198,14 @@ namespace sl::engine
         st = EnvStage::steal;
     }
 
+    void AmpEnvelope::fadeOut (double ms) noexcept
+    {
+        if (st == EnvStage::steal)
+            return;
+        steal();
+        sStep = 1000 / (ms * sr);
+    }
+
     void AmpEnvelope::run (double* out, int n, double s0, double ds, int ph) noexcept
     {
         double lev = e, left = y, f = fade, v = env;

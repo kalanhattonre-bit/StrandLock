@@ -129,6 +129,11 @@ namespace sl::doc
             Read it before the exchanges. */
         BankPlaySettings playSettings() const noexcept { return BankPlaySettings::unpack (playWord.load (std::memory_order_acquire)); }
 
+        /** T1: every pattern's snapshot is at least as new as this version of the document (any thread, the audio thread's one read
+            a block). Read it before the exchanges. (Snapshot::clipVersion alone does not tell: a pattern that did not change is not
+            compiled again.) */
+        std::uint64_t servedClipVersion() const noexcept { return servedVersion.load (std::memory_order_acquire); }
+
         /** M8 (A4): the id of the note live keys follow, empty for none; asked for on the compiler thread at every
             compile, so a snapshot always holds the newest one. Set it before the first submit. */
         std::function<std::string()> liveTemplate;
@@ -197,6 +202,7 @@ namespace sl::doc
 
         std::array<SnapshotExchange*, model::kBankSlots> exchanges {};
         std::atomic<std::uint32_t> playWord { 0 };
+        std::atomic<std::uint64_t> servedVersion { 0 };
 
         mutable std::mutex lock;                // guards pending*, stats, held; never held while compiling
         std::condition_variable published;

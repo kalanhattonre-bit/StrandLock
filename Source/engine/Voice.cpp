@@ -54,6 +54,7 @@ namespace sl::engine
         ctx = &context;
         clock = voiceKind == VoiceKind::live && context.liveClock != nullptr ? context.liveClock : context.clock;
         detached = false;
+        heard = false;
         slot = context.slot;
         src = source;
         kind = voiceKind;

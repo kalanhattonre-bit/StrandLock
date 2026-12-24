@@ -3,6 +3,7 @@
 
 #include "core/JsCompat.h"
 #include "core/Music.h"
+#include "core/Seeds.h"
 #include "host/MidiRouter.h"
 #include "model/ClipCodec.h"
 #include "model/Presets.h"
@@ -12,6 +13,7 @@
 #include <cmath>
 #include <optional>
 #include <set>
+#include <string_view>
 
 using namespace sl;
 
@@ -257,6 +259,8 @@ void StrandLockProcessor::reset()
     ringingMs.store (0.0f, std::memory_order_relaxed);
     hostSync.reset();
     patternTriggers.reset();
+    hearNext.waiting = false;
+    songRan = false;
 }
 
 bool StrandLockProcessor::isBusesLayoutSupported (const BusesLayout& layouts) const
@@ -293,6 +297,7 @@ void StrandLockProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::
     auto& tap = *recTap;   // M8 W3: Rec's ear between the inputs and the engine
 
     // M8.5: how the bank plays, then every pattern's newest snapshot (the compiler publishes them in the other order).
+    const std::uint64_t served = publisher->servedClipVersion();   // T1: before the settings and the snapshots it speaks of
     const auto play = publisher->playSettings();
     audioSelected = play.selected;
     std::uint32_t newSnapshots = 0;   // one bit per slot
@@ -303,6 +308,9 @@ void StrandLockProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::
     // Preview (U5, M6): Kalan's switch, read every block (a click may come at any time).
     const std::uint32_t previewWord = previewSwitch.read();
     hostSync.setPreview (host::PreviewSwitch::isOn (previewWord));
+    const auto jumps = previewJumps.load (std::memory_order_acquire);   // T1: before the marker, which is set before the count
+    hostSync.setStart (startMarker.load (std::memory_order_acquire), jumps);
+    hostPlays.store (hostBlock.hasPosition && hostBlock.playing, std::memory_order_release);
 
     // The transport for this block: the host's, or Preview's own clock while Cubase is stopped.
     const bool plays = buffer.getNumChannels() >= 2 && n > 0;
@@ -355,11 +363,25 @@ void StrandLockProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::
         eng.snapRamps();   // plan 2.3: the first block and a state load play their values at once
     firstBlock = false;
 
+    // T1 (7.14 decision 5): what is heard while editing ends when Cubase or Preview starts, with another pattern on screen, and
+    // with a project load.
+    const bool songRuns = plays ? transport.start.playing : songRan;
+    const bool songStarts = songRuns && (! songRan || (transport.restart && ! transport.previewing));
+    songRan = songRuns;
+    if (hearForget.exchange (false, std::memory_order_acq_rel) || songStarts)
+    {
+        hearNext.waiting = false;
+        eng.hearStop();
+    }
+    eng.hearOnly (audioSelected);
+
     tap.beginBlock();
 
     doc::UiCommand command;
     while (commands->pop (command))
         applyCommand (command);
+    if (plays)
+        playHearNext (served, transport.start.bpm, n);
 
     // The transport (split where a host cycle wraps inside the block) and the MIDI, each at its own sample.
     if (plays)
@@ -425,6 +447,12 @@ void StrandLockProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::
     blocksProcessed.fetch_add (1, std::memory_order_acq_rel);
 }
 
+/** T1: Cubase asked for no sound for a while after this was pushed: it is no longer what the mouse does. */
+static bool tooLate (std::uint32_t stamp) noexcept
+{
+    return juce::Time::getMillisecondCounter() - stamp > 1000u;
+}
+
 void StrandLockProcessor::applyCommand (const doc::UiCommand& command) noexcept
 {
     auto& eng = *engine;
@@ -459,6 +487,7 @@ void StrandLockProcessor::applyCommand (const doc::UiCommand& command) noexcept
             midiLearn.arm (command.wheel);
             break;
         case doc::UiCommandKind::allNotesOff:
+            hearNext.waiting = false;
             recTap->allNotesOff();
             patternTriggers.letGo();
             break;
@@ -468,6 +497,28 @@ void StrandLockProcessor::applyCommand (const doc::UiCommand& command) noexcept
         case doc::UiCommandKind::rawAuditionOff:
             eng.rawAuditionOff();
             break;
+        case doc::UiCommandKind::hearNote:   // T1
+        case doc::UiCommandKind::hearChord:
+            if (! tooLate (command.stamp))
+            {
+                hearNext = HearNext();   // a newer one replaces one that still waits
+                hearNext.what = command;
+                hearNext.waiting = true;
+            }
+            break;
+        case doc::UiCommandKind::hearTone:
+            hearNext.waiting = false;
+            if (! tooLate (command.stamp))
+                eng.hearTone (command.startPos, command.velocity, command.key);
+            break;
+        case doc::UiCommandKind::hearLetGo:
+            hearNext.letGo = true;
+            eng.hearLetGo();
+            break;
+        case doc::UiCommandKind::hearStop:
+            hearNext.waiting = false;
+            eng.hearStop();
+            break;
         case doc::UiCommandKind::previewStart:   // Preview's switch is setPreview's atomic word, read every block (M6)
         case doc::UiCommandKind::previewStop:
             break;
@@ -475,13 +526,55 @@ void StrandLockProcessor::applyCommand (const doc::UiCommand& command) noexcept
 }
 
 //==================================================================================================
-// Hearing notes (PLUGIN-PLAN 7.14): the names T1-A and T1-B share. T1-A fills them in.
+// Hearing notes (T1, PLUGIN-PLAN 7.14 decisions 1 to 8). A request goes to the audio thread as plain data. It waits there until
+// the engine has the clip version that holds the edit before it (playHearNext).
 
-void StrandLockProcessor::hearNote (const std::string&) {}
-void StrandLockProcessor::hearChordAt (const std::string&) {}
-void StrandLockProcessor::hearTone (double, double, bool) {}
-void StrandLockProcessor::hearLetGo() {}
-void StrandLockProcessor::hearStop() {}
+void StrandLockProcessor::hearNote (const std::string& noteId)
+{
+    commands->push (doc::UiCommand::hearNote (clipDoc.selectedSlot(), core::idHash (std::string_view (noteId)), clipDoc.version(), false,
+                                              juce::Time::getMillisecondCounter()));
+}
+
+void StrandLockProcessor::hearChordAt (const std::string& noteId)
+{
+    commands->push (doc::UiCommand::hearNote (clipDoc.selectedSlot(), core::idHash (std::string_view (noteId)), clipDoc.version(), true,
+                                              juce::Time::getMillisecondCounter()));
+}
+
+void StrandLockProcessor::hearTone (double pitch, double velocity, bool again)
+{
+    commands->push (doc::UiCommand::hearTone (pitch, velocity, again, juce::Time::getMillisecondCounter()));
+}
+
+void StrandLockProcessor::hearLetGo()
+{
+    commands->push (doc::UiCommand::hearLetGo());
+}
+
+void StrandLockProcessor::hearStop()
+{
+    commands->push (doc::UiCommand::hearStop());
+}
+
+void StrandLockProcessor::playHearNext (std::uint64_t served, double bpm, int numSamples) noexcept
+{
+    if (! hearNext.waiting)
+        return;
+    const auto& what = hearNext.what;
+    if (served >= what.clipVersion && ! clipSilenced)
+    {
+        hearNext.waiting = false;
+        if (what.slot != audioSelected)
+            return;   // another pattern came on screen meanwhile
+        engine->hearNote (what.slot, what.idHash, bpm, what.kind == doc::UiCommandKind::hearChord);
+        if (hearNext.letGo)
+            engine->hearLetGo();
+        return;
+    }
+    hearNext.waited += numSamples;
+    if (static_cast<double> (hearNext.waited) >= engine->sampleRate())
+        hearNext.waiting = false;   // its clip version never came: better silent than an older one
+}
 
 //==================================================================================================
 
@@ -490,6 +583,29 @@ void StrandLockProcessor::setPreview (bool on)
     // A new click count above the on bit: the audio thread turns the switch off only while it still holds the word it
     // read at the start of its block, so a click made after that block began always stands (host::PreviewSwitch).
     previewSwitch.set (on);
+}
+
+void StrandLockProcessor::setStartMarker (double beat)
+{
+    if (std::isfinite (beat))
+        startMarker.store (std::max (0.0, beat), std::memory_order_release);
+}
+
+void StrandLockProcessor::clearStartMarker()
+{
+    startMarker.store (std::numeric_limits<double>::quiet_NaN(), std::memory_order_release);
+}
+
+std::optional<double> StrandLockProcessor::getStartMarker() const
+{
+    const double beat = startMarker.load (std::memory_order_acquire);
+    return std::isnan (beat) ? std::nullopt : std::optional<double> (beat);
+}
+
+void StrandLockProcessor::playFromStart()
+{
+    previewJumps.fetch_add (1, std::memory_order_acq_rel);
+    setPreview (true);
 }
 
 //==================================================================================================
@@ -2805,6 +2921,8 @@ void StrandLockProcessor::loadState (const void* data, std::size_t size)
     // M8 W3: Rec goes off, and what it heard belonged to the clip before.
     recTap->disarm();
     recForget.store (true);
+    hearForget.store (true);   // T1: nothing of the project before is heard any more, and its start marker goes
+    clearStartMarker();
     clipDoc.setNonParam (np);
     clipDoc.replaceBank (bank, selectedSlot);
     wantsUsedFile.store (false);

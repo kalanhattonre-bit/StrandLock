@@ -60,6 +60,7 @@ namespace sl::engine
         slotUsed.fill (false);
         serial = 0;
         anyChasing = false;
+        anyHeard = hearingHeld = false;
         k = 0;
 
         smoother.prepare (sr, rampMs);
@@ -182,7 +183,7 @@ namespace sl::engine
         for (int i = 0; i < numVoices; ++i)
         {
             Voice& v = voiceAt (order[static_cast<std::size_t> (i)]);
-            if (v.kind != VoiceKind::clip)
+            if (v.kind != VoiceKind::clip || v.heard)
                 continue;
             if (! v.done && v.longRelease())
                 v.letGo (was);
@@ -464,7 +465,7 @@ namespace sl::engine
         for (int i = 0; i < numVoices; ++i)
         {
             Voice& v = voiceAt (order[static_cast<std::size_t> (i)]);
-            if (v.kind == VoiceKind::clip && ! v.done)
+            if (v.kind == VoiceKind::clip && ! v.done && ! v.heard)
                 v.letGo();
         }
         dropReleasedChases();
@@ -646,7 +647,7 @@ namespace sl::engine
             for (int i = 0; i < numVoices; ++i)
             {
                 Voice& v = voiceAt (order[static_cast<std::size_t> (i)]);
-                if (v.kind == VoiceKind::live && ! v.released && ! v.done && (held == nullptr || v.serial > held->serial))
+                if (v.kind == VoiceKind::live && ! v.heard && ! v.released && ! v.done && (held == nullptr || v.serial > held->serial))
                     held = &v;
             }
             if (held != nullptr)
@@ -794,6 +795,9 @@ namespace sl::engine
                 if (byp != cellByp1)
                     cellByp0 = cellByp1 = byp;
             }
+
+            if (anyHeard)
+                endHeardNotes (k0);   // T1
 
             bool chasedNow = false;
             if (pendingChase)

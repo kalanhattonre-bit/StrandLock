@@ -154,6 +154,29 @@ namespace sl::engine
             from where it was. Its lanes hold (tick, heldPlace); its Scatter and Refresh go on by this clock's beat. */
         void letGo (const Clock& was) noexcept;
 
+        /** T1 (plan 7.14): a note heard while it is edited. Right after initClip: the voice plays on a clock of its own, and
+            nothing of the song's touches it. (A plain tone keeps the live clock: Engine::hearTone sets heard alone.) */
+        void hearOn (const Clock& own) noexcept
+        {
+            ownClock = own;
+            clock = &ownClock;
+            detached = heard = true;
+        }
+
+        /** T1: a hearing is replaced or stopped: it fades out over ms, also when it was ringing out already. */
+        void fadeOut (double ms) noexcept
+        {
+            released = true;
+            ampEnv.fadeOut (ms);
+        }
+
+        /** T1: a plain tone at any pitch, also between two keys. Right after initLive. */
+        void setTonePitch (double p, double vel) noexcept
+        {
+            liveNote.p = p;
+            liveNote.vel = vel;
+        }
+
         /** M8.6: the rules for long tails apply to this voice (shape-spec section 2): its own Release, or the knob's while it is still
             held, is above 60 ms. */
         bool longRelease() const noexcept { return (released ? ampEnv.relMs : ctx->inst->shape.ampRelease) > kLongReleaseMs; }
@@ -281,6 +304,7 @@ namespace sl::engine
         const Clock* clock = nullptr;           // the clock this voice's beats are read from: the engine's, or ownClock
         Clock ownClock;                         // letGo: the engine's clock as it was then
         bool detached = false;                  // letGo was called: the voice follows no newer snapshot
+        bool heard = false;                     // T1: heard while a note is edited (hearOn): no part of the song, and no key
         std::uint8_t slot = 0;                  // clip voices: the pattern whose snapshot it reads
         VoiceSource src;
         const core::Snapshot* snap = nullptr;   // clip voices: the version the note is in

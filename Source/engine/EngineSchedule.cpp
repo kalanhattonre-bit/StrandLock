@@ -370,7 +370,7 @@ namespace sl::engine
             for (int i = 0; i < numVoices; ++i)
             {
                 Voice& v = voiceAt (order[static_cast<std::size_t> (i)]);
-                if (v.kind != VoiceKind::clip || v.released || v.done)
+                if (v.kind != VoiceKind::clip || v.heard || v.released || v.done)
                     continue;
                 if (v.chasing)
                 {
@@ -406,7 +406,7 @@ namespace sl::engine
             for (int i = 0; i < numVoices; ++i)
             {
                 const Voice& v = voiceAt (order[static_cast<std::size_t> (i)]);
-                if (v.kind == VoiceKind::clip && ! v.released && ! v.done && ! v.chasing && v.m == e.m && playsNote (v, e.index))
+                if (v.kind == VoiceKind::clip && ! v.heard && ! v.released && ! v.done && ! v.chasing && v.m == e.m && playsNote (v, e.index))
                     return;
             }
         Voice* v = allocVoice();
@@ -421,14 +421,17 @@ namespace sl::engine
 
     void Engine::doChase (std::int64_t kNow) noexcept
     {
-        if (! clock.playing || noteCount == 0 || snap == nullptr)
-            return;
-        const Clock& C = clock;
+        if (clock.playing && noteCount != 0 && snap != nullptr)
+            chaseNotes (clock, snap, snapEpoch, kNow, false);
+    }
+
+    void Engine::chaseNotes (const Clock& C, const core::Snapshot* sn, std::uint64_t epoch, std::int64_t kNow, bool hearing) noexcept
+    {
         const double u = C.uAt (kNow), Lb = C.Lb;
         if (u < 0)
             return;   // 8.2 #4: before bar 1 nothing is sounding
         const core::Inst& I = smoother.current();
-        const auto& notes = snap->notes;
+        const auto& notes = sn->notes;
         const auto count = static_cast<std::int32_t> (notes.size());
         std::int64_t remaining = kChaseTicksNow;
         for (std::int32_t i = 0; i < count; ++i)
@@ -455,7 +458,7 @@ namespace sl::engine
             {
                 const core::NoteSnap& F = notes[static_cast<std::size_t> (first)];
                 const core::ChainSnap ch = core::resolve (F, I).chain;
-                const core::NoteSnap* pv = snapshotNote (snap, ch.prevIndex);
+                const core::NoteSnap* pv = snapshotNote (sn, ch.prevIndex);
                 if (pv == nullptr)
                     break;
                 if (ch.prevWraps)
@@ -479,7 +482,7 @@ namespace sl::engine
             {
                 const core::NoteSnap& Cn = notes[static_cast<std::size_t> (cur)];
                 const core::ChainSnap ch = core::resolve (Cn, I).chain;
-                const core::NoteSnap* nx = snapshotNote (snap, ch.nextIndex);
+                const core::NoteSnap* nx = snapshotNote (sn, ch.nextIndex);
                 if (nx == nullptr)
                     break;
                 double mN = mC;
@@ -506,7 +509,9 @@ namespace sl::engine
             if (v == nullptr)
                 return;
             const int slot = static_cast<int> (v - voicePool.get());
-            v->initClip (ctx, source, snap, snapEpoch, first, Uf, toInt64 (mF), C.kOf (Uf), ++serial);
+            v->initClip (ctx, source, sn, epoch, first, Uf, toInt64 (mF), C.kOf (Uf), ++serial);
+            if (hearing)
+                v->hearOn (C);
             if (remaining > 0)
             {
                 std::int64_t ticks = v->chaseBegin (kNow);
@@ -542,11 +547,18 @@ namespace sl::engine
     void Engine::continueChases (std::int64_t kNow) noexcept
     {
         std::int64_t budget32 = kChaseTicksPer32;
+        chaseSome (kNow, budget32, false);
+        if (anyHeard)
+            chaseSome (kNow, budget32, true);   // T1: a heard chord takes what the song's chases leave
+    }
+
+    void Engine::chaseSome (std::int64_t kNow, std::int64_t& budget32, bool hearing) noexcept
+    {
         for (int i = 0; i < numVoices; ++i)
         {
             const int slot = order[static_cast<std::size_t> (i)];
             Voice& v = voiceAt (slot);
-            if (! v.chasing || v.done)
+            if (! v.chasing || v.done || v.heard != hearing)
                 continue;
             if (v.chaseK == kChaseNotBegun)
             {

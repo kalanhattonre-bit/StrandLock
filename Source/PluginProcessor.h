@@ -488,7 +488,9 @@ public:
     // sounds. Rec never records it, and it is no undo step.
 
     /** The note with this id in the pattern on screen, as the song plays it: its velocity, lanes, settings and slide, from its
-        start. It waits for the clip version the document holds now, so an edit made just before is always in it. */
+        start. It waits for the clip version the document holds now, so an edit made just before is always in it. Like hearChordAt
+        and hearTone it counts as asked for with the mouse button down, so when the button goes up: hearNote first (if one is to
+        be heard then), hearLetGo last. */
     void hearNote (const std::string& noteId);
 
     /** Every note that sounds at the beat where this note starts (Ctrl while a note is moved), each from where it is there. */
@@ -573,6 +575,19 @@ public:
     /** How many times the audio thread turned Preview off because Cubase played; the Sample tab says why. (At the end
         of a clip that does not loop it turns off too, as the prototype's Play does, and is not counted.) Any thread. */
     std::uint32_t getPreviewStops() const noexcept { return previewStops.load (std::memory_order_acquire); }
+
+    /** StrandLock's own start marker (T1, plan 7.14 decision 9): the beat of the pattern where Preview starts, in every pattern (one
+        too short for it starts at bar 1). None: at Cubase's cursor. It is not saved and is no undo step; a project load takes it away.
+        Setting it moves the marker only. Message thread. */
+    void setStartMarker (double beat);
+    void clearStartMarker();
+    std::optional<double> getStartMarker() const;
+
+    /** Preview plays from the marker (from Cubase's cursor without one), also when it is running already: then it jumps there. */
+    void playFromStart();
+
+    /** Cubase was playing in the last block it asked for. Any thread. */
+    bool isHostPlaying() const noexcept { return hostPlays.load (std::memory_order_acquire); }
 
     /** The audio thread's last block played the Preview clock. Any thread. */
     bool isPreviewPlaying() const noexcept { return previewPlaying.load (std::memory_order_acquire); }
@@ -711,6 +726,22 @@ private:
     std::atomic<std::uint32_t> previewStops { 0 };
     std::atomic<bool> previewPlaying { false };
     std::atomic<std::uint64_t> blocksProcessed { 0 };
+    std::atomic<double> startMarker { std::numeric_limits<double>::quiet_NaN() };   // T1: NaN = none
+    std::atomic<std::uint32_t> previewJumps { 0 };                                  // T1: counts playFromStart
+    std::atomic<bool> hostPlays { false };
+
+    // T1: hearing notes (audio thread): the newest note asked for, while it waits for its clip version.
+    struct HearNext
+    {
+        sl::doc::UiCommand what;
+        bool waiting = false;
+        bool letGo = false;          // the mouse button went up meanwhile
+        std::int64_t waited = 0;     // samples
+    };
+    HearNext hearNext;
+    bool songRan = false;                    // the last block played Cubase's transport or Preview's clock
+    std::atomic<bool> hearForget { false };  // a state load came (it may run on another thread)
+    void playHearNext (std::uint64_t served, double bpm, int numSamples) noexcept;
 
     // Rec (M8 W3): the audio thread's ear with its queue (on the heap: about 800 KB), the message thread's note builder, MIDI
     // Learn, and what the audio thread shows of the wheels.
