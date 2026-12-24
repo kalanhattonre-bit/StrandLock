@@ -19,6 +19,7 @@
 #include "PluginProcessor.h"
 #include "ToolRig.h"
 
+#include "core/Lanes.h"
 #include "core/Seeds.h"
 #include "model/Clip.h"
 #include "model/ClipCodec.h"
@@ -485,6 +486,24 @@ SL_TEST ("ui", divideKeysInTheEditor)
     check (modeKey && r.doc().current()->notes.size() == 3 && r.proc.redoLabel().value_or ("") == "Divide (" + kDivideSign + "7)",
            "with the badge gone 3 picks its mode again, and one Ctrl+Z takes the whole divide back");
 
+    // 9 and 0 are digits of the badge too (M8.6: they pick Drive and Pan when it is gone)
+    r.settle();
+    r.doc().setSelection ({ "a", "b" }, std::string ("a"));
+    r.wheel (at, 1.0);
+    r.key ('9');
+    const int nine = r.count();
+    r.key ('0');
+    const int ninety = r.count();
+    const bool stillBuild = r.open() && r.view().getMode() == 1;
+    r.key (juce::KeyPress::escapeKey);
+    r.key ('9');
+    const int driveMode = r.view().getMode();
+    r.key ('0');
+    const int panMode = r.view().getMode();
+    r.key ('1');
+    check (nine == 9 && ninety == 90 && stillBuild && driveMode == 9 && panMode == 10 && r.view().getMode() == 1,
+           fmt ("9 and 0 type %d and %d into the badge; with it gone they pick modes %d and %d", nine, ninety, driveMode, panMode));
+
     r.settle();
     r.doc().setSelection ({ "a", "b" }, std::string ("a"));
     r.wheel (at, 6.0);
@@ -508,7 +527,7 @@ SL_TEST ("ui", divideNeverInLaneModes)
     // (Backspace and Delete delete the selected notes here, as M4 has it, so they are not among the keys)
     const int keys[] = { '0', '1', '2', '3', '5', '7', '8', '9', juce::KeyPress::returnKey, juce::KeyPress::escapeKey, juce::KeyPress::numberPad4 };
     int modes = 0, events = 0, opened = 0, changed = 0, overNote = 0;
-    for (int m = 2; m <= 8; ++m)
+    for (int m = 2; m <= core::kNumModes; ++m)
         for (int sub = 0; sub < (m == 8 ? 4 : 1); ++sub)
         {
             ++modes;
@@ -546,7 +565,7 @@ SL_TEST ("ui", divideNeverInLaneModes)
         }
     r.editor->setKeysOn (false);
     note (fmt ("%d lane modes, %d events, %d wheels over a selected note", modes, events, overNote));
-    check (modes == 10 && events == 5000 && overNote > 1000 && opened == 0 && changed == 0 && r.doc().current()->notes.size() == 3,
+    check (modes == 12 && events == 6000 && overNote > 1000 && opened == 0 && changed == 0 && r.doc().current()->notes.size() == 3,
            fmt ("%d previews opened and %d events changed the clip (0 and 0)", opened, changed));
 
     // the control: the same wheel in Build opens it
