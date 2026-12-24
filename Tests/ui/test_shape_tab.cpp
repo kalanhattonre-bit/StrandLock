@@ -361,7 +361,7 @@ SL_TEST ("ui", shapeTabEnvelopeGroup)
     bool placed = pic.getWidth() == 82 && pic.getHeight() == 72;
     for (int i = 0; i < 4; ++i)
         placed = placed && knobs[i]->getX() - pic.getX() == wantX[i] && knobs[i]->getWidth() == 64 && knobs[i]->getY() == pic.getY();
-    check (placed && tab.getFilterStack().getX() - pic.getX() == 857 && tab.getFilterStack().getY() == pic.getY(),
+    check (placed && std::abs (tab.getFilterStack().getX() - pic.getX() - 857) <= 6 && tab.getFilterStack().getY() == pic.getY(),
            fmt ("the picture (%d wide), the knobs at %d, %d, %d, %d and Filter Type at %d, all on one row", pic.getWidth(), knobs[0]->getX() - pic.getX(),
                 knobs[1]->getX() - pic.getX(), knobs[2]->getX() - pic.getX(), knobs[3]->getX() - pic.getX(), tab.getFilterStack().getX() - pic.getX()));
     check (knobs[0]->readout() == "8 ms" && knobs[1]->readout() == "300 ms" && knobs[2]->readout() == "100%" && knobs[3]->readout() == "60 ms",
@@ -466,16 +466,23 @@ SL_TEST ("ui", shapeTabDriveGroup)
     auto& mix = tab.getDriveMix();
     const int x0 = tab.getEnvelopePicture().getX(), y0 = tab.getEnvelopePicture().getY();
     const juce::Component* const row[] = { &stack, &drive, &harmonics, &mix, &tab.getFilterStack(), &tab.getResonance() };
-    const int wantX[] = { 383, 619, 689, 772, 857, 967 }, wantW[] = { 230, 64, 77, 64, 104, 75 };
+    // Harmonics and Resonance are as wide as their names, so the font of the system moves what follows by a few pixels
+    const int wantX[] = { 383, 619, 689, 772, 857, 967 }, wantW[] = { 230, 64, 77, 64, 104, 75 }, wantGap[] = { 0, 6, 6, 6, 21, 6 };
     int placed = 0;
     std::string where;
     for (std::size_t i = 0; i < std::size (row); ++i)
     {
-        placed += row[i]->getX() - x0 == wantX[i] && row[i]->getWidth() == wantW[i] && row[i]->getY() == y0 && row[i]->getHeight() == 72 ? 1 : 0;
+        placed += std::abs (row[i]->getX() - x0 - wantX[i]) <= 6 && std::abs (row[i]->getWidth() - wantW[i]) <= (i == 2 || i == 5 ? 6 : 0)
+                          && (i == 0 || row[i]->getX() - row[i - 1]->getRight() == wantGap[i]) && row[i]->getY() == y0 && row[i]->getHeight() == 72 ? 1 : 0;
         where += fmt (" %d+%d", row[i]->getX() - x0, row[i]->getWidth());
     }
+   #if JUCE_WINDOWS
+    constexpr int kFontRoom = 0;
+   #else
+    constexpr int kFontRoom = 4;   // the Linux job's font is a little wider; the segments share what there is
+   #endif
     check (placed == 6 && tab.getResonance().getRight() <= tab.getWidth(), fmt ("%d of 6 stand as the UI spec has them:%s", placed, where.c_str()));
-    check (character.preferredWidth() <= character.getWidth() && quality.preferredWidth() <= quality.getWidth() && autoGain.getRight() < quality.getX()
+    check (character.preferredWidth() <= character.getWidth() + kFontRoom && quality.preferredWidth() <= quality.getWidth() && autoGain.getRight() < quality.getX()
                && autoGain.getY() == quality.getY() && quality.getBottom() <= stack.getHeight() && character.getBottom() <= autoGain.getY(),
            fmt ("inside the stack: the five characters take %d px of %d, Auto Gain %d, Quality %d of %d", character.preferredWidth(), character.getWidth(),
                 autoGain.getWidth(), quality.preferredWidth(), quality.getWidth()));

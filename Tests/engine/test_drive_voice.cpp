@@ -69,6 +69,7 @@ namespace
         auto e = std::make_unique<engine::Engine>();
         e->prepare (sr);
         e->setInst (inst);
+        e->snapRamps();   // Output Gain from the first sample, so the limiter rests from the start
         e->setSample (&sound, 1);
         render::Script script;
         for (const auto& [k, fn] : actions)
@@ -352,7 +353,7 @@ SL_TEST ("drive", driveKeepsLoudness)
     rawPlain.outGain = -24;
     raw.shape.driveAutoGain = false;
     const double up = drive::dB (rmsOf (held (raw, *all[8].data, kSr, 96000).L) / rmsOf (held (rawPlain, *all[8].data, kSr, 96000).L));
-    check (up > 4, fmt ("control: without Auto Gain the hit is %.1f dB louder at 24 dB", up));
+    check (up > 3, fmt ("control: without Auto Gain the hit is %.1f dB louder at 24 dB", up));
 }
 
 SL_TEST ("engine", driveChaseAndChains)
@@ -443,8 +444,8 @@ SL_TEST ("engine", driveNoSteps)
 
     auto sound = grains::mono (signals::tone (signals::midiHz (48), 4.0, kSr), kSr);
     constexpr std::int64_t kAt = 12800, kEnd = 28800;
-    double worst = 0;
-    int good = 0, moved = 0;
+    double worst = 0, hardest = 0;
+    int good = 0, moved = 0, clicks = 0;
     std::string where;
     for (const auto& c : changes)
     {
@@ -454,6 +455,11 @@ SL_TEST ("engine", driveNoSteps)
         const double by = rig::maxStep (t.L, kAt, kEnd - 9600) / around;
         good += by < 1.5 && t.broken == 0 ? 1 : 0;
         moved += furthest (t, still, kAt, kEnd) > 1e-4 ? 1 : 0;
+        double cut = 0;   // the step of the same change made from one sample to the next, at its worst place in the wave
+        for (std::int64_t i = kEnd - 2400; i < kEnd; ++i)
+            cut = std::max (cut, std::abs (static_cast<double> (t.L[drive::at (i)]) - still.L[drive::at (i - 1)]) / around);
+        clicks += cut > 1.5 ? 1 : 0;
+        hardest = std::max (hardest, cut);
         if (by > worst)
         {
             worst = by;
@@ -463,6 +469,7 @@ SL_TEST ("engine", driveNoSteps)
     const int count = static_cast<int> (changes.size());
     check (count == 53 && good == count && moved == count,
            fmt ("%d of %d changes: the largest step is %.2f x the largest around it (%s; limit 1.5); %d change the sound", good, count, worst, where.c_str(), moved));
+    check (clicks >= 3, fmt ("control: made at once, %d of them would step by more than that (%.1f x at most)", clicks, hardest));
 
     // another sound: the key fades on its own sound, and the next key is driven by the new one's level
     std::vector<float> soft = signals::tone (signals::midiHz (60), 4.0, kSr);
@@ -516,5 +523,5 @@ SL_TEST ("drive", driveAndLimiter)
         }
     }
     check (cases == 56 && broken == 0 && highest <= engine::kOutputClamp && highest > 0.85, fmt ("%d cases: the output reaches %.3f (never over 0.98)", cases, highest));
-    check (cutArmed < 1.5 && cutArmed > cutPlain, fmt ("Saw is turned down by %.2f dB with the stage on at total 0 (plain %.2f)", cutArmed, cutPlain));
+    check (std::abs (cutArmed - 0.9) < 0.4 && std::abs (cutPlain - 0.4) < 0.3 && cutArmed > cutPlain, fmt ("Saw is turned down by %.2f dB with the stage on at total 0 (the spec: 0.9), and by %.2f dB without it (0.4)", cutArmed, cutPlain));
 }

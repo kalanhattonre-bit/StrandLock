@@ -261,3 +261,89 @@ the last one (51497339414).
   starts 383 px after the envelope picture. `shapeTabEnvelopeGroup` checks where Filter Type stands; it moves with Drive.
 - `test_presets` counts the settings after bypass (`shape == 6`). Change it with each new parameter.
 - `EnvelopePicture::shapeOf` is static and free of the editor, for tests.
+
+## S3: Drive in the voice, by its knobs
+
+### Progress
+
+- Done: the level tables in every maker of a sound; the stage in the voice, with its start, the chase, a chain's hand-over and
+  its line in `retakePlace`; the six parameters; the Shape tab's Drive group.
+- Done: the engine tests, the allocation run with 16 driven voices, the CPU rows, the pictures looked at.
+- The merge: this goes to main by fast-forward once its own run is green. If you read this on main, that is done, and S3 has
+  nothing open. Next: S4 joins the Drive lane.
+
+### Where things are
+
+- `engine/SampleData.h`: `driveLevels`, built by `buildDriveLevels ()` in the two makers that borrow samples. The two that own
+  their samples go through those, so all four have it. Always off the audio thread.
+- `engine/Voice`: `drive` (the stage) and `driveTotalDb ()`, the tick's whole drive in dB. `VoiceTick.cpp` fills the `DriveTick`
+  right after `first = false`; `VoiceRender.cpp` calls the stage after the heads and before Hollow, only while `drive.on ()`.
+- `core/Snapshot.h`: `ChainSnap::driveArmed` and `NoteSnap::driveArmed`, both false until S4 fills them in the compiler.
+- Parameters: `driveAmount` 54, `driveChar` 55, `driveHarm` 56, `driveMix` 57, `driveAutoGain` 58, `driveQuality` 59; then
+  `toneRes` 60 and `toneType` 61. `params/ParamText`: `fmtDrive`, `fmtHarm`, `parseHarm`.
+- `ui/tabs/ShapeTab`: `DriveStack` (the characters, Auto Gain, Quality) and the knobs Drive, Harmonics and Mix.
+  `ui/ShapeTabRules`: the rules `nothingDriven` and `notHarmonic`.
+- Tests: `Tests/engine/test_drive_voice.cpp`; more in `test_envelope` (E10), `test_cpu`, `test_alloc_engine`, `test_shape_tab`.
+
+### Decisions
+
+- **The reference is read every tick**, from the Region that plays (`G.rs`, `G.L`). It costs a few additions. The stage smooths it
+  itself, 2 dB a tick, so a moved Region makes no step.
+- **"Armed" has two flags.** A clip's voice asks its slide chain, a live key asks the note it follows. A chain's voice then keeps
+  the stage on through notes whose own Drive lane is 0.
+- **`drive.prepare ()` runs at every voice start.** It resets the stage too, so a voice used again starts clean.
+- **Harmonics' percent is the share of its own side**: 0.3 reads "70% even", 0.5 "even + odd", 0.7 "70% odd". A plain number typed
+  is the percent of odd.
+- **"Nothing is driven" looks only at the knob for now.** Its hint already speaks of the Drive line, because S4 follows at once.
+- **The Drive colour is written into `SampleControls.cpp`** (`colourOf`) until S4 brings the token `lane-drive`.
+- **At 900 px the Shape tab has two rows**, as the UI spec says: Filter Type and Resonance stand on the second. A tall window shows
+  both rows (162 px), a low one the first and a scroll bar.
+
+No error was found in the reference or the spec.
+
+### Earlier checks that changed
+
+- `test_params`: 62 parameters; six more fields, thirteen more typed values, and the texts of Drive and Harmonics.
+- `test_presets`: a Sound preset sets twelve settings beyond the prototype's (it was six).
+- `test_editor`, `test_controls`: three more knobs, six more parameters on the Shape tab and the editor's timer.
+- `test_shape_tab`: Filter Type stands 857 px after the envelope picture (it was 383), and a few pixels either way, because
+  Harmonics is as wide as its name in the system's font. At 900 px a pane of 162 px, the two whole rows, is right too.
+- `test_envelope` (E10): Drive's line is checked beside Sustain's and the filter's.
+
+### Figures (CI run 51516602342, Windows and Linux the same unless said)
+
+| Figure | Got | Wanted |
+|---|---|---|
+| Drive 0 with the other five settings moved, 4 engines | the same bits | the same bits |
+| Ticks at Drive 0 with the stage on, of 150 | 0 | 0 |
+| Level tables, 8 sounds (float and 16-bit, owned and borrowed) | 0 off | 1e-9 |
+| A Region moved to a stretch 28 dB louder | 2.00 dB a tick at most | 2 |
+| Loudness, 3 to 36 dB, five characters: seven starter sounds / Square | 3.75 dB (Noise, Tape 36) / 1.62 | 4 / 3.5 |
+| the same: Pluck | 2.45 dB | 3 |
+| the same: one hit in 2 s / a drum loop | 1.72 / 1.26 dB | 2 |
+| their loudest peak comes down by | 6.4 dB | 8 |
+| Play inside a driven note, from 0.3 s on, 15 kinds | 1.5e-8 away | 1e-6 |
+| A chain's hand-over against one long note | 0 away | 1e-6 |
+| Armed at total 0, the level against the plain sound | 0.000 dB | 0.05 |
+| 53 changes under a held key: the largest step | 1.00 x the largest around it | 1.5 |
+| Another sound under a driven key | no step (0.81 x) | 1.5 |
+| The limiter with Drive on, 56 cases | 0.900 | never over 0.98 |
+| Saw armed at total 0 / plain, turned down by | gated: 0.9 / 0.4 dB, as the spec has them | +- 0.4 / 0.3 |
+| 16 driven voices, 75 changes of every setting: allocations | 0 | 0 |
+| 16 voices x 8 heads, 96 kHz, 4x (Windows): Tape 10.0 x real time without Drive | 4.4 (Fold) to 5.7 (Soft) | over 1 |
+| the same: Cloud 7.9 x / Lock 9.2 x without Drive | 3.9 / 4.2 (Fold) | over 1 |
+
+Drive at 4x on all 16 voices takes 8 to 13 % of a core more.
+
+### Hand-off for S4
+
+- The lane's sound: add `v x 24` to `Voice::driveTotalDb ()`, with v the Drive lane's value at the end of the tick. The stage
+  keeps the total inside 0 to 60 dB.
+- Fill `NoteSnap::driveArmed` (this note's own lane is above 0 somewhere, or a wheel can lift it) and `ChainSnap::driveArmed` (any
+  note of that chain, for each of the three Auto Slide modes) in the compiler. The voice reads both already, and
+  `driveChaseAndChains` checks that it does.
+- `rules::nothingDriven (inst, clip, wheels)` has the clip and the wheels already; add the lines, the note live keys follow, and
+  the wheels. Its hint is final.
+- `colourOf` in `SampleControls.cpp`: take the token `lane-drive` there (the two colours are the UI spec's).
+- Pan's `cut (ph)` goes beside `drive.retake (ph)` in `Voice::retakePlace`, and Pan's line into `envelopeRetakeLines`.
+- `test_presets` counts the settings after bypass (`shape == 12`); `kNumParams` is 62.
