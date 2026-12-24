@@ -105,3 +105,43 @@ order is frozen only at the first release.
 - A UI picture test must not type into a knob. The text box asks for the keyboard, and JUCE asserts that when no window is on a
   screen. Set the parameter instead (`shapeShot` in `test_shape_tab.cpp`).
 - A lane at its default is not in an untouched save either: the clip's chunk is written back as it was read.
+
+## D: Drive's own code (branch m86-drive)
+
+### Progress
+Stopped on 2026-12-23 at 5:25 pm for the usage limit (5-hour window at 74 %). Continue here.
+
+Done:
+- `Source/engine/Drive.h/.cpp`: the stage and the level reference, ported from the corrected `drive-ref.js`. Not proven yet: no test calls it.
+- `tools/fixtures/drive.js` and `Tests/fixtures/drive/drive.json` (122 cases, 170 KB).
+- `node tools/shaping/drive-check.js`, the parts bits, filters, level, idle, golden, safe, tables, cost: 34 checks, all pass.
+
+Next:
+1. Read the CI run of this branch's head. Run 51480430789 stopped at one error, the name `kSlewSeconds` (`EngineConfig.h` has one too). It is
+   `kDriveSlewSeconds` now. Linux reported no other error in `Drive.cpp`; Windows was not looked at.
+2. `Tests/engine/test_drive.cpp`. Play every fixture case with the scalar path and with SSE2 (`play` in `tools/fixtures/drive.js` says how).
+   Then every row of the spec's section 9 that has a criterion, and section 11. The JS for each is in `tools/shaping/drive-check.js`.
+   Put the light tests in group `engine` (the sanitizer job runs it), the long measurements in a group of their own, the allocation test in
+   `engine` and `alloc`, the times in `cpu`.
+3. `tools/README-fixtures.md`: a line for `drive/drive.json`, and `drive` in the list of areas.
+4. The parts harmonics, gain, feel, alias and steps of `drive-check.js`, and the whole `make-fixtures.js --check`. They have not run on this
+   computer: free memory was 0.5 to 2.2 GB. CI runs the fixture check.
+5. The cost on Windows. If 16 voices at 4x and 96 kHz take more than a third of a core, make it faster.
+6. The figures and the hand-off below, then the merge to main.
+
+### Decisions
+- One template holds the steps. It runs on a pair of plain doubles (scalar) or on one SSE2 register. So both paths have one order of
+  operations, and `useScalar (true)` picks the plain one for the tests.
+- State loads and stores are unaligned ones, so a voice needs no special alignment.
+- The crossfade's buffers are on the stack (4 x 32 doubles), not shared by the voices. So the stage needs nothing passed in.
+- `coefs` is skipped only when no tracked value moved and no `retake` came since (spec, section 3).
+- A Character or Quality outside its list is held to the list. The reference does not check.
+- The level reference is the class `DriveLevels`. Its `build` takes a function that reads a sample, so `Drive.h` does not include `SampleData.h`.
+
+### Hand-off for S3 (as the code stands)
+- `prepare (sr)` when the rate is set. `reset()` at `initClip`, `initLive` and `chaseFinishState`.
+- `beginTick (DriveTick)` once per tick, last in `Voice::tick`, and not while `ff`. `process` does not call it (the JS does).
+- `if (drive.on()) resets += drive.process (bL, bR, run, ph);` after the heads. The result counts broken channels: add it to `Stats::filterResets`.
+- `drive.retake (ph)` in `Voice::retakePlace`, before `ph = 0`.
+- `SampleData` holds a `DriveLevels`, built beside the decode in all four makers:
+  `levels.build (s->n, [&] (int ch, std::int64_t i) { return s->at (ch, i); });`. The tick reads `levels.ref (reg.rs, reg.L)`.

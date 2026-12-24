@@ -206,7 +206,7 @@ namespace sl::engine
             V dcMin, slowC, eb0, eb1, ea1, eb0i;
             V x1, x2, x3, v1, s1, px, py, qx, qy, mean, c, slow;
 
-            Shaper (const DriveStage::Core& core) noexcept
+            explicit SL_DRIVE_INLINE Shaper (const DriveStage::Core& core) noexcept
             {
                 const DriveCoefs &a = core.c0, &b = core.c1;
                 const double k = 1.0 / (kCtrl * Os);
@@ -241,7 +241,7 @@ namespace sl::engine
                 slow = V::load (p.slow);
             }
 
-            void save (DriveStage::Path& p) const noexcept
+            SL_DRIVE_INLINE void save (DriveStage::Path& p) const noexcept
             {
                 x1.store (p.x1);
                 x2.store (p.x2);
@@ -288,7 +288,7 @@ namespace sl::engine
                 }
                 else
                 {
-                    const V cw = cw0 + dCw * i, one = V::all (1.0);
+                    const V cw = cw0 + dCw * i;
                     V xd = x, vin = x;
                     if constexpr (Os > 1)   // the dry signal half a sample between x1 and x2
                     {
@@ -317,7 +317,7 @@ namespace sl::engine
                     }
                     else
                     {
-                        const V s = root (one + v * v);
+                        const V s = root (V::all (1.0) + v * v);
                         if constexpr (Os > 1)
                             w = (v + v1) / (s + s1);   // the exact mean of v / sqrt (1 + v^2) from v1 to v
                         else
