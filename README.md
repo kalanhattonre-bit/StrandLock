@@ -107,7 +107,7 @@ Every shortcut also has a button, a menu line or a mouse gesture. You never need
 | Do this | And this happens |
 | --- | --- |
 | Click a note | Selects it. |
-| Ctrl + click a note (or turn on **Multi** and click) | Adds it to the selection, or takes it out. |
+| Ctrl + click a note (or turn on **Multi** and click) | Adds it to the selection, or takes it out. (The one you clicked last stays in.) |
 | Drag on empty space | Draws a box that selects the notes it touches. With Shift it adds them; with Ctrl it adds or takes out. |
 | Click empty space | Lets go of the selection. |
 | Right-click | A menu with what you can do there. |
@@ -257,7 +257,8 @@ root and the key.
 
 - Up to 20 MB, the file goes into the Cubase project without asking.
 - From 20 to 50 MB, StrandLock asks you once.
-- Above 50 MB, it keeps the Region and up to one second on either side.
+- Above 50 MB, it keeps the Region and up to one second on either side. If even that is over 50 MB, StrandLock tells you, and the file has to stay
+  where it is.
 
 If a sound is missing later, StrandLock says so at the top, with **Locate sample...**.
 
