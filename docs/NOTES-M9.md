@@ -522,7 +522,8 @@ Branch `m9-fixes`. The rulings are plan 7.13, decision 12 (a) to (k), and plan 7
 
 ### Not changed, and why
 
-- **M5, the address in the history:** Kalan decides.
+- **M5, the address in the history:** decided. Kalan chose the private address on 2026-12-24, and it is in use for every commit since. The history before it is
+  not rewritten.
 - **Places that still say "1 bar" where a bar is not 4 beats:** the host's text of Slide Time (a number, not a list), the Refresh lane's label while you drag a node, the name of an Undo step
   of Chop, and a tip in the Pattern drawer. None is frozen by the tag.
 - **The line numbers in R2's table** are those of R4's commit. The fix pass moved some of them by a few lines.

@@ -50,7 +50,8 @@ It is the fourth plugin in Kalan Hatton's Lock suite, after GrainLock, CycleLock
 3. **Play a key** on your MIDI keyboard. It plays the same sound, on top of the demo. No MIDI keyboard? Hold a key of the piano at the left
    of the roll with the mouse. Or click **Keys** at the top and use the letters A to K of your computer keyboard.
 4. **Drop in a sound of your own.** Drag a WAV, AIFF, FLAC, MP3 or OGG file from Windows Explorer onto the window, or
-   click **Browse...** at the lower left. StrandLock listens to it. For a song it offers the good parts as small
+   click **Browse...** at the lower left. A clip from Cubase's own audio tracks works too
+   (see [Sounds from Cubase](#sounds-from-cubase)). StrandLock listens to it. For a song it offers the good parts as small
    buttons above the waveform. No file at hand? The box above **Browse...** has eight built-in sounds, from a plain **Saw** to a **Beat loop**.
 5. **If it sounds out of tune,** look for a button such as **Use A2 as the root** above the waveform and click it. The *root* is
    the note your sound has by itself. StrandLock has to know it to play in tune.
@@ -62,7 +63,19 @@ It is the fourth plugin in Kalan Hatton's Lock suite, after GrainLock, CycleLock
 You do not need notes on the Cubase track for this. StrandLock plays its own notes whenever Cubase plays. How to place them
 in a song is in [Patterns and trigger notes](#10-patterns-and-trigger-notes).
 
-**Undo** (the curved arrow at the top) takes back almost everything, one step at a time. So try things.
+**Undo** (the curved arrow at the top) takes back almost everything, one step at a time. So try things. To begin again from nothing, click
+**Reset everything** above the roll: all patterns, the sound and every setting go back to how StrandLock starts. It asks first, and one Undo
+brings it all back.
+
+### Sounds from Cubase
+
+- **An audio clip on a track, or in the Pool:** drag it onto the StrandLock window. Its file loads, and the **Region** is exactly the part that you
+  dragged. If you drag several clips, StrandLock takes the first.
+- **A sound from the MediaBay:** many of those that come with Cubase are locked inside Cubase's own library. Cubase gives other plug-ins only their
+  names, so StrandLock cannot open them. To use one:
+  1. Drag it onto an audio track.
+  2. Select it there and choose **Audio → Bounce Selection**, then **Replace**.
+  3. Drag it from the track into StrandLock.
 
 ## 4. The window
 
@@ -72,7 +85,7 @@ From top to bottom:
 | --- | --- |
 | Top bar | **Rec**, **Undo** and **Redo**; **Light** or **Dark**; **Keys** (the computer keyboard, see section 5); the tempo Cubase sends; **GRID**, where notes land (1/4 to 1/32, or Free); **UI SCALE**, 75 % to 200 %. |
 | Mode buttons | **1 Build** for the notes, **2** to **9** and **0** for the lines on them. The small arrow on a button opens ready-made shapes for that line. |
-| Selection row | What is selected, **Select all**, **Duplicate**, **Delete** and **Clear all**; **Kits** and **Clip presets**; **Nodes**, **Freehand**, **Slide into...** and **Multi**. |
+| Selection row | What is selected, **Select all**, **Duplicate**, **Delete**, **Clear all** and **Reset everything** (**Reset all** in a small window); **Kits** and **Clip presets**; **Nodes**, **Freehand**, **Slide into...** and **Multi**. |
 | Tools and boxes | Only while a note is selected: **Shapes**, **Pattern**, **Random**, **Connect** and **Tools**, and boxes to type a note's start, length, pitch and velocity (how hard it is played). |
 | Tabs | **Sample**, **Shape**, **Macros**, **Note settings**, **Slides**, **Copy / Paste**, **Mod wheels**, **Sound**, **Diagnostics**. Click a tab to open it, and click it again (or **Hide**) to give the roll its room back. |
 | Pattern strip | 16 slots, each with a pattern of its own; **BARS**, how long the pattern on screen is. |
@@ -98,7 +111,8 @@ A line belongs to its note: move the note and the line goes along. It is made of
 
 The **Keys** button in the top bar decides who gets your computer keyboard.
 
-- **Off:** every key goes to Cubase.
+- **Off:** when you have clicked the StrandLock window, **Backspace** and **Delete** delete here. Every other key goes to Cubase, and from then on
+  Cubase has the keyboard again, until you click in StrandLock. Right after you deleted something, Ctrl + Z brings it back here.
 - **On:** when you have clicked the StrandLock window, it takes the keys, and the shortcuts below work. The letters play notes, too.
   Two keys always go to Cubase: **Space**, so it still starts and stops the song, and **0 on the number pad**, which is Cubase's Stop.
 
@@ -137,7 +151,7 @@ A long note stops after four seconds once you let go of the mouse. **Rec** does 
 | Ctrl + A | Select all |
 | Ctrl + D | Duplicate the selected notes, right after themselves |
 | Ctrl + C, Ctrl + V | Copy the **lines** of the selected note, and paste them onto every selected note. (To copy the notes, use the **Copy / Paste** tab.) |
-| Delete or Backspace | Delete the selected notes |
+| Delete or Backspace (with **Keys** off, too) | Delete the nodes you picked, or else the selected node, or else the selected notes. The first and last node of a line stay: to delete the note, click its line first. |
 | Esc | Let go of the selection |
 | B | **Slide into**: the next note you click is the one the selected note slides into (in Build and Pitch) |
 | N | Turns **Nodes** on or off (in the line modes) |
@@ -341,7 +355,7 @@ while Cubase plays, also before you draw the first note.
 **PLAY** has two positions:
 
 - **Follow song** (as it starts): the pattern you see plays along whenever Cubase plays, round and round. Notes on the Cubase track play the sound.
-- **Triggered:** the 16 lowest notes start the patterns. **C-2** plays pattern 1, **C#-2** pattern 2, and so on up to **D#-1**. Each plays for
+- **Triggered:** the 16 lowest notes start the patterns. **C-2**, the lowest C there is in Cubase (not C2, which is four octaves higher), plays pattern 1, **C#-2** pattern 2, and so on up to **D#-1**. Each plays for
   as long as its note. All higher notes play the sound, as before.
 
 **To arrange a song:**
@@ -471,6 +485,10 @@ your own there, StrandLock asks you to load it again.
   processing when no audio signals are received**.
 
 ## 16. Something wrong? Tell me
+
+**You dragged something in from Cubase and no sound came?** A line of text comes up over the window and says why. If the Diagnostics tab opened by itself,
+Cubase sent something StrandLock does not know yet. Please send the report: it holds the whole text that Cubase sent, with the names of your
+folders and files in it.
 
 Open the **Diagnostics** tab in StrandLock and click **Copy report**. That copies a text with StrandLock's version, your sample rate, your
 buffer size and more. Then open an issue at <https://github.com/kalanhattonre-bit/StrandLock/issues/new>, read the report through, paste it, and add:
