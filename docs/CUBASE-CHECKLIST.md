@@ -93,9 +93,11 @@ and your MIDI keyboard. Work through the steps in one project from step 2 on; so
     (write that down, too). *Listen for:* crackles.
     **Did it play without a crackle? Yes / No**
 
-15. **Your verdict (1 minute).** Open the **Diagnostics** tab, press **Copy report** and paste the text into your reply, with your 14 answers.
-    **May this build become version 1.0? Yes / No** (After 1.0 the list of knobs that Cubase sees can still grow, but the knobs that
-    are there keep their names and ranges for good.)
+15. **The new sounds, and your verdict (2 minutes).** Open **Sound presets** and play each sound from **Warm pad for a verse** down to **Old church organ**
+    for a few seconds. They were made by measuring, and nobody has heard them yet. Write down any that you do not want. Then open the **Diagnostics** tab,
+    press **Copy report** and paste the text into your reply, with your 14 answers.
+    **May this build become version 1.0? Yes / No** (After 1.0 the built-in sounds stay as they are, and so do the ranges of the knobs that Cubase
+    sees. New sounds and new knobs can still be added.)
 
 ## Getting the test build
 
@@ -111,20 +113,23 @@ and your MIDI keyboard. Work through the steps in one project from step 2 on; so
 
 ## Where things are in the StrandLock window
 
-- **Top bar**, left to right: the purple ring logo and STRANDLOCK; from the M4 build the **Undo** and **Redo**
+- **Top bar**, left to right: the purple ring logo and STRANDLOCK; from the M8 build **Rec**; from the M4 build the **Undo** and **Redo**
   arrows; the theme button (it shows **Light** with a sun while the window is dark, and **Dark** with a moon while
   it is light); the **Keys** button (a small keyboard picture; it turns purple when on); **TEMPO (HOST)**, the
   tempo Cubase is sending (read only); from the M4 build **GRID**; and **UI SCALE**, a drop-down from 75 % to
   200 %.
-- **Mode bar**: **1 Build**, then 2 Pitch to 8 Sample in their colours, and the four small Sample buttons. In the
+- **Mode bar**: **1 Build**, then 2 Pitch to 8 Sample in their colours, and the four small Sample buttons; from the M8.6 build
+  also 9 Drive and 0 Pan. In the
   M0 to M3 builds they only changed the line of help at the bottom. From the M4 build they change what the mouse
   does on the piano roll (see M4 below).
 - **Tabs** (under the "No notes selected" row; from the M4 build under the inspector's line below that row):
-  Sample, Macros, Note settings, Slides, Copy / Paste, Mod wheels, Sound and **Diagnostics**. Sample, Macros and
+  Sample, Shape (from the M8.6 build), Macros, Note settings, Slides, Copy / Paste, Mod wheels, Sound and **Diagnostics**. Sample, Macros and
   Sound have working knobs (from the M5 build Slides and Copy / Paste work too). **Hide** on the right folds the
   tabs away; click it again (it then says **Show**), or click any tab, to bring them back. From the M5 build a new
   StrandLock starts with the tabs folded, and the zoom buttons **H−**, **H+**, **V−** and **V+** sit just left of
   **Hide** / **Show**.
+- **Pattern strip** (from the M8.5 build, between the tabs and the piano roll): 16 slots, and below them **PLAY**, **START**, **TRIGGER NOTES FROM**
+  and, at the right end, **BARS**.
 - **The Diagnostics tab** fills the middle of the window. It has a **Copy report** button at its top right and
   these boxes: THIS COMPUTER, BLOCKS, POSITION AND TEMPO, MIDI, CUBASE'S CHANGES AND SAVING, KEYS and DROPS.
   Everything on it updates by itself while you play.

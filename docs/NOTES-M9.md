@@ -81,7 +81,8 @@ Branch `m9-readme`. No code is changed here, so no sound and no test changes.
 - Done: `README.md`; `docs/release-notes/v1.0.0.md`; `docs/CUBASE-CHECKLIST.md`'s first section "Before the release: 20 minutes" (15 steps) and M6's old step 4
   taken out; the table below.
 - Pictures: `docs/images/` holds four of CI's own snapshots (see below).
-- Done: checked again on M8.6 S4 as it is on main (81b2d50): the Drive knobs, the Drive and Pan lines, modes 9 and 0, the number pad and the Keys message. All 98 rows of the table have their lines there. Next: nothing in this part.
+- Done, by R4: the table looked up again on the finished build, with rows for BARS and the presets (102 rows).
+- Done: checked again on M8.6 S4 as it was on main then (81b2d50): the Drive knobs, the Drive and Pan lines, modes 9 and 0, the number pad and the Keys message. All 98 rows of the table have their lines there. Next: nothing in this part.
 
 ### What the architect should know
 
@@ -100,9 +101,9 @@ Branch `m9-readme`. No code is changed here, so no sound and no test changes.
 
 ### The pictures
 
-From run 51537070655 (green, commit 81b2d50): `window-dark.png` is `strandlock_dark_100.png`, `window-light.png` is `strandlock_light_100.png`, `lane-drive.png` is `m86_drive_dark.png`, `shape-tab.png` is `m86_shape_used_dark.png`. Each is under 125 KB, and each was looked at.
+Taken again by R4 from run 51585507801 (green, commit e96eda9, with the Bars box): `window-dark.png` is `strandlock_dark_100.png`, `window-light.png` is `strandlock_light_100.png`, `lane-drive.png` is `m86_drive_dark.png`, `shape-tab.png` is `m86_shape_used_dark.png`. Each is under 125 KB, and each was looked at.
 
-They still say "Test build" at the top right. R4 may take them again from the candidate's run: the same four file names, from the same snapshots.
+They say "Test build 1.0.0" at the top right, as every build without a tag does.
 
 ### Decisions
 
@@ -116,10 +117,10 @@ The numbers are the README's sections. The places are lines of the code at this 
 
 | Section | Statement | Where |
 |---|---|---|
-| 1-2 | The artifact is StrandLock-VST3-Windows; the release zip is StrandLock-<tag>-Windows-x64.zip | `.github/workflows/build.yml:128`, `.github/workflows/build.yml:135` |
-| 1-2 | VST3, an instrument, vendor Kalan Hatton | `CMakeLists.txt:91`, `CMakeLists.txt:94`, `CMakeLists.txt:86` |
+| 1-2 | The artifact is StrandLock-VST3-Windows; the release zip is StrandLock-<tag>-Windows-x64.zip | `.github/workflows/build.yml:135`, `tools/release-check.js:34` |
+| 1-2 | VST3, an instrument, vendor Kalan Hatton | `CMakeLists.txt:106`, `CMakeLists.txt:109`, `CMakeLists.txt:101` |
 | 3 | A new StrandLock opens on the Strand Demo and the saw that opens up | `PluginProcessor.cpp:36`, `sounds/StarterSounds.h:46` |
-| 3 | A dropped file loads as the sound; WAV, AIFF, FLAC, MP3, OGG | `PluginEditor.cpp:227`, `doc/SampleManager.cpp:379`, `CMakeLists.txt:66`, `CMakeLists.txt:67`, `CMakeLists.txt:68` |
+| 3 | A dropped file loads as the sound; WAV, AIFF, FLAC, MP3, OGG | `PluginEditor.cpp:227`, `doc/SampleManager.cpp:379`, `CMakeLists.txt:81`, `CMakeLists.txt:82`, `CMakeLists.txt:83` |
 | 3 | Browse...; suggested parts and "Use A2 as the root" above the waveform | `ui/strip/WaveStrip.cpp:74`, `ui/strip/PartChips.cpp:187`, `ui/strip/PartChips.cpp:19` |
 | 3 | Clear all asks for a second click | `ui/MainView.cpp:320` |
 | 3 | A Tone line starts at the top, so the note is open | `core/Lanes.h:39` |
@@ -169,8 +170,8 @@ The numbers are the README's sections. The places are lines of the code at this 
 | 5 knobs | Shift is fine on the Sample and Shape knobs; double-click resets; the value takes typing | `ui/tabs/SampleControls.cpp:548`, `ui/tabs/SampleControls.cpp:557`, `ui/tabs/SampleControls.cpp:220` |
 | 6 | The shapes | `model/Shapes.h:38` |
 | 6 | Each note, Across | `ui/roll/Drawers.cpp:1214`, `ui/roll/Drawers.cpp:1215` |
-| 6 | Pattern 1 bar to 1/64, triplet and dotted, rides on the drawing | `ui/roll/SelectionBar.cpp:1219`, `core/Rates.h:57` |
-| 6 | Random stays the same until Re-roll; Turn into nodes; Connect; the Tools | `ui/roll/SelectionBar.cpp:1220`, `ui/roll/SelectionBar.cpp:1275`, `ui/roll/SelectionBar.cpp:1221`, `ui/roll/SelectionBar.cpp:1222` |
+| 6 | Pattern 1 bar to 1/64, triplet and dotted, rides on the drawing | `ui/roll/SelectionBar.cpp:1233`, `core/Rates.h:57` |
+| 6 | Random stays the same until Re-roll; Turn into nodes; Connect; the Tools | `ui/roll/SelectionBar.cpp:1234`, `ui/roll/SelectionBar.cpp:1289`, `ui/roll/SelectionBar.cpp:1235`, `ui/roll/SelectionBar.cpp:1236` |
 | 6 | Walk has Start in the sound | `ui/roll/Drawers.cpp:817` |
 | 6 | Slides by themselves; own settings of a note | `ui/tabs/SlidesTab.cpp:108`, `ui/tabs/NoteSettingsTab.cpp:35` |
 | 7 | Tape, Voice, Cloud, Lock | `ui/tabs/SampleTab.cpp:282`, `ui/tabs/SampleTab.cpp:283`, `ui/tabs/SampleTab.cpp:284` |
@@ -180,7 +181,7 @@ The numbers are the README's sections. The places are lines of the code at this 
 | 7 | Eight recipes, Dice, pins, Preview | `ui/tabs/SampleTab.cpp:62`, `ui/tabs/SampleTab.cpp:42`, `ui/tabs/SampleTab.cpp:49` |
 | 7 | Up to 32 voices | `docs/parameters.json:47` |
 | 7 | The Sound tab | `ui/tabs/SoundTab.cpp:124`, `ui/tabs/SoundTab.cpp:178`, `ui/tabs/SoundTab.cpp:97`, `ui/tabs/SoundTab.cpp:111` |
-| 7 | Keep the sound: 20 MB, 50 MB, the Region | `ui/tabs/SoundTab.cpp:198`, `doc/SampleManager.h:321`, `PluginProcessor.cpp:1736`, `PluginProcessor.cpp:1851` |
+| 7 | Keep the sound: 20 MB, 50 MB, the Region | `ui/tabs/SoundTab.cpp:198`, `doc/SampleManager.h:321`, `PluginProcessor.cpp:1749`, `PluginProcessor.cpp:1864` |
 | 7 | Locate sample... | `ui/SoundBanner.cpp:15` |
 | 8 | The envelope and its ranges; Release up to 20 s | `docs/parameters.json:52`, `docs/parameters.json:55`, `ui/SampleTabRules.cpp:760` |
 | 8 | The five characters, in words | `ui/tabs/ShapeTab.cpp:22`, `ui/tabs/ShapeTab.cpp:26` |
@@ -189,32 +190,35 @@ The numbers are the README's sections. The places are lines of the code at this 
 | 9 | 1 to 128 pieces; the ladder with Shift; the badge; click divides; off the note nothing | `model/Tools.h:80`, `ui/roll/DivideGesture.h:37`, `ui/roll/RollView.cpp:1179`, `ui/roll/DivideGesture.cpp:136` |
 | 9 | Typing: double-click, or digits, Enter and Esc with Keys on | `ui/roll/DivideBadge.cpp:26`, `ui/roll/RollView.cpp:1222` |
 | 9 | Slice and Repeat | `ui/roll/Drawers.cpp:994`, `ui/roll/Drawers.cpp:995` |
-| 10 | 16 slots and their menu | `model/Bank.h:23`, `ui/bank/PatternStrip.cpp:445`, `ui/bank/PatternStrip.cpp:446` |
-| 10 | Follow song; Triggered; C-2 to D#-1; the box | `ui/bank/PatternStrip.cpp:214`, `ui/bank/PatternStrip.cpp:386`, `ui/bank/PatternStrip.cpp:388` |
-| 10 | From the note; Locked to the song | `ui/bank/PatternStrip.cpp:217`, `ui/bank/PatternStrip.cpp:219` |
-| 10 | The handle, six dots | `ui/bank/PatternStrip.cpp:110`, `ui/bank/PatternStrip.cpp:153` |
+| 10 | 16 slots and their menu | `model/Bank.h:23`, `ui/bank/PatternStrip.cpp:487`, `ui/bank/PatternStrip.cpp:488` |
+| 10 | Follow song; Triggered; C-2 to D#-1; the box | `ui/bank/PatternStrip.cpp:218`, `ui/bank/PatternStrip.cpp:409`, `ui/bank/PatternStrip.cpp:411` |
+| 10 | From the note; Locked to the song | `ui/bank/PatternStrip.cpp:221`, `ui/bank/PatternStrip.cpp:223` |
+| 10 | The handle, six dots | `ui/bank/PatternStrip.cpp:113`, `ui/bank/PatternStrip.cpp:156` |
 | 11 | What each preset holds; Undo brings notes back | `ui/PresetMenus.cpp:443`, `ui/PresetMenus.cpp:389` |
 | 11 | The sound inside; Link only; the question; the Region | `ui/PresetMenus.cpp:197`, `ui/PresetMenus.cpp:126`, `ui/PresetMenus.cpp:199`, `ui/PresetMenus.cpp:201` |
+| 10 | BARS: shorter keeps the notes, out of sight, silent and not selected; it works while Cubase plays; also for an empty pattern | `model/Glides.h:68`, `doc/ClipDocument.cpp:300`, `Tests/ui/test_pattern_length.cpp:165` |
+| 11 | 20 sounds, by name; built-in material only; two rings of 5 and 6 s | `model/Presets.cpp:58`, `model/Presets.cpp:302`, `Tests/ui/test_preset_menus.cpp:269` |
+| 11 | 18 clip presets, by name; what each shows | `model/Presets.cpp:419`, `model/Presets.cpp:661`, `Tests/engine/test_factory_presets.cpp:522` |
+| 8 | The lines stand still while a note rings on | `engine/VoiceTick.cpp:199` |
 | 11 | Documents\StrandLock\Presets | `state/PresetFiles.cpp:173` |
 | 12 | Mod 1 starts as CC 1 on Vibrato | `core/Inst.h:149` |
-| 12 | Targets, Learn CC, only live keys, Let go | `ui/tabs/ModWheelsTab.cpp:122`, `ui/tabs/ModWheelsTab.cpp:133`, `ui/tabs/ModWheelsTab.cpp:144` |
+| 12 | Targets, Learn CC, only live keys, Let go | `ui/tabs/ModWheelsTab.cpp:130`, `ui/tabs/ModWheelsTab.cpp:141`, `ui/tabs/ModWheelsTab.cpp:152` |
 | 12 | The live template | `ui/tabs/ModWheelsTab.cpp:65` |
 | 12 | Rec: keys, wheels, bend, pedal; red; press Play | `ui/MainView.cpp:265`, `ui/MainView.cpp:270`, `engine/RecTap.h:46` |
 | 12 | Grid moves the starts; Free does not | `doc/Recorder.cpp:448` |
-| 12 | Overdub, one Undo step for each time round | `docs/PLUGIN-PLAN.md:2337`, `docs/CUBASE-CHECKLIST.md:839` |
+| 12 | Overdub, one Undo step for each time round | `docs/PLUGIN-PLAN.md:2369`, `docs/CUBASE-CHECKLIST.md:841` |
 | 12 | No delay of its own: the reported latency is 0 | `Tests/plugin/test_plugin_type.cpp:40` |
 | 13 | The eight macros and their names; the centre changes nothing | `ui/SampleTabRules.cpp:554`, `ui/tabs/MacrosTab.cpp:57` |
 | 14 | Paste prototype save; a .json file; a sound of your own | `ui/tabs/SoundTab.cpp:233`, `PluginEditor.cpp:200`, `docs/PLUGIN-PLAN.md:879`, `ui/SoundBanner.cpp:21` |
-| 10, 15 | A pattern is 1 to 32 bars, a new one 4; Pluck Decay is 2 | `PluginProcessor.h` (kMostBars), `model/Bank.h:72`, `model/Presets.cpp:207`, `ui/bank/PatternStrip.cpp` |
-| 10 | Notes past the end are kept, not seen, heard or selected; Select all + Duplicate doubles a full pattern | `Tests/ui/test_pattern_length.cpp` (patternLengthHides, -Silent, -Doubles) |
+| 15 | A new pattern is 4 bars; Pluck Decay is 2; BARS goes from 1 to 32 | `ui/bank/PatternStrip.cpp:264`, `PluginProcessor.cpp:878`, `model/Bank.h:72`, `model/Presets.cpp:437` |
 | 15 | 10 minutes for a sound | `doc/SampleManager.h:311` |
-| 15 | Late by up to about 0.35 s; fewer heads at 96 kHz | `docs/PLUGIN-PLAN.md:2347`, `docs/PLUGIN-PLAN.md:2346` |
-| 15 | A Lock tail ends early | `docs/PLUGIN-PLAN.md:2151` |
+| 15 | Late by up to about 0.35 s; fewer heads at 96 kHz | `docs/PLUGIN-PLAN.md:2379`, `docs/PLUGIN-PLAN.md:2378` |
+| 15 | A Lock tail ends early | `docs/PLUGIN-PLAN.md:2154` |
 | 15 | 4,096 notes over all patterns; slow near it | `model/Clip.h:32`, `doc/BankDocument.h:10`, `docs/NOTES-M4.md:625` |
-| 15 | A long tail is reported to Cubase, but the locator decides | `PluginProcessor.cpp:904` |
+| 15 | A long tail is reported to Cubase, but the locator decides | `PluginProcessor.cpp:916` |
 | 15 | Preview and Cubase's Suspend option | `ui/tabs/SampleTab.cpp:51` |
 | 16 | Copy report: version, host, sample rate, buffer | `diag/DiagModel.cpp:535`, `diag/DiagModel.cpp:540` |
-| dev | CMake 3.22, C++20, JUCE 8.0.15 | `CMakeLists.txt:1`, `CMakeLists.txt:5`, `CMakeLists.txt:34` |
+| dev | CMake 3.22, C++20, JUCE 8.0.15 | `CMakeLists.txt:1`, `CMakeLists.txt:5`, `CMakeLists.txt:49` |
 
 ## R3: The factory presets
 
@@ -372,9 +376,20 @@ Branch `m9-candidate`. No sound changes and no parameter changes.
 ### Progress
 
 - Done: all 62 parameters read once as someone who has to live with them in version 2 (see below).
-- In progress: a green run on this branch, for the tables and the six files of version 1.0.
-- Next: the frozen copy, the tables and the files in one commit; then, after R5 is on main, the README, the short test and the pictures;
-  then the rehearsal and the figures of the last row of M9's table.
+- Done: `docs/parameters-v1.json`, `Tests/Fingerprints.h`, the six `v1_0_*.bin` and `kPlayed`, in one commit.
+- Done: the README with R3's list, the short test, the release notes and the four pictures, against the build with the Bars box.
+- In progress: a rehearsal on this head, and the figures of the last row of M9's table.
+- Next: the M9 summary, a last green run and rehearsal, the merge.
+
+### Decisions
+
+- **The tables and files name R5's run on main** (51585507801, commit e96eda9, Windows). The first run on this branch (51584681770) was made before
+  R5 was on main, on a commit that the rebase replaced. Both runs gave the same tables, the same six files byte for byte, and the same
+  hashes, on Windows and on Linux. So R5 moved no sound here.
+- **The short test's step 15 now asks Kalan to play the 12 new sounds.** R3 made them by measuring and nobody has heard them. The tag freezes
+  their fingerprints, so this is the last moment to change one.
+- **R2's table was looked up again** on the finished build, with four rows more: BARS, the two lists of presets, and the lines that stand
+  still in a tail. The zip's name is now found in `tools/release-check.js`.
 
 ### For the architect: the parameters before they are frozen
 
