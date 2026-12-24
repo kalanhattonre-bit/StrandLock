@@ -378,8 +378,8 @@ Branch `m9-candidate`. No sound changes and no parameter changes.
 - Done: all 62 parameters read once as someone who has to live with them in version 2 (see below).
 - Done: `docs/parameters-v1.json`, `Tests/Fingerprints.h`, the six `v1_0_*.bin` and `kPlayed`, in one commit.
 - Done: the README with R3's list, the short test, the release notes and the four pictures, against the build with the Bars box.
-- In progress: a rehearsal on this head, and the figures of the last row of M9's table.
-- Next: the M9 summary, a last green run and rehearsal, the merge.
+- Done: a green rehearsal, its zip opened, and the figures of the last row of M9's table (below).
+- The merge: after one more green rehearsal on the last head. If you read this on main, it is done and R4 has nothing open.
 
 ### Decisions
 
@@ -408,3 +408,57 @@ and cannot be changed after the tag.
    Each new option needs a new parameter. That is the plan's rule, and it is only written here so that it is a choice.
 
 Not a worry: names may change later, and new parameters may follow after the last one. So an offset for the Drive lane or the Pan lane can still come.
+
+### Figures (CI run 51594465342, a rehearsal on commit 63ad0e9; every job and step green)
+
+| Figure | Windows | Linux |
+|---|---|---|
+| Release tests | 3926 checks in 626 tests, 0 failed | 3907 checks in 626 tests, 0 failed |
+| Fingerprints: numbers off by more than 0.1 % | 0 of 12000 | 0 of 12000 |
+| The six files of 1.0: load, compare, save again, play their hash | all six | all six |
+| Release, 10 minutes of audio: allocations and frees on the audio thread | 0 and 0 | 0 and 0 |
+| Debug-CRT, 3 minutes: the same, every CRT allocation counted | 0 and 0 (57 checks) | not built there |
+| Debug run: JUCE assertions | 0 | not built there |
+| Sanitizers: contract, model, engine, analysis; then state | not built there | 1504 and 491 checks, 0 failed |
+| pluginval 1.0.4, strictness 10 | SUCCESS | not run there |
+| Golden fixtures | 31 files match the prototype | the same check runs on Windows only |
+
+**The zip.** `StrandLock-v1.0.0-Windows-x64.zip` has one folder at its top, `StrandLock.vst3`, with two files. `moduleinfo.json` says version
+1.0.0, twice. The program's own version is 1.0.0 too, by Kalan Hatton. The text "Test build" is inside, as it should be without a tag. The notes in the artifact
+are `docs/release-notes/v1.0.0.md`, unchanged.
+
+### Hand-off for the fix pass
+
+- **The rulings of plan 7.13, decision 12, change some new presets**, so their fingerprints change, on purpose. Take `Fingerprints_h.txt` again
+  and see with `git diff` that only those presets' tables moved. The state files and their hashes do not use the new
+  presets, so they should stay as they are.
+- A run with a changed preset is red until the new table is in. Its artifact is there all the same, because the writers run after a red
+  test step too. So take the table from that run, when nothing but `fingerprintsMatch` was red. (`tools/README-release.md` says "a green run",
+  which is right only for the first table.)
+- Another name for a preset has to change in README section 11 as well, and in step 15 of the short test if it is the first or the last of the twelve.
+- The scripts that did the work are not in the repository. `tools/README-release.md` section 1 was followed step by step, and it works.
+
+## M9 summary
+
+**What is ready.** The version is 1.0.0. The machine that builds a release was rehearsed and its zip was opened. The 62 parameters, the sound
+of the 20 built-in presets and six files that this version saves are written down, and a test on both systems turns red when one of them
+changes. The README, the release notes and a short test for Kalan describe the window as it is, with new pictures. A pattern can be 1 to 32
+bars long. There are 12 new sounds and 6 new clip presets.
+
+**What is still open before a tag.** The fix pass for the review's rulings (plan 7.13, decision 12). After it, one more green rehearsal on the
+commit that gets the tag.
+
+**What waits for Kalan.**
+
+1. The short test in Cubase: `docs/CUBASE-CHECKLIST.md`, "Before the release: 20 minutes". Only Cubase can tell about the Quick Controls, Chase Events,
+   dragging a slot, an export with a long tail, and the load on his computer. Nobody has heard the 12 new sounds yet.
+2. The four places in the parameters that cannot be changed later (above, "For the architect"). Two are cheap to change now.
+3. His yes. Nothing was tagged and no release was made.
+
+**The two commands, only after his yes**, from a clean checkout of main at the rehearsed commit (put its id for COMMIT):
+
+    git tag -a v1.0.0 COMMIT -m "StrandLock 1.0.0"
+    git push origin v1.0.0
+
+They start the build with the release label, and then a **draft** that only people with write access see. The public release is one click after that:
+"Publish release" in the draft. The build with the release label runs for the first time then, so open the draft's zip and look at the label before the click.
