@@ -12,7 +12,8 @@ has the decisions.
   fields, and presets, kits and imports that set what they do not name to its default.
 - Done: Filter Resonance and Filter Type (`toneRes`, `toneType`), and `engine/ToneFilter`.
 - Done: the Shape tab with its Filter group.
-- Under way: the fixtures from the corrected reference, the parity hashes, a green run, the pictures.
+- Done: the fixtures from the corrected reference, the parity hashes, a green run (51468624686), the pictures looked at.
+- Next: S2, S3 and S4. Nothing of S1 is open.
 
 ### Where things are
 
@@ -55,6 +56,15 @@ order is frozen only at the first release.
 - **The Tone macro and the whole-clip Tone count together**, as the engine adds them: up 0.2 on one and down 0.2 on the other is
   still fully open. The UI spec has them one by one.
 - **The plain form is `Biquad` itself**, not a copy of it, so M8.5's low-pass is the same code. The two forms share its states.
+- **Against the corrected reference** (main ea15caa). The filter was ported with `cut (ph)` before the correction reached main. The
+  corrected shape-ref.js makes the same filter.json, byte for byte, so the C++ did not change. `logRange` is `logFrom0to1` and
+  `logTo0to1`, line by line. `plainFromHost` is the reference's, and keeps the clamps M8.5 had.
+- **JUCE's clamps**, read in juce_NormalisableRange.h: the 0..1 value is held inside 0..1 before our function gets it, and what our
+  other function gives back is held too. A debug build asserts when either was outside. `snapToLegalValue` holds the plain value,
+  and `RangedAudioParameter` calls it on the way in and out. So the spec's guess is right, and no extra rule is needed.
+- **An untouched older project saves as the very bytes it was read from.** The state layer has done so since M2. Decision 20 expected
+  the new settings in every save. They are in it only once something among the parameters has changed. So `test_bank_state` keeps
+  M8.5's byte check as it was. `test_m85_parity` checks both cases: untouched, and with Resonance moved.
 - **Skipping the division.** While the settings stand still, the state-variable loop works them out once. The numbers are the same bits.
 
 ### Earlier checks that changed
@@ -62,8 +72,33 @@ order is frozen only at the first release.
 - `test_params`: 52 parameters, and bypass is no longer the last one. The logarithmic range is checked next to the skewed ones.
 - `test_presets`: a Sound preset sets two more settings (decision 18). The counts come from the list now.
 - `test_state`: PARM holds what comes after bypass too, so the check leaves bypass out where it stands.
-- `test_bank_state`, `bankOlderStates`: an older project saved again is no longer the same bytes, because the new settings are in
-  it (decision 20). It checks that it loads back to the same document, and that the older entries are the same bytes.
 - `test_editor`: the Shape tab holds the two new parameters, and one more knob turns from end to end.
 - `test_controls`: two more controls on the editor's timer.
 - `tools/fixtures/params.js`: bypass had to be last. Now it stands before the plugin-only parameters.
+
+### Figures (CI run 51468624686, Windows and Linux the same unless said)
+
+| Figure | Got | Wanted |
+|---|---|---|
+| M8.5's four states at 48 and 96 kHz | 8 of 8 hashes are M8.5's | the same bits |
+| Low-pass with no Resonance, Tone moving; Low and Band at Tone 1 | 0 samples differ | exact |
+| 432 settings against the reference | all the same bits | 1e-12 |
+| 7 scripts of ticks, 5446 values | at most 1.1e-15 away | 1e-9 |
+| High-pass at Tone 1, 20 Hz to 20 kHz | 0.085 dB off flat | 0.1 dB |
+| Highest gain at Resonance 1: Low, Band, High | 16.26, 14.45, 15.06 dB | 16.3, 14.4, 15.1, within 0.1 |
+| 1 s after a tuned square: Low, Band, High | -126, -128, -100 dB | under -90 dB |
+| Changing form 9 times under a saw | 1.3e-12 | 1e-7 |
+| A type change, the sharpest corner | 10.1 x the sine's own (19626 x with no fade) | under 60 x |
+| Defaults from the host, 3 values each | 52 of 52 parameters exact | exact |
+| The times on 0..1 (spec section 3) | within 5.0e-7 | 1e-6 |
+| Cost a sample a channel: M8.5's low-pass / Resonance held / moving | 4.2 / 5.7 / 6.4 ns (Linux 3.5 / 5.8 / 6.6) | printed only |
+
+### Hand-off for S2, S3 and S4
+
+- The list under "How to add a parameter" is the whole way. `test_m85_parity` and `test_shape_params` then cover the new one by themselves.
+- `Voice::retakePlace` has the line `toneFilter.cut (ph)` next to the one for g1. Sustain (S3), Drive's line (S2) and Pan (S4) cut
+  theirs there too, before `ph = 0`. The filter's half of the spec's test E10 is in `filterTypesInAVoice`.
+- `engine/ToneFilter` is called after hollow and formant. Drive goes before hollow (shape-spec section 6).
+- A UI picture test must not type into a knob. The text box asks for the keyboard, and JUCE asserts that when no window is on a
+  screen. Set the parameter instead (`shapeShot` in `test_shape_tab.cpp`).
+- A lane at its default is not in an untouched save either: the clip's chunk is written back as it was read.
