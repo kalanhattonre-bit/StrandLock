@@ -155,6 +155,12 @@ namespace sl::ui
 
     void TabPanel::resized()
     {
-        flowLayout (items, getLocalBounds().reduced (padX, padY).withTrimmedTop (topInset), gap, rowGap, true);
+        const auto area = getLocalBounds().reduced (padX, padY).withTrimmedTop (topInset);
+        flowLayout (items, area, gap, rowGap, true);
+
+        // M8.6: a line stands between two groups; where the row breaks beside it there is nothing to divide
+        for (std::size_t i = 0; i < items.size(); ++i)
+            if (auto* line = dynamic_cast<Separator*> (items[i].component))
+                line->setVisible (line->getX() > area.getX() && i + 1 < items.size() && items[i + 1].component->getX() > line->getX());
     }
 }

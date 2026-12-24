@@ -199,6 +199,24 @@ SL_TEST ("ui", shapeTabFilterGroup)
             wrong += (! rows && pane != 0) || view.getRollArea().getHeight() < MainView::rollFloor ? 1 : 0;
         }
     check (cases == 36 && wrong == 0 && whole + foldedAway == cases && whole >= 24, fmt ("%d sizes: whole rows in %d, folded in %d, %d wrong", cases, whole, foldedAway, wrong));
+
+    // the lines between the groups: two on one row; at 900 the second would end the first row with nothing after it, so it goes
+    const auto lines = [&r, &tab, &view] (int w) {
+        r.editor->setLogicalSize (w, 680);
+        view.openTab (MainView::shapeTab);
+        r.editor->refreshNow();
+        int seen = 0, all = 0;
+        for (auto* child : tab.getChildren())
+            if (dynamic_cast<ui::Separator*> (child) != nullptr)
+            {
+                ++all;
+                seen += child->isVisible() ? 1 : 0;
+            }
+        return std::make_pair (all, seen);
+    };
+    const auto wide = lines (1100), narrow = lines (900), again = lines (1100);
+    check (wide == std::make_pair (2, 2) && narrow == std::make_pair (2, 1) && again == wide,
+           fmt ("the lines between the groups: %d at 1100 px, %d at 900, %d back at 1100", wide.second, narrow.second, again.second));
 }
 
 SL_TEST ("ui", shapeTabDimsAndSaysWhy)

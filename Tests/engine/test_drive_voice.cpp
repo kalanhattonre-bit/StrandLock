@@ -128,6 +128,72 @@ namespace
                      { { 0, [&snap] (engine::Engine& e) { e.setSnapshot (&snap, 1); } }, { 0, [beat] (engine::Engine& e) { e.setTransport (playingAt (beat)); } } });
     }
 
+    /** The loudest millisecond (its RMS) of a take's left channel. One sample of a noisy hit is no steady measure: it moves by up to
+        1.4 dB with where between the samples the sound is read. */
+    double loudestMs (const std::vector<float>& x, double sr)
+    {
+        const auto w = static_cast<std::size_t> (std::lround (sr / 1000));
+        double sum = 0, most = 0;
+        for (std::size_t i = 0; i < x.size(); ++i)
+        {
+            sum += static_cast<double> (x[i]) * x[i];
+            if (i >= w)
+                sum -= static_cast<double> (x[i - w]) * x[i - w];
+            most = std::max (most, sum);
+        }
+        return std::sqrt (most / static_cast<double> (w));
+    }
+
+    /** The largest |x| and where it is. */
+    std::pair<double, std::int64_t> peakAt (const std::vector<float>& x)
+    {
+        std::pair<double, std::int64_t> m { 0.0, 0 };
+        for (std::size_t i = 0; i < x.size(); ++i)
+            if (const double v = std::abs (static_cast<double> (x[i])); v > m.first)
+                m = { v, static_cast<std::int64_t> (i) };
+        return m;
+    }
+
+    /** What the heads of an undriven key play (before the envelope and the gain), and envelope x gain, sample by sample. */
+    struct Bare
+    {
+        drive::Signal L, R, gain;
+        double ref = 0;   // the level the stage goes by
+    };
+
+    /** The key C3 at Drive 0 in a voice of its own, for n samples. The numbers are the voice's own, taken at each of its ticks. */
+    Bare bareOf (const core::Inst& inst, std::unique_ptr<engine::SampleData> sound, double sr, std::int64_t n)
+    {
+        rig::VoiceRig r (sr);
+        r.setInst (inst);
+        r.setSample (std::move (sound));
+        r.play (120, 0, true);
+        auto& v = r.live (60, 1);
+        std::vector<float> L (drive::at (n)), R (drive::at (n));
+        Bare b;
+        b.ref = r.sample->driveLevels.ref (0, static_cast<double> (r.sample->n));
+        for (std::int64_t k = 0; k < n; k += kCtrl)
+        {
+            if (k > 0)
+            {
+                v.tick (k, false);   // here, not in render: the envelope is copied between the tick and the sound
+                v.pre = true;
+            }
+            engine::AmpEnvelope copy = v.ampEnv;
+            double env[kCtrl];
+            const int run = static_cast<int> (std::min<std::int64_t> (kCtrl, n - k));
+            copy.run (env, run, v.sus0, v.dSus, 0);
+            v.render (L.data(), R.data(), static_cast<int> (k), run, k);
+            for (int j = 0; j < run; ++j)
+            {
+                b.L.push_back (v.bufL[j]);
+                b.R.push_back (v.bufR[j]);
+                b.gain.push_back ((v.g0 + v.dg * (j + 1)) * env[j]);
+            }
+        }
+        return b;
+    }
+
     std::vector<float> floats (const drive::Signal& x)
     {
         std::vector<float> v;
@@ -306,11 +372,68 @@ SL_TEST ("engine", driveSoundLevels)
     check (largest > 1.5 && largest < 2.0 + 1e-9, fmt ("and gets there by at most %.2f dB a tick (2)", largest));
 }
 
+SL_TEST ("engine", driveIsTheStageAlone)
+{
+    section ("The voice's Drive is the stage alone on what the heads play: one hit in 2 s, the shortest Attack, 2x");
+
+    // The heads' own sound from an undriven voice, through a DriveStage of the test's, times that voice's envelope and gain, times
+    // Output Gain: the driven engine must play just that. So the place of the stage, its ticks, its reference and what comes after it
+    // are right, and whatever it does to a hit's peak is the stage's own doing.
+    const auto sound = [] { return grains::mono (floats (hits (96000, 0)), kSr); };
+    const auto data = sound();
+    const auto with = [] (double db, int c) {
+        core::Inst I = instOf (db, static_cast<DriveCharacter> (c));
+        I.shape.ampAttack = 0;   // clamped to the shortest there is
+        return I;
+    };
+    const std::int64_t n = 48000;
+    const Bare bare = bareOf (with (0, 0), sound(), kSr, n);
+    const double out = std::pow (10.0, -12 / 20.0);
+    const auto after = [&bare, out] (const drive::Signal& L, const drive::Signal& R) {
+        Take t;
+        for (std::size_t i = 0; i < L.size(); ++i)
+        {
+            t.L.push_back (static_cast<float> (L[i] * bare.gain[i] * out));
+            t.R.push_back (static_cast<float> (R[i] * bare.gain[i] * out));
+        }
+        return t;
+    };
+    const Take plain = held (with (0, 0), *data, kSr, n);
+    const Take plainByHand = after (bare.L, bare.R);
+    const auto [p0, at0] = peakAt (plain.L);
+    const double plainOff = furthest (plain, plainByHand, 0, n);
+    check (plainOff < 1e-6 && p0 > 0.02, fmt ("the plain key taken apart and put together again is the engine's (%.1e away, its peak %.4f)", plainOff, p0));
+
+    int same = 0, cases = 0, heard = 0;
+    double worst = 0;
+    for (int c = 0; c < 5; ++c)
+        for (const double db : { 24.0, 36.0 })
+        {
+            drive::Signal L = bare.L, R = bare.R;
+            engine::DriveStage stage;
+            stage.prepare (kSr);
+            drive::play (stage, L, R, drive::tickOf (c, 1, db, bare.ref));
+            const Take alone = after (L, R), t = held (with (db, c), *data, kSr, n);
+            const double off = furthest (t, alone, 0, n);
+            ++cases;
+            same += off < 1e-6 && t.broken == 0 ? 1 : 0;
+            heard += furthest (t, plain, 0, n) > 0.005 ? 1 : 0;
+            worst = std::max (worst, off);
+            const auto [a, atA] = peakAt (alone.L);
+            const auto [b, atB] = peakAt (t.L);
+            if (c == 1)
+                note (fmt ("Tape %.0f: the plain peak %.4f at sample %lld; the stage alone %.4f at %lld (%.2f dB down); the engine %.4f at %lld (%.2f dB)", db, p0,
+                           static_cast<long long> (at0), a, static_cast<long long> (atA), drive::dB (p0 / a), b, static_cast<long long> (atB), drive::dB (p0 / b)));
+        }
+    check (same == cases && cases == 10, fmt ("%d of %d: every character at 24 and 36 dB is the stage alone (%.1e away at most)", same, cases, worst));
+    check (heard == cases, fmt ("control: %d of %d are far from the plain key", heard, cases));
+}
+
 SL_TEST ("drive", driveKeepsLoudness)
 {
     section ("Auto Gain in the engine: a held key on the starter sounds, one hit in a 2 s Region and a drum loop, 3 to 36 dB, 2x");
 
-    struct Sound { std::string name; std::unique_ptr<engine::SampleData> data; double sr, limit, peak, attack; };
+    struct Sound { std::string name; std::unique_ptr<engine::SampleData> data; double sr, limit, snap, attack; };
     std::vector<Sound> all;
     for (int i = 0; i < sounds::kNumStarters; ++i)
     {
@@ -334,23 +457,26 @@ SL_TEST ("drive", driveKeepsLoudness)
             return I;
         };
         const Take plain = held (with (instOf (0)), *s.data, s.sr, n);
-        double most = 0, down = 0;
+        double most = 0, down = 0, sample = 0;
         std::string where;
         for (int c = 0; c < 5; ++c)
             for (const double db : { 3.0, 12.0, 24.0, 36.0 })
             {
                 const Take t = held (with (instOf (db, static_cast<DriveCharacter> (c))), *s.data, s.sr, n);
-                const double by = drive::dB (rmsOf (t.L) / rmsOf (plain.L)), peak = drive::dB (peakOf (plain.L) / peakOf (t.L));
+                // the snap: over the loudest millisecond (drive-spec section 9); the loudest single sample is only printed
+                const double by = drive::dB (rmsOf (t.L) / rmsOf (plain.L)), snap = drive::dB (loudestMs (plain.L, s.sr) / loudestMs (t.L, s.sr));
                 ++cases;
-                good += std::abs (by) <= s.limit && peak <= s.peak && t.broken == 0 ? 1 : 0;
+                good += std::abs (by) <= s.limit && snap <= s.snap && t.broken == 0 ? 1 : 0;
                 if (std::abs (by) > std::abs (most))
                 {
                     most = by;
                     where = fmt ("%s %.0f", drive::kNames[c], db);
                 }
-                down = std::max (down, peak);
+                down = std::max (down, snap);
+                sample = std::max (sample, drive::dB (peakOf (plain.L) / peakOf (t.L)));
             }
-        note (fmt ("%-15s loudness %+.2f dB at most (%s; limit %.1f), peaks at most %.1f dB lower", s.name.c_str(), most, where.c_str(), s.limit, down));
+        note (fmt ("%-15s loudness %+.2f dB at most (%s; limit %.1f), the loudest millisecond at most %.1f dB lower (one sample: %.1f)", s.name.c_str(), most,
+                   where.c_str(), s.limit, down, sample));
         loudest = std::max (loudest, std::abs (most));
     }
     check (cases == 240 && good == cases, fmt ("%d of %d cases inside their limits (%.2f dB the most)", good, cases, loudest));

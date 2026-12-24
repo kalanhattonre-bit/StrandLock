@@ -355,6 +355,29 @@ SL_TEST ("engine", previewPlaysWhatTheHostWould)
     rms = std::sqrt (rms / static_cast<double> (a.L.size()));
     check (a.L == b.L && a.R == b.R && rms > 0.01 && preview.previewBlocks == preview.blocks,
            fmt ("the two renders are equal bit for bit (rms %.4f; Preview played %d of %d blocks)", rms, preview.previewBlocks, preview.blocks));
+
+    // M8.6: the same with every note driven, and Drive is heard in it
+    core::Inst driven = core::defaultInst();
+    driven.shape.driveAmount = 24;
+    driven.shape.driveChar = core::DriveCharacter::hard;
+    Rig drivenPreview (driven, sawSample(), &*demo);
+    drivenPreview.previewSwitch = true;
+    const auto c = run (drivenPreview, n, 480, stoppedAt (1.3, 120.0));
+    Rig drivenHost (driven, sawSample(), &*demo);
+    ppq = 1.3;
+    const auto d = run (drivenHost, n, 480, [&ppq] (std::int64_t) {
+        Song s;
+        s.playing = true;
+        s.ppq = ppq;
+        for (int i = 0; i < 480; ++i)
+            ppq += 120.0 / 60.0 / kSr;
+        return s;
+    });
+    double furthest = 0;
+    for (std::size_t i = 0; i < c.L.size(); ++i)
+        furthest = std::max (furthest, std::abs (static_cast<double> (c.L[i]) - a.L[i]));
+    check (c.L == d.L && c.R == d.R && furthest > 0.05 && drivenPreview.previewBlocks == drivenPreview.blocks,
+           fmt ("with Drive at 24 dB they are equal bit for bit too, and up to %.2f away from the undriven Preview", furthest));
 }
 
 SL_TEST ("engine", previewFollowsTheHost)
