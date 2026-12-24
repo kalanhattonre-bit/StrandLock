@@ -30,8 +30,8 @@
 #include "support/TestRegistry.h"
 #include "support/TestSignals.h"
 
-#include <array>
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <cstring>
 #include <optional>
