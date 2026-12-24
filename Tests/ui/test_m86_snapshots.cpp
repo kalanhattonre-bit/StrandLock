@@ -99,7 +99,8 @@ namespace
                 view.openTab (MainView::shapeTab);
             proc.editClip ("Start", s.clip);
             view.setMode (s.mode, s.sub);
-            proc.getDocument().setSelection ({ "a" }, std::string ("a"));
+            if (s.height > 600)   // with a note selected the inspector takes a row, and in the smallest window the tab folds for it
+                proc.getDocument().setSelection ({ "a" }, std::string ("a"));
             view.getRoll().edited();
             editor.refreshNow();
             const auto& geo = view.getRoll().getGeometry();
