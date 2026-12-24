@@ -716,6 +716,26 @@ namespace sl::ui::roll
                 if (! has) return err ("Type how deep the cut is in dB, for example -12");
                 v = std::abs (x) / 28;
                 break;
+            case core::LaneId::drive:
+                if (! has) return err ("Type how much drive to add in dB, for example 12");
+                v = x / core::kDriveLaneDb;
+                break;
+            case core::LaneId::pan:
+            {
+                // "l 40", "40 l", "left 40", "-40"; "r 40", "right", "+40"; "c", "centre", "middle", "0". clean () made it lower case
+                const auto word = std::find_if (s.begin(), s.end(), [] (char ch) { return ch >= 'a' && ch <= 'z'; });
+                const char side = word != s.end() ? *word : ' ';
+                if (! has)
+                {
+                    if (side == 'c' || side == 'm') { v = 0.5; break; }
+                    if (side != 'l' && side != 'r') return err ("Type a side, for example L 40, R 40 or C");
+                    v = side == 'l' ? 0.0 : 1.0;
+                    break;
+                }
+                if (side != ' ' && side != 'l' && side != 'r') return err ("Type a side, for example L 40, R 40 or C");
+                v = 0.5 + (side == 'l' ? -std::abs (x) : side == 'r' ? std::abs (x) : x) / 200;
+                break;
+            }
             case core::LaneId::travel:
             {
                 if (ctx.travelKind == model::TravelKind::path)

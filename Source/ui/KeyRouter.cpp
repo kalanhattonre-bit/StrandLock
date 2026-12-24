@@ -9,11 +9,14 @@ namespace sl::ui
             return code >= 'A' && code <= 'Z' ? code - 'A' + 'a' : code;
         }
 
-        /** 1 .. 8 for the digit keys and the number pad's, else 0. */
+        /** The mode a digit key picks, else 0: 1 .. 9 and 0 (Pan, mode 10) in the top row, 1 .. 8 on the number pad. The
+            pad's 9 and 0 stay out of it: its 0 is Cubase's Stop (PLUGIN-PLAN 7.12 decision 21). */
         int modeDigit (int code) noexcept
         {
-            if (code >= '1' && code <= '8')
+            if (code >= '1' && code <= '9')
                 return code - '0';
+            if (code == '0')
+                return 10;
             const int pad[] = { juce::KeyPress::numberPad1, juce::KeyPress::numberPad2, juce::KeyPress::numberPad3, juce::KeyPress::numberPad4,
                                 juce::KeyPress::numberPad5, juce::KeyPress::numberPad6, juce::KeyPress::numberPad7, juce::KeyPress::numberPad8 };
             for (int i = 0; i < 8; ++i)

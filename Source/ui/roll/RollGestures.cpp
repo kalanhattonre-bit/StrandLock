@@ -749,6 +749,10 @@ namespace sl::ui::roll
                         if (std::abs (v - s) < 0.012)
                             v = s;
                 }
+                else if (d.lane == core::LaneId::pan && ! mods.shift && std::abs (v - 0.5) < 0.05)
+                {
+                    v = 0.5;   // M8.6: the centre, about 2 px each way
+                }
                 nd[(std::size_t) k].t = t;
                 nd[(std::size_t) k].v = v;
                 const auto ctx = formatCtx (n);
@@ -1178,7 +1182,7 @@ namespace sl::ui::roll
     {
         if (roll().mode == 1 && ! set.free)
         {
-            toast ("Freehand draws a lane: pick a lane mode (2 to 8) first");
+            toast ("Freehand draws a lane: pick a lane mode (2 to 9, or 0) first");
             return;
         }
         set.free = ! set.free;
@@ -1208,7 +1212,7 @@ namespace sl::ui::roll
         const auto st = roll();
         if (st.mode == 1)
         {
-            toast ("Nodes works in a lane mode (2 to 8)");
+            toast ("Nodes works in a lane mode (2 to 9, or 0)");
             return;
         }
         set.nodes = ! set.nodes;

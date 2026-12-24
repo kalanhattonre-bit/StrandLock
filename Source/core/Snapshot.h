@@ -93,7 +93,7 @@ namespace sl::core
         bool driveArmed = false;          // M8.6: this note's own Drive lane is above 0 somewhere (live keys read it off the template)
     };
 
-    /** One note's 10 lane tables. tables[k] holds 2 values when the lane is flat; fullLength[k] is the length
+    /** One note's lane tables, one per lane. tables[k] holds 2 values when the lane is flat; fullLength[k] is the length
         the prototype's table has (max (2, ceil (l * res) + 1)), which the fixtures compare. */
     struct NoteTables
     {

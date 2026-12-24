@@ -23,4 +23,12 @@ namespace sl::core
         const int i = laneIndex (code);
         return i < 0 ? 0.5 : kLanes[i].def;
     }
+
+    double wheelOnLane (LaneId target, double w) noexcept
+    {
+        if (target != LaneId::pan)
+            return w;
+        const double cc = w * 127;
+        return cc <= 64 ? cc / 128 : 0.5 + (cc - 64) / 126;
+    }
 }

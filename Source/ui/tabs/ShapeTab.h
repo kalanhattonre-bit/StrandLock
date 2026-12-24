@@ -105,6 +105,7 @@ namespace sl::ui
         SettingsWatch settings;
         rules::ShapeFades fades;
         bool wheelOnTone = false;   // a mod wheel holds Tone down now
+        bool wheelOnDrive = false;  // a mod wheel adds Drive now
         std::vector<std::string> steps;
         FilterStack* filterStack = nullptr;
         SampleKnob* resonance = nullptr;

@@ -47,8 +47,11 @@ namespace sl::ui::rules
         macro added (as the engine adds them) stays fully open. */
     bool filterFullyOpen (const core::Inst& inst, const model::Clip* clip, const WheelValues& wheels = kWheelsAtRest);
 
-    /** True when nothing goes through the Drive stage: the knob is at 0. (S4: and every note's Drive line is flat 0, the live
-        template's too, and no wheel moves Drive.) */
+    /** True while a mod wheel adds Drive to the live keys. */
+    bool wheelDrives (const core::Inst& inst, const WheelValues& wheels) noexcept;
+
+    /** True when nothing goes through the Drive stage: the knob is at 0, every note's Drive line is flat 0 with no pattern or
+        random on it (the note the live keys follow is one of them), and no wheel adds Drive. */
     bool nothingDriven (const core::Inst& inst, const model::Clip* clip, const WheelValues& wheels = kWheelsAtRest);
 
     /** Every rule's state now. clip may be null (no notes). */

@@ -28,11 +28,14 @@ namespace sl::ui
         rulerTick, link, handleRing, playhead, boxFill, boxLine, nodeSel, ghost, lanePitch, laneAmp, laneVib,
         laneTone, laneFormant, laneHollow, laneSample, onLane, aAct, aActSel, aIdle, aIdleSel, stripBg, wave,
         stripShade, regionEdge, regionBand, head, headTxt, grain, stripTxt, stripTxtB, startMark, meterBg,
-        meterOk, meterHot, tipBg, tipTxt, dropBg, kbdBg, chipWarnBg, chipWarnTxt
+        meterOk, meterHot, tipBg, tipTxt, dropBg, kbdBg, chipWarnBg, chipWarnTxt,
+        laneDrive, lanePan   // M8.6: StrandLock's own, not in shell.html
     };
 
-    inline constexpr int kNumTokens = 77;
-    static_assert (static_cast<int> (Tok::chipWarnTxt) == kNumTokens - 1, "one Tok per shell.html token");
+    inline constexpr int kNumPrototypeTokens = 77;
+    inline constexpr int kNumTokens = 79;
+    static_assert (static_cast<int> (Tok::chipWarnTxt) == kNumPrototypeTokens - 1, "one Tok per shell.html token");
+    static_assert (static_cast<int> (Tok::lanePan) == kNumTokens - 1, "one Tok per token");
 
     /** One token as shell.html writes it: its CSS name (without the leading --), the dark and the light value. */
     struct TokenText
@@ -42,7 +45,7 @@ namespace sl::ui
         const char* light;
     };
 
-    /** All 77, in shell.html's order. */
+    /** All of them: shell.html's 77 in its order, then StrandLock's own. */
     extern const std::array<TokenText, kNumTokens> kTokens;
 
     /** The light tokens StrandLock darkens (same hue) to at least 3:1 against the darker light roll row
@@ -67,7 +70,7 @@ namespace sl::ui
     /** The WCAG contrast ratio of two colours (1 to 21); alpha is ignored. */
     double contrastRatio (juce::Colour a, juce::Colour b) noexcept;
 
-    /** One theme's 77 tokens, read. A number token has a transparent colour; a colour token has number 0. */
+    /** One theme's tokens, read. A number token has a transparent colour; a colour token has number 0. */
     struct Palette
     {
         ThemeId id = ThemeId::dark;

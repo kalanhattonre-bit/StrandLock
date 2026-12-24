@@ -25,7 +25,8 @@ namespace sl::engine
     namespace
     {
         constexpr int L_PITCH = 0, L_AMP = 1, L_VIB = 2, L_TONE = 3, L_FORMANT = 4, L_HOLLOW = 5, L_TRAVEL = 6, L_HEADS = 7, L_GRAIN = 8,
-                      L_REFRESH = 9;
+                      L_REFRESH = 9, L_PAN = 11;
+        static_assert (static_cast<int> (core::LaneId::pan) == L_PAN);
 
         // StartSnap::mode holds a model::StartMode: region 0, carry 1, song 2, random 3 (test_voice checks the values).
         constexpr std::uint8_t kStartSong = 2;
@@ -221,9 +222,9 @@ namespace sl::engine
         if (! clip)
         {
             if (E.wheelTouched[0] && I.mod1.target >= 0 && I.mod1.target < core::kNumLanes)
-                lv[I.mod1.target] = E.wheel[0];
+                lv[I.mod1.target] = core::wheelOnLane (static_cast<core::LaneId> (I.mod1.target), E.wheel[0]);
             if (E.wheelTouched[1] && I.mod2.target >= 0 && I.mod2.target < core::kNumLanes)
-                lv[I.mod2.target] = E.wheel[1];
+                lv[I.mod2.target] = core::wheelOnLane (static_cast<core::LaneId> (I.mod2.target), E.wheel[1]);
         }
         const core::OffsetSettings& O = I.offsets;
         const auto& M = I.macros;
@@ -613,7 +614,8 @@ namespace sl::engine
                 sus1 = sT;
                 dSus = (sus1 - sus0) / kCtrl;
             }
-            level = levelSum * gT;
+            pan.tick (lv[L_PAN]);
+            level = levelSum * gT;   // the planner's: it knows nothing of Pan
             first = false;
 
             // M8.6 Drive: what the stage reaches by this tick's end. armed: a note of the slide chain (a live key: the template)

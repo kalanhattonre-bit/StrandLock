@@ -1,7 +1,7 @@
 #pragma once
 
 // The Mod wheels tab (PLUGIN-PLAN 7.10 decision 3; shell.html's "mods" pane, sl-ui.js's MIDI section). Two wheels; each
-// moves one lane of the keys played live (never the clip's own notes): any of the 10 lanes, the Sample lanes too.
+// moves one lane of the keys played live (never the clip's own notes): any of the 12 lanes, the Sample lanes too.
 //
 // For each wheel: a slider that shows where the wheel is and moves it, what it moves, Learn CC (the next wheel or knob that
 // moves on the keyboard becomes its CC; a second click stops that) and Let go (the lanes rule again). Then the bend, which

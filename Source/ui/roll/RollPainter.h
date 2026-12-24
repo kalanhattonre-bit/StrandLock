@@ -145,6 +145,14 @@ namespace sl::ui::roll
             points in roll pixels, or none when the note does not cross the end. Drawn faint; no press ever hits it. */
         std::vector<juce::Point<float>> carriedLine (const model::Note& n) const;
 
+        /** Where the letters R and L of the primary note's Pan band stand (M8.6), in roll pixels: only in Pan's mode, on rows
+            of 12 px or more. */
+        struct PanMarks
+        {
+            juce::Rectangle<double> right, left;
+        };
+        std::optional<PanMarks> panMarks() const;
+
         /** The LIVE tag of the note live keys follow (M8 W4): above the note's start, in roll pixels. */
         std::optional<juce::Rectangle<double>> liveTag() const;
 
@@ -171,6 +179,7 @@ namespace sl::ui::roll
         void paintGhost (juce::Graphics&) const;
         void paintBox (juce::Graphics&) const;
         void paintLiveTag (juce::Graphics&) const;
+        void paintPanMarks (juce::Graphics&) const;
 
         const PaintState& s;
     };

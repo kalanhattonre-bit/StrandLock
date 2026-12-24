@@ -108,6 +108,8 @@ namespace sl::ui::roll
             case core::LaneId::heads:   return { 0.5, 0.79 };
             case core::LaneId::grain:   return { 0.3, 0.7 };
             case core::LaneId::refresh: return { 0.3, 0.7 };
+            case core::LaneId::drive:   return { 0.0, 0.6 };   // M8.6, ui-spec section 2
+            case core::LaneId::pan:     return { 0.2, 0.8 };
         }
         return { 0.2, 0.8 };
     }
@@ -1165,16 +1167,16 @@ namespace sl::ui::roll
     }
 
     //==============================================================================================
-    /** The bar's Lane: a list of the ten lanes with a 2 px border in the lane's colour (.slp-lanesel). */
+    /** The bar's Lane: a list of the lanes with a 2 px border in the lane's colour (.slp-lanesel). */
     class SelectionBar::LaneBox final : public juce::ComboBox
     {
     public:
         explicit LaneBox (const Theme& t) : juce::ComboBox ("Lane"), theme (t)
         {
-            for (int i = 0; i < core::kNumLanes; ++i)
+            for (const auto id : core::kLaneListOrder)
             {
-                const auto& info = core::kLanes[i];
-                addItem ((info.sub ? juce::String ("Sample: ") : juce::String()) + info.name, i + 1);
+                const auto& info = core::laneInfo (id);
+                addItem ((info.sub ? juce::String ("Sample: ") : juce::String()) + info.name, core::laneIndex (id) + 1);
             }
             setTooltip ("The lane that Shapes, Pattern, Random, Turn into nodes, Reverse, Flip, More and Less change");
         }

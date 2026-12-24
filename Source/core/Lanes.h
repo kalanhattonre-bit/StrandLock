@@ -9,16 +9,18 @@
 
 namespace sl::core
 {
-    enum class LaneId : std::uint8_t { pitch, amp, vib, tone, formant, hollow, travel, heads, grain, refresh };
+    // The first ten are the prototype's (SLModel.LANE_IDS); drive and pan are StrandLock's own (M8.6).
+    enum class LaneId : std::uint8_t { pitch, amp, vib, tone, formant, hollow, travel, heads, grain, refresh, drive, pan };
 
-    inline constexpr int kNumLanes = 10;
+    inline constexpr int kNumLanes = 12;
+    inline constexpr int kNumPrototypeLanes = 10;
 
     struct LaneInfo
     {
         LaneId id;
         const char* code;            // the prototype's lane id, as saved in clips: "pitch"
-        char key;                    // the key that selects its mode: '2' .. '8'
-        int mode;                    // 2 .. 8 (the four Sample sub-lanes share mode 8)
+        char key;                    // the key that selects its mode: '2' .. '9', and '0' for Pan
+        int mode;                    // 2 .. 10 (the four Sample sub-lanes share mode 8)
         const char* name;            // "Pitch", "Volume", ...
         double def;                  // default value, 0..1
         const char* group;           // "pitch", "level", "tone" or "sample"
@@ -41,22 +43,35 @@ namespace sl::core
         { LaneId::heads,   "heads",   '8', 8, "Heads",   0.5,  "sample", kSand,    kSand,    kSand,    true },
         { LaneId::grain,   "grain",   '8', 8, "Grain",   0.5,  "sample", kSand,    kSand,    kSand,    true },
         { LaneId::refresh, "refresh", '8', 8, "Refresh", 0.5,  "sample", kSand,    kSand,    kSand,    true },
+        { LaneId::drive,   "drive",   '9', 9, "Drive",   0.0,  "tone",   0xFF3A2A, 0xFF3A2A, 0xB81D12, false },
+        { LaneId::pan,     "pan",     '0', 10, "Pan",    0.5,  "level",  0x9FB4E0, 0x9FB4E0, 0x4D648C, false },
     };
+
+    /** The order lists show the lanes in (Mod wheels, Walk, the selection bar, Copy / Paste): the sound lanes, then Sample's
+        four. The registry's own order is part of the seed contract, so Drive and Pan stand last there. */
+    inline constexpr LaneId kLaneListOrder[kNumLanes] = { LaneId::pitch, LaneId::amp, LaneId::vib, LaneId::tone, LaneId::formant, LaneId::hollow,
+                                                          LaneId::drive, LaneId::pan, LaneId::travel, LaneId::heads, LaneId::grain, LaneId::refresh };
+
+    /** What the Drive lane adds to the Drive knob at its top, in dB. */
+    inline constexpr double kDriveLaneDb = 24.0;
 
     /** Mode 8's sub-lanes, in chip order (SLModel.SAMPLE_LANES). */
     inline constexpr LaneId kSampleLanes[4] = { LaneId::travel, LaneId::heads, LaneId::grain, LaneId::refresh };
 
     struct ModeInfo
     {
-        int mode;           // 1 .. 8
-        char key;           // '1' .. '8'
+        int mode;           // 1 .. 10
+        char key;           // '1' .. '9', and '0' for mode 10
         const char* name;   // "Build", "Pitch", ... "Sample"
         int numLanes;       // 0 for Build, 4 for Sample, else 1
         LaneId lanes[4];    // the first numLanes are used
     };
 
-    /** SLModel.MODES: 1 Build, 2..7 one lane each, 8 Sample with its four sub-lanes. */
-    inline constexpr ModeInfo kModes[8] = {
+    inline constexpr int kNumModes = 10;
+    inline constexpr int kSampleMode = 8;
+
+    /** SLModel.MODES: 1 Build, 2..7 one lane each, 8 Sample with its four sub-lanes. M8.6 adds 9 Drive and 10 Pan. */
+    inline constexpr ModeInfo kModes[kNumModes] = {
         { 1, '1', "Build",   0, { LaneId::pitch,   LaneId::pitch, LaneId::pitch, LaneId::pitch } },
         { 2, '2', "Pitch",   1, { LaneId::pitch,   LaneId::pitch, LaneId::pitch, LaneId::pitch } },
         { 3, '3', "Volume",  1, { LaneId::amp,     LaneId::pitch, LaneId::pitch, LaneId::pitch } },
@@ -65,6 +80,8 @@ namespace sl::core
         { 6, '6', "Formant", 1, { LaneId::formant, LaneId::pitch, LaneId::pitch, LaneId::pitch } },
         { 7, '7', "Hollow",  1, { LaneId::hollow,  LaneId::pitch, LaneId::pitch, LaneId::pitch } },
         { 8, '8', "Sample",  4, { LaneId::travel,  LaneId::heads, LaneId::grain, LaneId::refresh } },
+        { 9, '9', "Drive",   1, { LaneId::drive,   LaneId::pitch, LaneId::pitch, LaneId::pitch } },
+        { 10, '0', "Pan",    1, { LaneId::pan,     LaneId::pitch, LaneId::pitch, LaneId::pitch } },
     };
 
     /** The lane's index in the registry (the seed contract's lane index). */
@@ -82,4 +99,8 @@ namespace sl::core
 
     /** SLModel.laneDef: the default of a known lane, 0.5 for an unknown id. */
     double laneDef (std::string_view code) noexcept;
+
+    /** What a mod wheel at w (0..1, a MIDI value / 127) puts on its target lane: w itself, but on Pan the wheel's middle
+        (64) is exactly the centre and its two ends are the two sides (shape-ref.js wheelPan). */
+    double wheelOnLane (LaneId target, double w) noexcept;
 }

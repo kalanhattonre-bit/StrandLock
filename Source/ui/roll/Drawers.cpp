@@ -816,10 +816,10 @@ namespace sl::ui::roll
                 field->setTooltip ("What changes from the first note to the last");
                 field->addItem ("Start in the sound", 1);
                 field->addItem ("Velocity", 2);
-                for (int i = 0; i < core::kNumLanes; ++i)
+                for (const auto lane : core::kLaneListOrder)
                 {
-                    const auto& info = core::kLanes[i];
-                    field->addItem ((info.sub ? juce::String ("Sample: ") : juce::String()) + info.name, 3 + i);
+                    const auto& info = core::laneInfo (lane);
+                    field->addItem ((info.sub ? juce::String ("Sample: ") : juce::String()) + info.name, 3 + core::laneIndex (lane));
                 }
                 field->onChange = [this]
                 {

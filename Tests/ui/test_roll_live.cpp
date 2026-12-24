@@ -521,7 +521,7 @@ SL_TEST ("ui", rollLiveSelectionRow)
 
     // Freehand: refused in Build with the prototype's toast; on in a lane mode
     view.getFreehandButton().onClick();
-    const bool refused = ! view.getFreehandButton().getToggleState() && view.getToastText() == "Freehand draws a lane: pick a lane mode (2 to 8) first";
+    const bool refused = ! view.getFreehandButton().getToggleState() && view.getToastText() == "Freehand draws a lane: pick a lane mode (2 to 9, or 0) first";
     view.setMode (4);
     view.getFreehandButton().onClick();
     const bool on = view.getFreehandButton().getToggleState() && rig.roll().getGestures().settings().free;

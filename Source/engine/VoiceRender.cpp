@@ -81,6 +81,16 @@ namespace sl::engine
         if (ampEnv.done)
             done = true;
         const double gStart = g0, gStep = dg;
+        if (pan.on())   // M8.6: the last stage; a note at the centre plays the loop below, as it always did
+        {
+            for (int j = 0; j < run; ++j)
+            {
+                const double g = (gStart + gStep * (p0 + j + 1)) * env[j];
+                outL[o + j] = static_cast<float> (outL[o + j] + bL[j] * g * pan.left (p0 + j + 1));
+                outR[o + j] = static_cast<float> (outR[o + j] + bR[j] * g * pan.right (p0 + j + 1));
+            }
+            return;
+        }
         for (int j = 0; j < run; ++j)
         {
             const double g = (gStart + gStep * (p0 + j + 1)) * env[j];

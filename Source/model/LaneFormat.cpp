@@ -60,6 +60,8 @@ namespace sl::model
             case core::LaneId::tone:    return 60.0 * std::pow (2.0, v * 8.3);
             case core::LaneId::formant: return (v - 0.5) * 24.0;
             case core::LaneId::hollow:  return -v * 28.0;
+            case core::LaneId::drive:   return v * core::kDriveLaneDb;                      // dB on top of the Drive knob
+            case core::LaneId::pan:     return core::jsRound ((v - 0.5) * 200.0);           // -100 left .. +100 right
             // speed: read the Float32 value the engine's table will hold, so the dead-band edges agree with it
             case core::LaneId::travel:  return c.travelKind == TravelKind::path ? clamp (v, 0.0, 1.0) : core::travelSpeed (core::f32 (v));
             case core::LaneId::heads:
@@ -93,6 +95,8 @@ namespace sl::model
             case core::LaneId::formant:
             case core::LaneId::hollow:
             case core::LaneId::travel:
+            case core::LaneId::drive:
+            case core::LaneId::pan:
                 break;
         }
         return std::numeric_limits<double>::quiet_NaN();   // the prototype throws for an unknown lane
@@ -153,7 +157,10 @@ namespace sl::model
             case core::LaneId::tone:
                 return x >= 1000.0 ? core::jsToFixed (x / 1000.0, 1) + " kHz" : str (core::jsRound (x)) + " Hz";
             case core::LaneId::hollow:
+            case core::LaneId::drive:
                 return fmtDb (x);
+            case core::LaneId::pan:
+                return x < 0.0 ? "L " + str (-x) : x > 0.0 ? "R " + str (x) : std::string ("C");
             case core::LaneId::travel:
                 if (c.travelKind == TravelKind::path)
                     return str (core::jsRound (x * 100.0)) + "% of the Region";

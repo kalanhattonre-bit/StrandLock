@@ -27,33 +27,32 @@ namespace sl::ui
         if (has == nullptr)
             return "nothing copied";
         juce::StringArray names;
-        for (int i = 0; i < core::kNumLanes; ++i)
-            if ((*has)[(std::size_t) i])
-                names.add (core::kLanes[i].name);
+        for (const auto lane : core::kLaneListOrder)
+            if ((*has)[(std::size_t) core::laneIndex (lane)])
+                names.add (core::laneInfo (lane).name);
         return "holding: " + (names.size() > 4 ? juce::String (names.size()) + " lanes" : names.joinIntoString (", "));
     }
 
     CopyPasteTab::CopyPasteTab (const Theme& t, juce::AudioProcessorValueTreeState& s, roll::RollView& r, StrandLockProcessor& p)
         : TabPanel (t, s), roll (r), processor (p)
     {
-        // the lanes Copy takes, as the project kept them (UIST copyMask: bit i is lane i of the registry)
+        // the lanes Copy takes, as the project kept them (UIST copyMask)
         auto& g = roll.getGestures();
-        const unsigned mask = processor.getUiState().copyMask;
+        const auto mask = processor.getUiState().copyMask;
         for (int i = 0; i < core::kNumLanes; ++i)
-            g.copyMask[(std::size_t) i] = ((mask >> i) & 1u) != 0;
+            g.copyMask[(std::size_t) i] = state::copiesLane (mask, i);
 
         // shell.html: Lanes to copy and a chip per lane in its colour; then Copy, Paste, and what is held
         caption ("Lanes to copy", Caption::Style::label);
-        for (int i = 0; i < core::kNumLanes; ++i)
+        for (const auto lane : core::kLaneListOrder)
         {
-            const auto lane = static_cast<core::LaneId> (i);
             const juce::String name (core::laneInfo (lane).name);
             auto chip = std::make_unique<FlatButton> (t, name);
             chip->setLaneColour (roll::RollPainter::laneToken (lane));
             chip->setTooltip ("Copy " + name);
             chip->onClick = [this, lane] { chipClicked (lane); };
             const int w = chip->preferredWidth();
-            chips[(std::size_t) i] = &add (std::move (chip), w, kChipHeight);
+            chips[(std::size_t) core::laneIndex (lane)] = &add (std::move (chip), w, kChipHeight);
         }
         const auto button = [this, &t] (const juce::String& text, const juce::String& tip, std::function<void()> click) -> FlatButton&
         {
@@ -89,12 +88,9 @@ namespace sl::ui
         auto& g = roll.getGestures();
         const auto i = (std::size_t) core::laneIndex (lane);
         g.copyMask[i] = ! g.copyMask[i];
-        unsigned mask = 0;
-        for (std::size_t k = 0; k < g.copyMask.size(); ++k)
-            if (g.copyMask[k])
-                mask |= 1u << k;
         auto ui = processor.getUiState();
-        ui.copyMask = (std::uint16_t) mask;
+        for (std::size_t k = 0; k < g.copyMask.size(); ++k)
+            ui.copyMask = state::withCopiedLane (ui.copyMask, (int) k, g.copyMask[k]);
         processor.setUiState (ui);
         sync();
     }

@@ -103,6 +103,7 @@ namespace sl::engine
         fR.init();
         drive.prepare (sr);   // and off, until its first tick
         toneFilter.init (sr);
+        pan.init (sr);
 
         g0 = 0;
         g1 = 0;
@@ -268,6 +269,7 @@ namespace sl::engine
             sus1 = sus0 + dSus * ph;
             drive.retake (ph);
         }
+        pan.cut (ph);
         toneFilter.cut (ph);
         const core::ShapeSettings& shape = ctx->inst->shape;
         ampEnv.retake (shape.ampAttack, shape.ampDecay, shape.ampSustain);

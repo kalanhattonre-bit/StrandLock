@@ -201,7 +201,9 @@ namespace sl::ui
         roll::Inspector& getInspector() noexcept { return inspector; }
         HintBar& getHintBar() noexcept { return hintBar; }
         FlatButton& getModeButton (int modeNumber) noexcept;
-        FlatButton& getLaneArrow (int modeNumber) noexcept;   // the menu arrow beside lane mode 2 .. 8's button
+        FlatButton& getLaneArrow (int modeNumber) noexcept;   // the menu arrow beside lane mode 2 .. 10's button
+        FlatButton& getSubChip (int index) noexcept { return *subChips[(std::size_t) juce::jlimit (0, 3, index)]; }
+        const std::vector<FlowItem>& getModeItems() const noexcept { return modeItems; }   // the mode row's parts, for the tests
         TabPanel* getTabPanel (int tab) const noexcept;
         const juce::String& getTempoText() const noexcept { return tempoText; }
         const juce::String& getHintText() const noexcept { return hintBar.getHint(); }
@@ -226,6 +228,7 @@ namespace sl::ui
 
     private:
         class LaneWrap;
+        class SampleGroup;
         class FoldButton;
 
         void buildModeBar();
@@ -264,8 +267,9 @@ namespace sl::ui
 
         // Mode bar and selection row.
         FlatButton buildButton, nodesButton;
-        std::vector<std::unique_ptr<LaneWrap>> laneWraps;   // modes 2 .. 8
+        std::vector<std::unique_ptr<LaneWrap>> laneWraps;   // modes 2 .. 10
         std::vector<std::unique_ptr<FlatButton>> subChips;  // Travel, Heads, Grain, Refresh
+        std::unique_ptr<SampleGroup> sampleGroup;           // mode 8's wrap with the four chips
         Caption selInfo;
         FlatButton selectAll, duplicate, deleteNotes, clearAll, clipPresets, kits;
         FlatButton freehandButton, linkButton, multiButton;

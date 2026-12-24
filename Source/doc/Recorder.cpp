@@ -509,9 +509,10 @@ namespace sl::doc
             {
                 return targets[static_cast<std::size_t> (w)] == core::laneIndex (lane) && ! std::isnan (note.samples.back().wheel[w]);
             };
-            const auto wheelValue = [] (const Sample& q, int w, const Rest& rest, double t)
+            const auto wheelValue = [&targets] (const Sample& q, int w, const Rest& rest, double t)
             {
-                return std::isnan (q.wheel[w]) ? rest (t) : q.wheel[w];
+                // as Voice::tick reads the wheel, or a take would not play back what was heard
+                return std::isnan (q.wheel[w]) ? rest (t) : core::wheelOnLane (static_cast<core::LaneId> (targets[static_cast<std::size_t> (w)]), q.wheel[w]);
             };
             for (const int w : { 0, 1 })
             {

@@ -54,9 +54,33 @@ namespace sl::ui::rules
         return toneAllOpen (together, clip);
     }
 
-    bool nothingDriven (const core::Inst& I, const model::Clip* /*clip*/, const WheelValues& /*wheels*/)
+    bool wheelDrives (const core::Inst& I, const WheelValues& wheels) noexcept
     {
-        return ! (I.shape.driveAmount > 0.0);
+        const auto drive = static_cast<std::int8_t> (core::laneIndex (core::LaneId::drive));
+        const auto adds = [drive] (const core::ModWheel& wheel, double value)
+        {
+            return wheel.target == drive && std::isfinite (value) && value > 0.0;
+        };
+        return adds (I.mod1, wheels[0]) || adds (I.mod2, wheels[1]);
+    }
+
+    bool nothingDriven (const core::Inst& I, const model::Clip* clip, const WheelValues& wheels)
+    {
+        if (I.shape.driveAmount > 0.0 || wheelDrives (I, wheels))
+            return false;
+        if (clip == nullptr)
+            return true;
+        for (const auto& note : clip->notes)
+        {
+            if (note == nullptr)
+                continue;
+            if (note->genOf (core::LaneId::drive).has_value())
+                return false;
+            for (const auto& q : note->lane (core::LaneId::drive))
+                if (q.v > 0.0)
+                    return false;
+        }
+        return true;
     }
 
     ShapeFades shapeFades (const core::Inst& I, const model::Clip* clip, const WheelValues& wheels)

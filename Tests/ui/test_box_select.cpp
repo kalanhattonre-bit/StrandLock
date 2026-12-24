@@ -424,7 +424,7 @@ SL_TEST ("ui", boxSelectNodesSwitch)
         // in Build the switch is refused; in a lane mode it switches on
         g.setMode (1);
         g.toggleNodes();
-        const bool refused = ! g.settings().nodes && rig.lastToast() == std::optional<std::string> ("Nodes works in a lane mode (2 to 8)");
+        const bool refused = ! g.settings().nodes && rig.lastToast() == std::optional<std::string> ("Nodes works in a lane mode (2 to 9, or 0)");
         g.setMode (mode);
         g.toggleNodes();
         check (refused && g.settings().nodes, fmt ("mode %d: the Nodes switch is refused in Build (a toast) and switches on in a lane mode", mode));

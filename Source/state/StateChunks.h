@@ -6,6 +6,7 @@
 // fields) as trailing bytes, which the encoder writes back after its own fields.
 
 #include "StateFormat.h"
+#include "core/Lanes.h"
 #include "model/Bank.h"
 #include "params/ParamIds.h"
 
@@ -177,9 +178,11 @@ namespace sl::state
     Bytes encodeSaud (SaudHeader h, const void* bytes, std::size_t size);
 
     //==============================================================================================
-    // UIST: u8 theme (0 dark, 1 light), u16 uiScalePercent, u16 logicalWidth, u16 logicalHeight, u8 mode (1..8),
+    // UIST: u8 theme (0 dark, 1 light), u16 uiScalePercent, u16 logicalWidth, u16 logicalHeight, u8 mode (1..10),
     // str8 subLane, str8 tab, u8 folded, f32 zoomH, f32 zoomV, f64 scrollBeat, f32 scrollRow, f32 gridBeats
     // (0 = free), u8 scope (0 each, 1 across), u16 copyMask, f64 stripViewA, f64 stripViewB; (append-only).
+    // copyMask: bits 0 to 9 are the lanes Copy takes; bits 10 and 11 (Drive and Pan, M8.6) are the lanes it leaves out, so
+    // the default and every older project's bytes stay as they are (PLUGIN-PLAN 7.12 decision 19).
 
     struct UiState
     {
@@ -197,11 +200,26 @@ namespace sl::state
         float scrollRow = 0.0f;
         float gridBeats = 0.25f;
         std::uint8_t scope = 0;
-        std::uint16_t copyMask = 0x3ff;   // all 10 lanes
+        std::uint16_t copyMask = 0x3ff;   // all 12 lanes: read it with copiesLane
         double stripViewA = 0.0;
         double stripViewB = 1.0;
         Bytes trailing;
     };
+
+    /** UiState::copyMask: whether Copy takes the lane with this registry index. */
+    constexpr bool copiesLane (std::uint16_t mask, int lane) noexcept
+    {
+        const bool set = ((mask >> lane) & 1) != 0;
+        return lane < core::kNumPrototypeLanes ? set : ! set;
+    }
+
+    /** The mask with one lane taken or left out. */
+    constexpr std::uint16_t withCopiedLane (std::uint16_t mask, int lane, bool copied) noexcept
+    {
+        const int bit = 1 << lane;
+        const bool set = lane < core::kNumPrototypeLanes ? copied : ! copied;
+        return static_cast<std::uint16_t> (set ? (mask | bit) : (mask & ~bit));
+    }
 
     inline constexpr int kMinUiScalePercent = 75;
     inline constexpr int kMaxUiScalePercent = 200;

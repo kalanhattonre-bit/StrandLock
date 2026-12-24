@@ -39,7 +39,7 @@ namespace sl::doc
     {
         std::vector<std::string> selected;   // in the order they were added (the prototype's Set), no repeats
         std::string primary;                 // empty = none
-        int mode = 1;                        // 1 Build, 2..7 one lane each, 8 Sample
+        int mode = 1;                        // 1 Build, 2..7 one lane each, 8 Sample, 9 Drive, 10 Pan
         core::LaneId subLane = core::LaneId::travel;   // mode 8's lane: Travel, Heads, Grain or Refresh
         std::optional<ActiveNode> activeNode;
         std::vector<NodePick> picks;         // the picked nodes per note, in the order the notes were picked (a Map)
@@ -54,7 +54,7 @@ namespace sl::doc
         {
             if (mode <= 1)
                 return std::nullopt;
-            if (mode >= 8)
+            if (mode == core::kSampleMode)
                 return subLane;
             return core::kModes[mode - 1].lanes[0];
         }

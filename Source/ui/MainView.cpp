@@ -55,7 +55,9 @@ namespace sl::ui
 
         // The clear button's two words (sl-ui.js: the first click arms it)
         constexpr const char* kClearAll = "Clear all";
-        constexpr const char* kClickAgain = "Click again to clear";
+        constexpr const char* kClickAgain = "Click again";   // short: at 900 px its neighbours leave no room for more (M8.6)
+        constexpr const char* kClearAllTip = "Remove every note (click twice)";
+        constexpr const char* kClickAgainTip = "Click again to remove every note";
 
         Tok laneTok (core::LaneId id)
         {
@@ -71,6 +73,8 @@ namespace sl::ui
                 case core::LaneId::heads:
                 case core::LaneId::grain:
                 case core::LaneId::refresh: return Tok::laneSample;
+                case core::LaneId::drive:   return Tok::laneDrive;
+                case core::LaneId::pan:     return Tok::lanePan;
             }
             return Tok::laneSample;
         }
@@ -153,7 +157,52 @@ namespace sl::ui
 
         const int modeNumber;
         FlatButton lane, arrow;
-        static constexpr int arrowWidth = 20;
+        static constexpr int arrowWidth = 16;   // M8.6: 20 before; ten modes stand on one row at 1100 px
+    };
+
+    /** The Sample button with its arrow and the four chips of its lanes, joined into one bar. One item of the mode row, so
+        the chips never part from Sample when the row wraps (M8.6, ui-spec section 1). */
+    class MainView::SampleGroup final : public juce::Component
+    {
+    public:
+        SampleGroup (LaneWrap& sampleWrap, const std::vector<std::unique_ptr<FlatButton>>& laneChips) : wrap (sampleWrap)
+        {
+            addAndMakeVisible (wrap);
+            for (std::size_t i = 0; i < laneChips.size(); ++i)
+            {
+                auto& chip = *laneChips[i];
+                chip.setPadX (5.0f);
+                chip.setJoins (i > 0, i + 1 < laneChips.size());
+                addAndMakeVisible (chip);
+                chips.push_back (&chip);
+            }
+        }
+
+        int preferredWidth() const
+        {
+            int w = wrap.preferredWidth() + kChipGap;
+            for (const auto* chip : chips)
+                w += chip->preferredWidth() - kOverlap;
+            return w + kOverlap;
+        }
+
+        void resized() override
+        {
+            auto r = getLocalBounds();
+            wrap.setBounds (r.removeFromLeft (wrap.preferredWidth()));
+            int x = r.getX() + kChipGap;
+            for (auto* chip : chips)
+            {
+                const int w = chip->preferredWidth();
+                chip->setBounds (x, (getHeight() - kChipHeight) / 2, w, kChipHeight);
+                x += w - kOverlap;   // two neighbours share one 2 px line
+            }
+        }
+
+    private:
+        static constexpr int kChipGap = 4, kChipHeight = kItemHeight - 2, kOverlap = 2;
+        LaneWrap& wrap;
+        std::vector<FlatButton*> chips;
     };
 
     /** The tab row's "Hide" / "Show" at its right end (shell.html's .tab.fold). */
@@ -233,7 +282,7 @@ namespace sl::ui
                 onKeysToggle();
             // sl-ui.js's Keys button says what the keys do now
             if (keysOn)
-                showToast ("Keys on: A to K play notes, Z / X change octave, 1 to 8 change mode, Ctrl+Z undo. Space still goes to Cubase.", 4000);
+                showToast ("Keys on: A to K play notes, Z / X change octave, 1 to 9 and 0 change mode, Ctrl+Z undo. Space still goes to Cubase.", 4000);
             else
                 showToast ("Keys off: every key goes to Cubase");
         };
@@ -268,7 +317,7 @@ namespace sl::ui
         duplicate.onClick = [this] { roll.duplicate(); };
         deleteNotes.setTooltip ("Delete the selected notes (Delete while Keys is on)");
         deleteNotes.onClick = [this] { roll.deleteSelection(); };
-        clearAll.setTooltip ("Remove every note (click twice)");
+        clearAll.setTooltip (kClearAllTip);
         clearAll.onClick = [this]
         {
             // two clicks: the first arms it for 2.5 s, the second clears (one undo step)
@@ -281,6 +330,7 @@ namespace sl::ui
             }
             clearArmedAt = now;
             clearAll.setButtonText (kClickAgain);
+            clearAll.setTooltip (kClickAgainTip);
             layoutSelectionRow();
             repaint (selRowArea);
         };
@@ -482,7 +532,7 @@ namespace sl::ui
 
         // Where the person left the page (UIST).
         const auto ui = processor.getUiState();
-        mode = juce::jlimit (1, 8, (int) ui.mode);
+        mode = juce::jlimit (1, core::kNumModes, (int) ui.mode);
         for (int i = 0; i < 4; ++i)
             if (ui.subLane == core::laneInfo (core::kSampleLanes[i]).code)
                 subLane = i;
@@ -562,7 +612,17 @@ namespace sl::ui
         modeItems.push_back ({ &buildButton, buildButton.preferredWidth(), kItemHeight, false });
         modeItems.push_back ({ nullptr, 1, kItemHeight, false });
 
-        for (int m = 2; m <= 8; ++m)
+        for (int i = 0; i < 4; ++i)
+        {
+            const auto& lane = core::laneInfo (core::kSampleLanes[i]);
+            auto chip = std::make_unique<FlatButton> (theme, lane.name);
+            chip->setTooltip (sampleLaneHint (core::kSampleLanes[i]));   // sl-ui.js: each chip's title is its SUB_HINT
+            chip->setLaneColour (Tok::laneSample);
+            chip->onClick = [this, i] { setMode (core::kSampleMode, i); };
+            subChips.push_back (std::move (chip));
+        }
+
+        for (int m = 2; m <= core::kNumModes; ++m)
         {
             const auto& info = core::kModes[m - 1];
             auto wrap = std::make_unique<LaneWrap> (theme, info, laneTok (info.lanes[0]));
@@ -580,42 +640,37 @@ namespace sl::ui
                     syncRollControls();
                 });
             };
-            addAndMakeVisible (*wrap);
-            modeItems.push_back ({ wrap.get(), wrap->preferredWidth(), kItemHeight, false });
+            if (m == core::kSampleMode)
+            {
+                sampleGroup = std::make_unique<SampleGroup> (*wrap, subChips);
+                addAndMakeVisible (*sampleGroup);
+                modeItems.push_back ({ sampleGroup.get(), sampleGroup->preferredWidth(), kItemHeight, false });
+            }
+            else
+            {
+                addAndMakeVisible (*wrap);
+                modeItems.push_back ({ wrap.get(), wrap->preferredWidth(), kItemHeight, false });
+            }
             laneWraps.push_back (std::move (wrap));
         }
 
-        for (int i = 0; i < 4; ++i)
-        {
-            const auto& lane = core::laneInfo (core::kSampleLanes[i]);
-            auto chip = std::make_unique<FlatButton> (theme, lane.name);
-            chip->setTooltip (sampleLaneHint (core::kSampleLanes[i]));   // sl-ui.js: each chip's title is its SUB_HINT
-            chip->setLaneColour (Tok::laneSample);
-            chip->onClick = [this, i] { setMode (8, i); };
-            addAndMakeVisible (*chip);
-            modeItems.push_back ({ chip.get(), chip->preferredWidth(), kItemHeight - 2, false });
-            subChips.push_back (std::move (chip));
-        }
-
-        modeItems.push_back ({ nullptr, 1, kItemHeight, false });
-        // the Nodes switch (M5, sl-ui.js toggleNodes): greyed in Build, lit while on
+        // the Nodes switch (M5, sl-ui.js toggleNodes): greyed in Build, lit while on. In the selection row since M8.6
         nodesButton.setTooltip ("Nodes: a box on empty space picks nodes of the selected notes; then drag one to move them together "
                                 "(N while Keys is on)");
         nodesButton.onClick = [this] { roll.toggleNodes(); };
         addAndMakeVisible (nodesButton);
-        modeItems.push_back ({ &nodesButton, nodesButton.preferredWidth(), kItemHeight, false });
     }
 
     FlatButton& MainView::getModeButton (int modeNumber) noexcept
     {
-        if (modeNumber <= 1 || modeNumber > 8)
+        if (modeNumber <= 1 || modeNumber > core::kNumModes)
             return buildButton;
         return laneWraps[(std::size_t) (modeNumber - 2)]->lane;
     }
 
     FlatButton& MainView::getLaneArrow (int modeNumber) noexcept
     {
-        return laneWraps[(std::size_t) (juce::jlimit (2, 8, modeNumber) - 2)]->arrow;
+        return laneWraps[(std::size_t) (juce::jlimit (2, core::kNumModes, modeNumber) - 2)]->arrow;
     }
 
     TabPanel* MainView::getTabPanel (int tab) const noexcept
@@ -654,7 +709,7 @@ namespace sl::ui
 
     void MainView::setMode (int newMode, int newSubLane)
     {
-        mode = juce::jlimit (1, 8, newMode);
+        mode = juce::jlimit (1, core::kNumModes, newMode);
         if (newSubLane >= 0 && newSubLane < 4)
             subLane = newSubLane;
         roll.setMode (mode, subLane);
@@ -866,6 +921,7 @@ namespace sl::ui
         if (clearAll.getButtonText() != kClearAll)
         {
             clearAll.setButtonText (kClearAll);
+            clearAll.setTooltip (kClearAllTip);
             layoutSelectionRow();
             repaint (selRowArea);
         }
@@ -1139,7 +1195,7 @@ namespace sl::ui
             x += w + kGap;
         }
         int right = row1.getRight();
-        for (auto* b : { &multiButton, &linkButton, &freehandButton })
+        for (auto* b : { &multiButton, &linkButton, &freehandButton, &nodesButton })
         {
             const int w = b->preferredWidth();
             b->setBounds (right - w, cy - kItemHeight / 2, w, kItemHeight);
@@ -1431,19 +1487,9 @@ namespace sl::ui
             g.drawFittedText (bannerText, bannerArea.reduced (kBarPadX, 0), juce::Justification::centredLeft, 1, 0.8f);
         }
 
-        // Mode bar separators (the two empty flow items).
+        // The mode bar's line after Build (its empty flow item).
         g.setColour (theme (Tok::line));
-        {
-            int seen = 0;
-            for (const auto& it : modeItems)
-            {
-                if (it.component != nullptr)
-                    continue;
-                ++seen;
-                const auto* before = seen == 1 ? static_cast<juce::Component*> (&buildButton) : static_cast<juce::Component*> (subChips.back().get());
-                g.fillRect (before->getRight() + kModeGap, before->getBounds().getCentreY() - 11, 1, 22);
-            }
-        }
+        g.fillRect (buildButton.getRight() + kModeGap, buildButton.getBounds().getCentreY() - 11, 1, 22);
     }
 
     void MainView::paintOverChildren (juce::Graphics& g)

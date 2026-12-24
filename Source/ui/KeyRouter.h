@@ -6,7 +6,7 @@
 // without a modifier.
 //
 // The shortcuts with Keys on: Ctrl+Z Undo, Ctrl+Shift+Z and Ctrl+Y Redo, Delete and Backspace delete the selected
-// notes, Ctrl+A selects every note, Ctrl+D duplicates, Ctrl+C / Ctrl+V copy and paste lanes, 1 to 8 pick the mode (the
+// notes, Ctrl+A selects every note, Ctrl+D duplicates, Ctrl+C / Ctrl+V copy and paste lanes, 1 to 9 and 0 pick the mode (the
 // number pad too), Escape clears the selection, B arms Slide into, N switches Nodes (M5). (On a Mac, Cmd stands for
 // Ctrl.) Alt with a key runs nothing. The other keys go to the live keyboard (LiveKeys, M8.5: the prototype's A to ; note
 // keys, Z and X). While the Divide badge is open (M8.5) the digits, Backspace, Enter and Escape are its keys first.

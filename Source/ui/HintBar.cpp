@@ -36,6 +36,8 @@ namespace sl::ui
                 case core::LaneId::tone:
                 case core::LaneId::formant:
                 case core::LaneId::hollow:
+                case core::LaneId::drive:
+                case core::LaneId::pan:
                     break;
             }
             return "";
@@ -65,7 +67,7 @@ namespace sl::ui
         {
             const std::string name = core::laneInfo (*lane).name;
             const std::string upper = juce::String (name).toUpperCase().toStdString();
-            const std::string title = mode >= 8 ? "SAMPLE (8)" + kDot + upper : upper + " (" + std::to_string (mode) + ")";
+            const std::string title = mode == core::kSampleMode ? "SAMPLE (8)" + kDot + upper : upper + " (" + core::laneInfo (*lane).key + ")";
             if (freehand)
             {
                 t = "FREEHAND (" + name + "): paint across the selected note; it turns into nodes when you let go.";
@@ -78,8 +80,12 @@ namespace sl::ui
             else
             {
                 std::string extra;
-                if (mode >= 8)
+                if (mode == core::kSampleMode)
                     extra = kDot + subHint (*lane);
+                else if (*lane == core::LaneId::drive)
+                    extra = kDot + "up = more dirt, up to +24 dB on top of the Drive knob (Shape tab); on the note's line = nothing added";
+                else if (*lane == core::LaneId::pan)
+                    extra = kDot + "the middle = centre, up = right, down = left; nodes snap to the centre (hold Shift for free)";
                 else if (*lane == core::LaneId::pitch)
                     extra = kDot + "nodes snap to semitones (hold Shift for free)" + kDot + kFilledDiamond + " slide handles";
                 t = title + ": notes are locked, only " + name + " changes" + kDot + "click a note to select it" + kDot + "drag "
@@ -118,6 +124,8 @@ namespace sl::ui
                 case 5: return "Pattern" + kNext + "Squiggle at 1/16 Triplet with Lock to the beat: a wah that grooves with the bar.";
                 case 6: return "select a phrase, choose Across, then Shapes" + kNext + "Ramp down: one long aah to ooh over all the notes.";
                 case 7: return "Shapes" + kNext + "Swell: each note goes hollow in the middle, then opens again.";
+                case 9: return "Shapes" + kNext + "Decay: each note starts dirty, then cleans up.";
+                case 10: return "Pattern" + kNext + "Squiggle at 1/4: each note swings between left and right.";
                 default: return {};
             }
         }
@@ -141,6 +149,8 @@ namespace sl::ui
                 case core::LaneId::formant:
                 case core::LaneId::hollow:
                 case core::LaneId::travel:
+                case core::LaneId::drive:
+                case core::LaneId::pan:
                     break;
             }
             return {};

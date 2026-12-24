@@ -902,7 +902,7 @@ namespace sl::ui::roll
     void RollView::setMode (int mode, int subLaneIndex)
     {
         // Mode 8's sub-lane is the document's own (setting it makes the mode 8), so it is set only for mode 8.
-        const int m = juce::jlimit (1, 8, mode);
+        const int m = juce::jlimit (1, core::kNumModes, mode);
         if (m == 8 && subLaneIndex >= 0 && subLaneIndex < 4)
             gestures->setSubLane (core::kSampleLanes[subLaneIndex]);
         gestures->setMode (m);

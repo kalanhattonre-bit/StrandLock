@@ -116,8 +116,8 @@ namespace sl::ui
 
         auto box = std::make_unique<juce::ComboBox>();
         box->addItem (juce::String::fromUTF8 ("\xe2\x80\x94 off \xe2\x80\x94"), 1);
-        for (const auto& lane : core::kLanes)
-            box->addItem ((lane.sub ? "Sample: " : "") + juce::String (lane.name), core::laneIndex (lane.id) + 2);
+        for (const auto id : core::kLaneListOrder)
+            box->addItem ((core::laneInfo (id).sub ? "Sample: " : "") + juce::String (core::laneInfo (id).name), core::laneIndex (id) + 2);
         box->setTitle ("What " + name + " moves");
         box->setTooltip ("What " + name + " moves on the keys you play live. The clip's own notes keep their lanes");
         box->onChange = [this, wheel]

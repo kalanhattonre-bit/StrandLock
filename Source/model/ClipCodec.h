@@ -14,7 +14,7 @@
 //             | u8 lockToBeat | str8 perNote | i32 seed | u8 invert | str8 key | ...
 //
 // A record's length counts the bytes after its own length field. str8 = u8 byte count + UTF-8. Enums are the
-// prototype's strings ("" = null); i8 tri-states are -1 null, 0, 1. Every note is written with all 10 lanes in
+// prototype's strings ("" = null); i8 tri-states are -1 null, 0, 1. Every note is written with all 12 lanes in
 // registry order, then the lane records this version does not know.
 //
 // Content this version does not know is kept in Note::extras and written back (the compatibility rules of

@@ -383,7 +383,7 @@ namespace sl::state
         s.uiScalePercent = clampTo<std::uint16_t> (s.uiScalePercent, kMinUiScalePercent, kMaxUiScalePercent);
         s.logicalWidth = clampTo<std::uint16_t> (s.logicalWidth, 900, 2400);
         s.logicalHeight = clampTo<std::uint16_t> (s.logicalHeight, 560, 1600);
-        s.mode = clampTo<std::uint8_t> (s.mode, 1, 8);
+        s.mode = clampTo<std::uint8_t> (s.mode, 1, core::kNumModes);
         s.folded = s.folded != 0 ? 1 : 0;
         s.zoomH = finiteOr (s.zoomH, d.zoomH);
         s.zoomV = finiteOr (s.zoomV, d.zoomV);
@@ -391,7 +391,7 @@ namespace sl::state
         s.scrollRow = finiteOr (s.scrollRow, d.scrollRow);
         s.gridBeats = finiteOr (s.gridBeats, d.gridBeats);
         s.scope = s.scope == 1 ? 1 : 0;
-        s.copyMask = static_cast<std::uint16_t> (s.copyMask & 0x3ffu);
+        s.copyMask = static_cast<std::uint16_t> (s.copyMask & ((1u << core::kNumLanes) - 1u));
         s.stripViewA = finiteOr (s.stripViewA, d.stripViewA);
         s.stripViewB = finiteOr (s.stripViewB, d.stripViewB);
         out = std::move (s);

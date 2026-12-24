@@ -261,6 +261,8 @@ namespace sl::ui
     void FlatButton::setIcon (Icon i)                           { icon = i; repaint(); }
     void FlatButton::setFontPx (float px)                       { fontPx = px; repaint(); }
 
+    void FlatButton::setPadX (float px)                         { padX = px; repaint(); }
+
     void FlatButton::setOnColour (Tok colour)
     {
         onColour = colour;
@@ -269,7 +271,7 @@ namespace sl::ui
 
     int FlatButton::preferredWidth() const
     {
-        float w = 2.0f * kPadX;
+        float w = 2.0f * padX;
         const auto label = getButtonText();
         if (label.isNotEmpty())
             w += Theme::textWidth (Theme::px (fontPx, true), label);
@@ -320,7 +322,7 @@ namespace sl::ui
         g.setColour (fade (edge));
         g.strokePath (shape, juce::PathStrokeType (border));
 
-        auto content = r.reduced (kPadX - 1.0f, 0.0f);
+        auto content = r.reduced (padX - 1.0f, 0.0f);
         if (keyChip.isNotEmpty())
         {
             const float cw = Theme::textWidth (chipFont(), keyChip) + 6.0f;

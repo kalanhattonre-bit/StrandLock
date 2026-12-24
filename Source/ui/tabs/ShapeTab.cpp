@@ -252,10 +252,11 @@ namespace sl::ui
     {
         const bool changed = settings.update (force);
         const rules::WheelValues wheels { (double) processor.getWheelValue (0), (double) processor.getWheelValue (1) };
-        const bool lowers = rules::wheelLowersTone (settings.inst(), wheels);
-        if (! changed && lowers == wheelOnTone)
+        const bool lowers = rules::wheelLowersTone (settings.inst(), wheels), adds = rules::wheelDrives (settings.inst(), wheels);
+        if (! changed && lowers == wheelOnTone && adds == wheelOnDrive)
             return;
         wheelOnTone = lowers;
+        wheelOnDrive = adds;
         fades = rules::shapeFades (settings.inst(), settings.clip(), wheels);
 
         const auto& filterOpen = rules::shapeFadeOf (fades, rules::ShapeRule::filterOpen);

@@ -153,6 +153,9 @@ namespace sl::ui
         void setIcon (Icon newIcon);
         void setFontPx (float px);
 
+        /** The room left and right of the text (7 px unless set). */
+        void setPadX (float px);
+
         /** The width the text, the icon and the chip need, with shell.html's padding. */
         int preferredWidth() const;
 
@@ -168,6 +171,7 @@ namespace sl::ui
         Tok onColour = Tok::acc;
         bool joinLeft = false, joinRight = false;
         float fontPx = 12.0f;
+        float padX = 7.0f;
     };
 
     /** Draws one of FlatButton's icons inside area. */

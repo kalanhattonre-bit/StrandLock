@@ -394,7 +394,7 @@ namespace sl::doc
         const std::lock_guard<std::mutex> hold (readLock);
         const double r = std::isfinite (m) ? core::jsRound (m) : 1.0;
         const int before = roll.mode;
-        roll.mode = (int) std::clamp (r, 1.0, 8.0);
+        roll.mode = (int) std::clamp (r, 1.0, (double) core::kNumModes);
         if (roll.activeNode && roll.activeNode->lane != roll.activeLane())
             roll.activeNode.reset();
         // node picks belong to the lane shown: they go when the mode changes (sl-ui.js setMode)

@@ -45,6 +45,12 @@ namespace sl::model
             return true;
         }
 
+        /** M8.6: the Drive lane is above 0 somewhere, so the note's voice keeps the Drive stage on. */
+        bool drives (const std::vector<float>& lane) noexcept
+        {
+            return std::any_of (lane.begin(), lane.end(), [] (float v) { return v > 0.0f; });
+        }
+
         std::int8_t marker (bool v) noexcept { return v ? 1 : 0; }
 
         template <class E>
@@ -298,6 +304,7 @@ namespace sl::model
                 const auto li = static_cast<std::size_t> (lane);
                 x.lanes[li] = core::LaneTab { tables->lanes[li].data(), static_cast<std::int32_t> (tables->lanes[li].size()) };
             }
+            x.driveArmed = drives (tables->lanes[static_cast<std::size_t> (core::laneIndex (core::LaneId::drive))]);
             if (remember != nullptr)
                 next.put (serial, n.id, res, tables);
 
@@ -306,6 +313,22 @@ namespace sl::model
             snap->byHash.emplace_back (x.idHash, x.idIndex);
         }
         std::sort (snap->byHash.begin(), snap->byHash.end());
+
+        // A chain is one voice, so its Drive stage is on for all of it when one of its notes draws Drive (7.12 decision 11).
+        for (std::size_t m = 0; m < 3; ++m)
+        {
+            std::vector<bool> armed (count, false);   // by the chain's first note; a note in no chain stands for itself
+            const auto headOf = [&snap, m] (std::size_t k)
+            {
+                const std::int32_t first = snap->notes[k].chains[m].firstIndex;
+                return first >= 0 ? static_cast<std::size_t> (first) : k;
+            };
+            for (std::size_t k = 0; k < count; ++k)
+                if (snap->notes[k].driveArmed)
+                    armed[headOf (k)] = true;
+            for (std::size_t k = 0; k < count; ++k)
+                snap->notes[k].chains[m].driveArmed = armed[headOf (k)];
+        }
         setPieceFades (snap->notes, c.loop && c.tieAcrossLoop ? static_cast<double> (c.bars) * static_cast<double> (c.beatsPerBar) : 0.0);
 
         if (remember != nullptr)

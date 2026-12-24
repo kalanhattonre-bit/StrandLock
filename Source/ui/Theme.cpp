@@ -94,6 +94,9 @@ namespace sl::ui
         { "kbd-bg",          "rgba(0,0,0,.18)",       "rgba(0,0,0,.08)" },
         { "chip-warn-bg",    "#3a2a0a",               "#fff1d6" },
         { "chip-warn-txt",   "#ffd27a",               "#7a4a00" },
+        // M8.6: StrandLock's own (docs/shaping/ui-spec.md section 5), chosen apart from the error red and the dimmed text
+        { "lane-drive",      "#ff3a2a",               "#b81d12" },
+        { "lane-pan",        "#9fb4e0",               "#4d648c" },
     } };
 
     namespace

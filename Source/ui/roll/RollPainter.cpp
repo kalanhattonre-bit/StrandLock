@@ -17,9 +17,10 @@ namespace sl::ui::roll
     {
         constexpr double kPi = 3.14159265358979323846;
 
-        /** sl-ui.js SOUND_LANES: the ribbons every note shows, drawn in this order. */
-        constexpr core::LaneId kSoundLanes[] = { core::LaneId::amp, core::LaneId::vib, core::LaneId::tone,
-                                                  core::LaneId::formant, core::LaneId::hollow };
+        /** sl-ui.js SOUND_LANES: the ribbons every note shows, drawn in this order. M8.6: Drive and Pan after them; at their
+            defaults both have no area. */
+        constexpr core::LaneId kSoundLanes[] = { core::LaneId::amp, core::LaneId::vib, core::LaneId::tone, core::LaneId::formant,
+                                                 core::LaneId::hollow, core::LaneId::drive, core::LaneId::pan };
 
         bool isBlack (int p) noexcept
         {
@@ -160,6 +161,8 @@ namespace sl::ui::roll
             case core::LaneId::heads:
             case core::LaneId::grain:
             case core::LaneId::refresh: return Tok::laneSample;
+            case core::LaneId::drive:   return Tok::laneDrive;
+            case core::LaneId::pan:     return Tok::lanePan;
         }
         return Tok::acc;
     }
@@ -262,9 +265,9 @@ namespace sl::ui::roll
         const auto AL = s.roll.activeLane();
         const int mode = s.roll.mode;
 
-        // Build: the five sound lanes. A lane mode: the others, then its own lane last (Pitch has no ribbon).
-        // Sample: the five, then its lane.
-        std::array<core::LaneId, 6> order {};
+        // Build: the sound lanes. A lane mode: the others, then its own lane last (Pitch has no ribbon).
+        // Sample: the sound lanes, then its lane.
+        std::array<core::LaneId, std::size (kSoundLanes) + 1> order {};
         int count = 0;
         for (const auto id : kSoundLanes)
             if (mode == 1 || mode == 8 || ! AL.has_value() || id != *AL)
@@ -288,13 +291,15 @@ namespace sl::ui::roll
                 continue;
             const float dim = id == core::LaneId::refresh && dimRefresh ? 0.35f : 1.0f;
 
-            // ribbonPath: along the lane's line, then back along the note's line
+            // ribbonPath: along the lane's line, then back along the note's line (Pan: along the middle of the band, its centre,
+            // so colour above is right and colour below is left)
+            const double baseLine = id == core::LaneId::pan ? 0.5 * lh : 0.0;
             path.clear();
             path.startNewSubPath (pt (X (0), BY (0) - (double) a[0] * lh));
             for (int i = 1; i < K; ++i)
                 path.lineTo (pt (X (i), BY (i) - (double) a[(std::size_t) i] * lh));
             for (int i = K - 1; i >= 0; --i)
-                path.lineTo (pt (X (i), BY (i)));
+                path.lineTo (pt (X (i), BY (i) - baseLine));
             path.closeSubPath();
 
             const float alpha = act ? (isSel ? aActSel : aAct)
@@ -314,14 +319,16 @@ namespace sl::ui::roll
             }
         }
 
-        // Travel (the speed kind): the middle line is "stopped"
-        if (AL.has_value() && *AL == core::LaneId::travel && isSel && n.sample.travel != model::TravelKind::path)
+        // Travel (the speed kind): the middle line is "stopped". Pan: it is the centre
+        const bool travelLine = AL.has_value() && *AL == core::LaneId::travel && n.sample.travel != model::TravelKind::path;
+        const bool panLine = AL.has_value() && *AL == core::LaneId::pan;
+        if (isSel && (travelLine || panLine))
         {
             path.clear();
             path.startNewSubPath (pt (X (0), BY (0) - 0.5 * lh));
             for (int i = 1; i < K; ++i)
                 path.lineTo (pt (X (i), BY (i) - 0.5 * lh));
-            g.setColour (laneColour (T, core::LaneId::travel).withAlpha (0.7f));
+            g.setColour (laneColour (T, *AL).withAlpha (panLine ? 0.9f : 0.7f));
             dashed (g, path, 1.0f, 3.0f, 3.0f);
         }
 
@@ -557,6 +564,7 @@ namespace sl::ui::roll
     {
         paintCarried (g);
         paintLiveTag (g);
+        paintPanMarks (g);
         paintLinks (g);
         paintHandles (g);
         paintDivide (g);
@@ -673,6 +681,36 @@ namespace sl::ui::roll
         g.setColour (T[Tok::onacc]);
         g.setFont (Theme::px (9.0f, true));
         g.drawText ("LIVE", box->toFloat(), juce::Justification::centred, false);
+    }
+
+    // M8.6: which side is which, beside the primary note's Pan band.
+
+    std::optional<RollPainter::PanMarks> RollPainter::panMarks() const
+    {
+        if (s.geo == nullptr || s.roll.activeLane() != core::LaneId::pan || s.geo->rowHeight() < 12.0)
+            return std::nullopt;
+        const auto n = s.noteById (s.roll.primary);
+        if (n == nullptr)
+            return std::nullopt;
+        const auto& geo = *s.geo;
+        const NoteGeom& G = geo.geom (*n);
+        if (G.K < 2 || (int) G.base.size() != G.K)
+            return std::nullopt;
+        const double x = (n->s + n->l) * geo.beatWidth() + 9.0;
+        const double line = geo.cy (n->p) - (double) G.base.back() * geo.rowHeight();
+        const auto box = [x] (double y) { return juce::Rectangle<double> (x - 6.0, y - 6.0, 12.0, 12.0); };
+        return PanMarks { box (line - geo.laneHeight() + 3.0), box (line - 4.0) };
+    }
+
+    void RollPainter::paintPanMarks (juce::Graphics& g) const
+    {
+        const auto marks = panMarks();
+        if (! marks)
+            return;
+        g.setColour (laneColour (*s.colours, core::LaneId::pan));
+        g.setFont (Theme::px (9.0f, true));
+        g.drawText ("R", marks->right.toFloat(), juce::Justification::centred, false);
+        g.drawText ("L", marks->left.toFloat(), juce::Justification::centred, false);
     }
 
     void RollPainter::paintLinks (juce::Graphics& g) const
@@ -945,6 +983,11 @@ namespace sl::ui::roll
 
         if (const auto tag = liveTag())
             out.push_back (tag->expanded (2.0));
+        if (const auto marks = panMarks())
+        {
+            out.push_back (marks->right);
+            out.push_back (marks->left);
+        }
 
         // M8.5: the ghosts of notes held over the clip end, and the Divide preview's cuts
         for (const auto& n : s.clip->notes)
