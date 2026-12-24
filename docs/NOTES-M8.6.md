@@ -270,7 +270,7 @@ the last one (51497339414).
   its line in `retakePlace`; the six parameters; the Shape tab's Drive group.
 - Done: the engine tests, the allocation run with 16 driven voices, the CPU rows, the pictures looked at.
 - Done: the red check of 2026-12-23 (a hit's peak 9.1 dB lower, limit 8) is explained and set right; see "A hit's snap" below.
-- Next: a green run on this head, then the merge to main.
+- Done: merged to main at 2f4f8a8 (CI run 51535480932, all green). Nothing is open.
 
 ### Where things are
 
@@ -322,7 +322,7 @@ No error was found in the reference or the spec.
   Harmonics is as wide as its name in the system's font. At 900 px a pane of 162 px, the two whole rows, is right too.
 - `test_envelope` (E10): Drive's line is checked beside Sustain's and the filter's.
 
-### Figures (CI run 51522988967, the CPU rows run 51516602342; Windows and Linux the same unless said)
+### Figures (CI run 51535480932, the CPU rows run 51516602342; Windows and Linux the same unless said)
 
 | Figure | Got | Wanted |
 |---|---|---|
@@ -334,7 +334,7 @@ No error was found in the reference or the spec.
 | the same: Pluck | 2.53 dB | 3 |
 | the same: one hit in 2 s and a drum loop, the shortest Attack: loudness / the loudest millisecond down by | 1.54 / 7.7 dB (one sample: 9.1) | 2 / 8 dB |
 | the same at the default Attack, 8 ms | 2.30 / 7.7 dB (one sample: 8.0) | 3 / 9 |
-| The voice's Drive against the stage alone, five characters at 24 and 36 dB | OPEN | 1e-6 |
+| The voice's Drive against the stage alone, five characters at 24 and 36 dB | 7.5e-9 away | 1e-6 |
 | Preview with Drive on against the host playing | the same bits | the same bits |
 | Play inside a driven note, from 0.3 s on, 15 kinds | 1.5e-8 away | 1e-6 |
 | A chain's hand-over against one long note | 0 away | 1e-6 |
