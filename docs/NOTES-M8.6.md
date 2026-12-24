@@ -154,7 +154,8 @@ Cost, ns per stereo sample, and what 16 driven voices take of one core at 96 kHz
 | Windows, 4x | 49 (7.5 %) | 74 (11.4 %) | 61 (9.3 %) | 60 (9.1 %) | 82 (12.5 %) |
 | Linux, 4x | 49 (7.5 %) | 72 (11.1 %) | 54 (8.3 %) | 53 (8.2 %) | 67 (10.3 %) |
 
-A sample costs the same at 48 kHz, so the share there is half. The goal was a third of a core at 4x and 96 kHz; the worst is an eighth.
+A sample costs the same at 48 kHz, so the share there is half. The goal was a third of a core at 4x and 96 kHz; the worst was an eighth in that run and 13.6 % in
+the last one (51497339414).
 
 ### Hand-off for S3
 - `prepare (sr)` when the rate is set (it resets too). `reset()` at `initClip`, `initLive` and `chaseFinishState`.

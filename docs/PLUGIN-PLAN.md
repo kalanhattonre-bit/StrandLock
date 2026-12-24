@@ -2141,6 +2141,16 @@ builders make to that file.
     every Tone line is open, Harmonics unless Character is Harmonic); the envelope's picture is drawn by the engine's own
     curve function.
 23. **A mod wheel on Pan** is centred exactly at 64 (below: `cc / 128`, above: `0.5 + (cc - 64) / 126`).
+24. **What S1, D and S2 changed on the way, accepted (2026-12-23).** (a) An older project that nobody touched is written back as
+    the very bytes it was read from; the new entries appear once something has changed. (b) `toneRes` and `toneType` get their
+    numbers 60 and 61 when Drive's six stand in front of them; projects save by name. (c) For "every Tone line is open" the
+    whole-clip Tone and the Tone macro count together, as the engine adds them; a mod wheel counts once it has moved. (d) A long
+    tail whose heads were all thinned away fades out in a steal's 5 ms instead of ending at once (13.3 ms in all, limit 30). (e) A
+    live key's silent tail lives on while a touched wheel is aimed at Volume. (f) A long tail also keeps its old clock when an
+    edit changes the clip's length or the tie across the loop. (g) A Lock note of 8 heads x 12 waves needs the whole grain
+    budget, so a Lock tail ends at the next such note, whatever its Release. (h) Drive's measurements are a test group of their
+    own (`drive`), outside the sanitizer run; the core itself runs under the sanitizers. Its function tables compare zeros
+    without their sign. (i) drive-spec section 9's limiter rule (never over 0.98 with Drive on) is tested by S3, in the engine.
 
 ---
 
@@ -2205,8 +2215,8 @@ and the tests that count presets. R4 owns `Tests/Fingerprints.h`, `Tests/fixture
    milestones, the ones that decide something: the three questions above, sound against M8's, save and reopen, export, CPU at his
    buffer, and one pass over Shape. The longer sections stay below it. (M6 step 4 is out of date and goes.)
 10. **Small debts.** The light theme's playhead, Tone and Sample lines reach 3:1 against the roll's real rows (R2 finds the figures
-    in NOTES-M2, R1 changes the tokens). The slow drag near 4,096 notes, thinned heads and the late chase are written under good
-    to know. The plan's stale places (50 parameters; 8.2's rows of M7) are the architect's.
+    in NOTES-M2, R1 changes the tokens). The slow drag near 4,096 notes, thinned heads, the late chase and a Lock tail that ends at
+    the next full Lock note (7.12, 24 g) are written under good to know. The plan's stale places (50 parameters; 8.2's rows of M7) are the architect's.
 
 **M9's review lenses:** (a) a first user who has only the README and the pictures; (b) the machinery: a tag, a rehearsal, a changed
 parameter, a red Linux job, a wrong version; (c) the presets and the fingerprints, by numbers and by reading the spectra.
