@@ -175,7 +175,7 @@ namespace
         auto& v = r.live (60, 1);   // its first tick is done
         Bare b;
         b.ref = r.sample->driveLevels.ref (0, static_cast<double> (r.sample->n));
-        b.tone = v.lv[core::laneIndex (core::LaneId::tone)];
+        b.tone = v.lanes[core::laneIndex (core::LaneId::tone)];
         for (std::int64_t k = 0; k < n; k += kCtrl)
         {
             if (k > 0)
@@ -184,7 +184,10 @@ namespace
             std::fill (std::begin (v.bufR), std::end (v.bufR), 0.0);
             for (auto& h : v.heads)
                 if (h.on)
+                {
+                    h.rendered = true;
                     v.runTape (h, kCtrl);
+                }
             double env[kCtrl];
             v.ampEnv.run (env, kCtrl, v.sus0, v.dSus, 0);
             for (int j = 0; j < kCtrl; ++j)
