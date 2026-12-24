@@ -13,8 +13,8 @@ namespace sl::ui::roll
 {
     namespace
     {
-        constexpr double kAuditionMs = 220.0;       // sl-ui.js audition: a note a gesture plays stops 220 ms later
-        constexpr double kAuditionVelocity = 0.7;   // ... and plays at 0.7
+        constexpr int kTickMs = 15;                 // T1: how often a drag looks at Ctrl, and a resting pointer at its clock
+        constexpr double kTipMs = 600.0;            // T1: the pointer rests this long before the tip comes
         constexpr double kPianoVelocity = 0.8;      // a piano key (sl-ui.js liveOn (..., 0.8))
 
         const char* const kZoomTips[] = { "Zoom out in time", "Zoom in on time", "Smaller rows", "Taller rows" };
@@ -24,6 +24,27 @@ namespace sl::ui::roll
             // the prototype's H-, H+, V-, V+ (its minus is U+2212)
             const auto minus = juce::String::charToString ((juce::juce_wchar) 0x2212);
             return juce::String (i < 2 ? "H" : "V") + (i % 2 == 0 ? minus : juce::String ("+"));
+        }
+
+        Mods modsOf (juce::ModifierKeys m) noexcept
+        {
+            // the prototype's e.shiftKey and e.ctrlKey || e.metaKey
+            return Mods { m.isShiftDown(), m.isCtrlDown() || m.isCommandDown() };
+        }
+
+        juce::MouseCursor cursorOf (PointerShape shape)
+        {
+            switch (shape)
+            {
+                case PointerShape::leftRight: return juce::MouseCursor::LeftRightResizeCursor;
+                case PointerShape::upDown:    return juce::MouseCursor::UpDownResizeCursor;
+                case PointerShape::fourWays:  return juce::MouseCursor::UpDownLeftRightResizeCursor;
+                case PointerShape::hand:      return juce::MouseCursor::DraggingHandCursor;
+                case PointerShape::finger:    return juce::MouseCursor::PointingHandCursor;
+                case PointerShape::cross:     return juce::MouseCursor::CrosshairCursor;
+                case PointerShape::arrow:     break;
+            }
+            return juce::MouseCursor::NormalCursor;
         }
 
         bool sameNode (const std::optional<doc::ActiveNode>& a, const std::optional<doc::ActiveNode>& b)
@@ -78,8 +99,8 @@ namespace sl::ui::roll
     /** The roll between the ruler, the keys and the scroll bars: RollView paints it, and its mouse goes to the
         view's press, dragTo, release and rightPress (sl-ui.js rollDown, rollMove, rollUp and the contextmenu
         handler). The middle button does nothing, as in the prototype. JUCE ends a drag with mouseUp also when the
-        window loses the mouse (a lost capture), so that ends the gesture too. The cursor is the arrow: the
-        prototype's roll has no cursor of its own. */
+        window loses the mouse (a lost capture), so that ends the gesture too. The pointer's shape says
+        what a press does (T1, RollView::updateHover). */
     class RollView::Canvas final : public juce::Component
     {
     public:
@@ -108,8 +129,20 @@ namespace sl::ui::roll
         void mouseUp (const juce::MouseEvent&) override { view.release(); }
 
         // M8.5: the pointer leaving the selected notes takes the Divide preview away
-        void mouseMove (const juce::MouseEvent& e) override { view.divideHover (e.position); }
-        void mouseExit (const juce::MouseEvent& e) override { view.divideHover (e.position); }
+        void mouseMove (const juce::MouseEvent& e) override
+        {
+            view.divideHover (e.position);
+            view.hoverAt (e.position, e.mods);
+        }
+        void mouseEnter (const juce::MouseEvent& e) override { view.hoverAt (e.position, e.mods); }
+        void mouseExit (const juce::MouseEvent& e) override
+        {
+            view.divideHover (e.position);
+            view.hoverLeft();
+        }
+
+        // Shift or Ctrl while the pointer rests: a press would do something else now
+        void modifierKeysChanged (const juce::ModifierKeys& mods) override { view.hoverMods (mods); }
 
     private:
         /** The event's own time (milliseconds since 1970, as the prototype's Date.now ()). */
@@ -532,7 +565,12 @@ namespace sl::ui::roll
     {
         return RollHost { processor.getDocument(),
                           [this] (const std::string& label) { return processor.pushUndoStep (label, {}); },
-                          [this] (int pitch) { audition (pitch); },
+                          RollHearing { [this] (const std::string& id) { processor.hearNote (id); },
+                                        [this] (const std::string& id) { processor.hearChordAt (id); },
+                                        [this] (double pitch, double velocity, bool again) { processor.hearTone (pitch, velocity, again); },
+                                        [this] { processor.hearLetGo(); },
+                                        [this] { processor.hearStop(); },
+                                        [this] { return playhead.has_value(); } },   // Cubase's clock or Preview's runs
                           [this] (const std::string& text)
                           {
                               if (onToast)
@@ -544,7 +582,14 @@ namespace sl::ui::roll
                               if (processor.getInstState().liveTemplate == id)
                                   return { "Clear live template", [this] { processor.setLiveTemplate ({}); } };
                               return { "Use as live template", [this, id] { processor.setLiveTemplate (id); } };
-                          } };
+                          },
+                          [this]
+                          {
+                              if (onShowBuild)
+                                  onShowBuild();
+                          },
+                          [] { return juce::Time::getMillisecondCounterHiRes(); },
+                          [] { return modsOf (juce::ModifierKeys::getCurrentModifiersRealtime()); } };
     }
 
     ToolHost RollView::makeToolHost()
@@ -634,7 +679,7 @@ namespace sl::ui::roll
         badge->onTypingLeft = [this] { cancelDivide(); };
 
         // a key pressed on the piano plays until the mouse lets go (sl-ui.js liveOn / liveOff)
-        // M8 W3: they are keys played live, so Rec records them (an audition while a note is dragged it does not)
+        // M8 W3: they are keys played live, so Rec records them (a note heard while it is edited it does not)
         piano.onPress = [this] (int pitch) { processor.getCommandQueue().push (doc::UiCommand::keyOn (pitch, kPianoVelocity)); };
         piano.onRelease = [this] (int pitch) { processor.getCommandQueue().push (doc::UiCommand::keyOff (pitch)); };
 
@@ -656,6 +701,8 @@ namespace sl::ui::roll
         onEdit = nullptr;
         onPress = nullptr;
         onHint = nullptr;
+        onSpot = nullptr;
+        onShowBuild = nullptr;
         tools->setGhosts (nullptr);
         if (gestures->isDragging())
             gestures->pointerUp();
@@ -666,8 +713,7 @@ namespace sl::ui::roll
         vbar.removeListener (this);
         // nothing keeps sounding after the window closes
         piano.release();
-        for (const auto& o : pendingOffs)
-            processor.getCommandQueue().push (doc::UiCommand::auditionOff (o.pitch));
+        processor.hearStop();
     }
 
     juce::Component& RollView::getCanvas() noexcept
@@ -729,6 +775,8 @@ namespace sl::ui::roll
         next.snap = set.snap;
         next.readout = gestures->readout();
         next.box = gestures->box();
+        next.hover = state.hover;
+        next.tip = state.tip;
         next.divide = divide->isOpen() ? divide->count() : 0;
         next.liveTemplate = processor.getInstState().liveTemplate;
         next.decor = &decor;
@@ -762,6 +810,7 @@ namespace sl::ui::roll
             updateScrollBars();
             repaintAll();
             overlay = RollPainter (state).overlayBounds (visible());
+            updateHover();
             return;
         }
 
@@ -780,6 +829,7 @@ namespace sl::ui::roll
             for (const auto& r : now)
                 repaintRoll (r);
             overlay = std::move (now);
+            updateHover();   // the clip, the selection or the mode changed under the pointer
         }
     }
 
@@ -1065,15 +1115,6 @@ namespace sl::ui::roll
     //==============================================================================================
     // The mouse (R3): JUCE's events in, the gestures' calls out, then a refresh.
 
-    namespace
-    {
-        Mods modsOf (juce::ModifierKeys m) noexcept
-        {
-            // the prototype's e.shiftKey and e.ctrlKey || e.metaKey
-            return Mods { m.isShiftDown(), m.isCtrlDown() || m.isCommandDown() };
-        }
-    }
-
     void RollView::changed()
     {
         refresh();
@@ -1107,7 +1148,16 @@ namespace sl::ui::roll
                 return;
             }
         }
+        pointer = at;
+        pointerMods = modsOf (mods);
+        updateHover();      // the pointer's shape and the hint line say what this press takes, also with a key pressed since
+        setTip (std::nullopt);
         gestures->pointerDown (p.x, p.y, modsOf (mods), timeMs);
+        if (gestures->isDragging())
+        {
+            setHover ({});
+            startTimer (kTickMs);
+        }
         changed();
     }
 
@@ -1116,6 +1166,8 @@ namespace sl::ui::roll
         if (! gestures->isDragging())
             return;
         const auto p = getGeometry().toRoll ((double) at.x, (double) at.y);
+        pointer = at;
+        pointerMods = modsOf (mods);
         gestures->pointerMove (p.x, p.y, modsOf (mods));
         changed();
     }
@@ -1125,7 +1177,10 @@ namespace sl::ui::roll
         if (! gestures->isDragging())
             return;
         gestures->pointerUp();
+        stopTimer();
+        restedAt = juce::Time::getMillisecondCounterHiRes();
         changed();
+        updateHover();
     }
 
     void RollView::rightPress (juce::Point<float> at, double timeMs)
@@ -1154,6 +1209,8 @@ namespace sl::ui::roll
             release();
             closeMenu();
             cancelDivide();
+            hoverLeft();
+            processor.hearStop();
         }
     }
 
@@ -1479,6 +1536,18 @@ namespace sl::ui::roll
         return gone;
     }
 
+    void RollView::addNode()
+    {
+        gestures->addNodeInWidestGap();
+        changed();
+    }
+
+    void RollView::deleteNode()
+    {
+        gestures->deleteNode();
+        changed();
+    }
+
     void RollView::clearSelection()
     {
         // sl-ui.js Escape: the selection goes (and a menu, though Escape with a menu open only closes the menu:
@@ -1495,6 +1564,7 @@ namespace sl::ui::roll
         // sl-ui.js Clear all: the clip with no notes, one undo step, nothing selected
         model::Clip empty = *processor.getDocument().current();
         empty.notes.clear();
+        processor.hearStop();
         const auto out = processor.editClip ("Clear all", std::move (empty));
         if (out.refused)
             toast (juce::String::fromUTF8 (out.message.c_str()));
@@ -1577,40 +1647,103 @@ namespace sl::ui::roll
     }
 
     //==============================================================================================
-    // Auditions from the gestures (a new note, a note moved to another row).
+    // What is under the pointer (T1, 7.14 decisions 13, 14, 19 and 20).
 
-    void RollView::audition (int pitch)
+    void RollView::hoverAt (juce::Point<float> at, juce::ModifierKeys mods)
     {
-        processor.getCommandQueue().push (doc::UiCommand::auditionOn (pitch, kAuditionVelocity));
-        pendingOffs.push_back ({ pitch, juce::Time::getMillisecondCounterHiRes() + kAuditionMs });
-        if (! isTimerRunning())
-            startTimer (20);
+        pointer = at;
+        pointerMods = modsOf (mods);
+        restedAt = juce::Time::getMillisecondCounterHiRes();
+        if (state.tip && at.getDistanceFrom (tipAt) > 3.0f)
+            setTip (std::nullopt);
+        updateHover();
     }
 
-    void RollView::auditionOff (int pitch)
+    void RollView::hoverLeft()
     {
-        // a key still held on the piano keeps sounding (sl-ui.js: unless held)
-        if (piano.getPressed() != pitch)
-            processor.getCommandQueue().push (doc::UiCommand::auditionOff (pitch));
+        pointer.reset();
+        updateHover();
+    }
+
+    void RollView::updateHover()
+    {
+        if (gestures->isDragging())
+            return;   // the pointer keeps its shape and the hint its words while the button is down
+        Spot now;
+        if (pointer && ! divide->isOpen())
+        {
+            const auto p = getGeometry().toRoll ((double) pointer->x, (double) pointer->y);
+            now = gestures->spotAt (p.x, p.y, pointerMods);
+        }
+        canvas->setMouseCursor (cursorOf (gestures->pointerOf (now)));
+        const auto hint = juce::String::fromUTF8 (gestures->hintOf (now).c_str());
+        if (hint != spotHintShown)
+        {
+            spotHintShown = hint;
+            if (onSpot)
+                onSpot (hint);
+        }
+        const bool tips = ! gestures->tipOf (now).empty();
+        if (! tips && state.tip)
+            setTip (std::nullopt);
+        if (tips && ! state.tip && ! isTimerRunning())
+            startTimer (kTickMs);
+        setHover (std::move (now));
+    }
+
+    void RollView::setHover (Spot now)
+    {
+        const auto same = [] (const Spot& a, const Spot& b)
+        {
+            const bool dots = a.isHandle() || a.kind == SpotKind::curve;   // where the pointer is on a line changes nothing drawn
+            return a.kind == b.kind && a.id == b.id && a.k == b.k && a.selected == b.selected && a.link == b.link && a.box == b.box
+                && a.handles == b.handles && (! dots || (juce::exactlyEqual (a.at.x, b.at.x) && juce::exactlyEqual (a.at.y, b.at.y)));
+        };
+        if (same (now, state.hover))
+            return;
+        // on the same note only the ring or the ghost dot moves; else the whole note where it was and the one it is on now
+        const bool whole = now.id != state.hover.id || now.handles != state.hover.handles || now.box != state.hover.box
+                        || now.link != state.hover.link || now.selected != state.hover.selected;
+        for (const auto& r : RollPainter (state).hoverBounds (visible(), whole))
+            repaintRoll (r);
+        state.hover = std::move (now);
+        for (const auto& r : RollPainter (state).hoverBounds (visible(), whole))
+            repaintRoll (r);
+    }
+
+    void RollView::setTip (std::optional<Readout> tip)
+    {
+        const auto draw = [this]
+        {
+            if (const auto box = state.tip ? RollPainter (state).readoutBox (visible()) : std::nullopt)
+                repaintRoll (box->translated (getGeometry().scrollX(), getGeometry().scrollY()).expanded (2.0));
+        };
+        draw();
+        state.tip = std::move (tip);
+        draw();
     }
 
     void RollView::timerCallback()
     {
-        const double now = juce::Time::getMillisecondCounterHiRes();
-        for (auto it = pendingOffs.begin(); it != pendingOffs.end();)
+        // a drag: Ctrl without a move of the mouse, and a note that rests where it was not heard yet
+        if (gestures->isDragging())
         {
-            if (it->due <= now)
-            {
-                auditionOff (it->pitch);
-                it = pendingOffs.erase (it);
-            }
-            else
-            {
-                ++it;
-            }
+            gestures->tick();
+            return;
         }
-        if (pendingOffs.empty())
+        // a tip once the pointer has rested on an end, a node or a curve
+        const auto text = pointer && ! state.tip ? gestures->tipOf (state.hover) : std::string();
+        if (text.empty())
+        {
             stopTimer();
+            return;
+        }
+        if (juce::Time::getMillisecondCounterHiRes() - restedAt < kTipMs)
+            return;
+        const auto p = getGeometry().toRoll ((double) pointer->x, (double) pointer->y);
+        tipAt = *pointer;
+        setTip (Readout { p.x, p.y, text });
+        stopTimer();
     }
 
     //==============================================================================================

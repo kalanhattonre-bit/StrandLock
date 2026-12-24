@@ -11,10 +11,13 @@
 // sent to the engine through ClipDocument::apply with no undo step; when the gesture ends, commit (label) pushes one,
 // and a gesture that changed nothing pushes none (a drag that came back to where it started is put back exactly).
 //
-// The behaviour is sl-ui.js rollDown, rollMove, rollUp and openContextMenu, read line by line: the order of the hit
-// tests (slide handles, nodes, segment diamonds, end dots, Freehand, notes, empty space), the snap rules, the dead
-// zones (a note moves after 5 px or a row; a node after 3 px; an end dot bends after 0.4 row; a box after 4 px) and
-// the readouts in real units (model::formatLane through InspectorText). Message thread only.
+// The behaviour comes from sl-ui.js rollDown, rollMove, rollUp and openContextMenu, read line by line: the snap rules, the
+// dead zones (a note moves after 5 px or a row; a node after 3 px; an end bends after 0.4 row; a box after 4 px) and the
+// readouts in real units (model::formatLane through InspectorText). What a press takes is T1's (plan 7.14, decisions 13 to
+// 17): spotAt (RollSpot.h) says it, for the press and for everything the roll shows under the pointer. Message thread only.
+//
+// Hearing (T1, 7.14 decisions 1 to 5): the gestures decide when a note, a chord or a tone is heard and ask for it through
+// RollHost::hear. tick () does what must not wait for the mouse: Ctrl during a move, and the place a note rests at.
 //
 // Box select (M5 S1, BoxSelect.h): a drag on empty space draws a box that selects the notes it meets (Shift adds,
 // Ctrl toggles); with the Nodes switch on it picks the nodes of the selected notes inside it, and a drag on one picked
@@ -29,6 +32,7 @@
 
 #include "BoxSelect.h"
 #include "RollGeometry.h"
+#include "RollSpot.h"
 
 #include "core/Inst.h"
 #include "core/Lanes.h"
@@ -55,6 +59,17 @@ namespace sl::ui::roll
         bool ctrl = false;
     };
 
+    /** What the gestures let the person hear (the processor's hear... functions; a list in the tests). Any may be empty. */
+    struct RollHearing
+    {
+        std::function<void (const std::string& noteId)> note;    // this note from its start, as the song plays it
+        std::function<void (const std::string& noteId)> chord;   // every note that sounds where this one starts
+        std::function<void (double pitch, double velocity, bool again)> tone;   // a plain tone; again: a new start
+        std::function<void()> letGo;     // the button went up: a tone ends, a note plays on for a while
+        std::function<void()> stop;      // silence
+        std::function<bool()> playing;   // the song or Preview runs
+    };
+
     /** Where the gestures write: the document, and the undo history (the processor in the plugin; a ClipDocument and
         an EditHistory in the tests). */
     struct RollHost
@@ -65,14 +80,22 @@ namespace sl::ui::roll
             Returns false when nothing changed since the last step, so it adds none. */
         std::function<bool (const std::string& label)> commit;
 
-        /** Plays a pitch briefly (a new note, a note moved to another row). May be empty. */
-        std::function<void (int pitch)> audition;
+        /** What is heard (T1). */
+        RollHearing hear;
 
         /** A short message for the toast. May be empty. */
         std::function<void (const std::string& text)> toast;
 
         /** M8 W4: one more item for a note's right-click menu, under Delete: its words and what it does. May be empty. */
         std::function<std::pair<std::string, std::function<void()>> (const std::string& noteId)> noteItem = {};
+
+        /** The Build button pulses: a note was dragged in a mode where notes stay put. May be empty. */
+        std::function<void()> showBuild = {};
+
+        /** A clock in milliseconds for the hearing, and the modifier keys as they are now, also when the mouse rests
+            (juce::ModifierKeys::getCurrentModifiersRealtime). The tests have their own. */
+        std::function<double()> now = {};
+        std::function<Mods()> keys = {};
     };
 
     /** What the gestures read besides the document. */
@@ -141,6 +164,18 @@ namespace sl::ui::roll
         void pointerMove (double x, double y, Mods mods);
         void pointerUp();
 
+        /** While a button is held, about every 15 ms: Ctrl pressed or let go without a move of the mouse, and a note that rests
+            where it was not heard yet. */
+        void tick();
+
+        /** What is under a point and what a press there does (decision 13), with the switches as they are. */
+        Spot spotAt (double x, double y, Mods mods) const;
+
+        /** The spot's hint and tip (RollSpot.h's words for the mode shown now), and the pointer's shape. */
+        std::string hintOf (const Spot&) const;
+        std::string tipOf (const Spot&) const;
+        PointerShape pointerOf (const Spot&) const;
+
         /** True while a press is held (a drag in progress, or a click not yet let go). */
         bool isDragging() const noexcept { return drag.has_value(); }
 
@@ -198,6 +233,14 @@ namespace sl::ui::roll
 
             bool any() const noexcept { return nodes > 0 || notes > 0; }
         };
+
+        /** + Node (decision 18): a node on the curve of the primary note, in the middle of the widest gap between two nodes, and
+            it is the selected node; the sound stays as it is until it is dragged. In Build it goes to Pitch first. */
+        void addNodeInWidestGap();
+
+        /** Delete node: the selected node, when it is between the first and the last (canDeleteNode). */
+        void deleteNode();
+        bool canDeleteNode() const;
 
         /** Backspace and Delete: the picked nodes, else the selected node, else the selected notes; one undo step. A note's
             first and last node stay. */
@@ -258,12 +301,32 @@ namespace sl::ui::roll
         /** show, then one undo step called label; a refused edit pushes none. Returns whether a step was pushed. */
         bool setClipLabelled (model::Clip c, const std::string& label);
         void toast (const std::string& text) const;
-        void audition (double p) const;
         void showReadout (double x, double y, std::string text);
 
         bool pickNote (const model::Note& h, bool add);
-        void linkNotes (const model::Note& P, const model::Note& h);
+        std::string linkNotes (const model::Note& P, const model::Note& h);   // the id of the note that slides (or slid)
         void bandClick (const std::string& id, bool link, bool add);
+
+        double now() const { return host.now ? host.now() : 0.0; }
+        void hearNote (const std::string& id);
+        void hearEdit (const std::string& id);   // after an edit of one note: only while nothing plays
+        void hearPlace();                        // the moved note (or with Ctrl the chord) where it is now
+        void hearMoved (double p, double s);
+        void hearTone (double pitch, double velocity, bool shift);
+        void hearLetGo();
+        bool takeCtrl (bool down);               // true when Ctrl went down just now
+        void hearStop();
+        double timeIn (const model::Note& n, double x) const;
+        void selectForHandle (const model::Note& n, bool add);
+        double endPitch (const model::Note& n, const model::NodeList& pitch, bool start) const;
+        double lengthTo (const model::Note& n0, double endBeat) const;
+        double startTo (double endBeat, double startBeat) const;
+        void moveEnd (double x, double y, bool shift);
+        void moveStart (double x, double y, bool shift);
+        void moveNode (double x, double y, bool shift);
+        bool endMoved (double x, double y);
+        bool bendsEnds() const;
+        void hearEnd (const model::Note& n0, const std::optional<model::NodeList>& nd, bool start, bool shift);
         void addNodeAt (const model::Note& n, core::LaneId lane, double x, double y, bool onLine);
         void applyBox();
         void moveNodes (double x, double y, bool shift);
@@ -280,7 +343,9 @@ namespace sl::ui::roll
         // The gesture in progress (sl-ui.js drag).
         struct Drag
         {
-            enum class Type { gstart, gmid, node, seg, end, start, free, move, box, nodes };
+            enum class Type { gstart, gmid, node, seg, end, start, free, move, box, nodes,
+                              pull,     // on a lane's curve: 4 px make a node
+                              stay };   // a press that drags nothing (a note in a lane mode, a finished click)
             Type t = Type::box;
             std::string id;
             core::LaneId lane = core::LaneId::pitch;
@@ -303,13 +368,29 @@ namespace sl::ui::roll
             std::vector<std::string> ids;         // move: the notes moved, and where each started
             std::vector<std::pair<double, double>> orig;   // (s, p) per id
             int p0 = 0;
-            double lastP = 0.0;
             std::string hid;
             std::vector<double> arr;              // Freehand: 97 values across the note
             int li = -1;
             double lv = 0.0;
+            bool side = false;                    // end, start, an end node: the drag goes sideways too
+            bool click = false;                   // the press waits for the release to add the note or take it out
+            bool drags = false;                   // stay: a drag of it says that notes stay put here
+            std::optional<std::string> editId;    // stay: the note the press edited (heard at the release)
         };
         std::optional<Drag> drag;
+        void finish (const Drag& d);   // the release of it
+
+        // What this press has let the person hear (decisions 2 to 5).
+        struct Heard
+        {
+            bool any = false;                     // something was asked for: the release lets it go
+            bool ctrlUp = false, chord = false;   // Ctrl has been up since the press; it is down now and plays the chord
+            bool waits = false;                   // the note stands at a place not heard yet
+            double at = -1e12;                    // when the last note or chord was asked for
+            double p = 0.0, s = 0.0;              // the place it was asked for at
+            std::optional<double> tone;           // the pitch of the tone that sounds
+        };
+        Heard heard;
 
         struct Tap
         {

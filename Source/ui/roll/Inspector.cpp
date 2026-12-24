@@ -147,6 +147,14 @@ namespace sl::ui::roll
         boxWidth = juce::jmax (24, width);
     }
 
+    void InspectorField::setUnitShown (bool shouldShow)
+    {
+        if (shouldShow == unitShown)
+            return;
+        unitShown = shouldShow;
+        repaint();
+    }
+
     int InspectorField::captionWidth() const
     {
         return caption.isEmpty() ? 0 : (int) std::ceil (Theme::textWidth (captionFont(), caption.toUpperCase())) + 2;
@@ -154,7 +162,7 @@ namespace sl::ui::roll
 
     int InspectorField::unitWidth() const
     {
-        return unit.isEmpty() ? 0 : (int) std::ceil (Theme::textWidth (unitFont(), unit)) + 2;
+        return unit.isEmpty() || ! unitShown ? 0 : (int) std::ceil (Theme::textWidth (unitFont(), unit)) + 2;
     }
 
     int InspectorField::preferredWidth() const
@@ -237,7 +245,7 @@ namespace sl::ui::roll
         outline.addRoundedRectangle (r, Theme::corner);
         g.strokePath (outline, juce::PathStrokeType (box->isBeingEdited() ? 1.5f : 1.0f));
 
-        if (unit.isNotEmpty())
+        if (unit.isNotEmpty() && unitShown)
         {
             g.setColour (theme (Tok::dim).withMultipliedAlpha (alpha));
             g.setFont (unitFont());
@@ -256,8 +264,16 @@ namespace sl::ui::roll
           velocity (t, "Velocity", {}, "1 to 127. With several notes selected they all get this velocity."),
           nodeTime (t, "at", "beats in", "How far into the note the node sits, in beats (or a note value such as 1/16)"),
           nodeValue (t, "value", {}, "Type the value in real units, e.g. +3 st, -6 dB, 2.4 kHz, 0.5x backwards, 3 heads"),
-          emptyText ("Select a note: its start, length, pitch and velocity show here, and you can type new ones.")
+          emptyText ("Select a note: its start, length, pitch and velocity show here, and you can type new ones."),
+          addNode (t, "+ Node"),
+          deleteNode (t, "Delete node")
     {
+        addNode.setTooltip ("Adds a node in the middle of the widest gap. The sound stays as it is until you drag it. In Build it adds a Pitch node.");
+        deleteNode.setTooltip ("Deletes the selected node (Backspace does it too). The first and last nodes stay.");
+        addNode.onClick = [this] { if (onAddNode) onAddNode(); };
+        deleteNode.onClick = [this] { if (onDeleteNode) onDeleteNode(); };
+        addChildComponent (addNode);
+        addChildComponent (deleteNode);
         start.onCommit = [this] (const juce::String& s) { commitStart (s); };
         length.onCommit = [this] (const juce::String& s) { commitLength (s); };
         pitch.onCommit = [this] (const juce::String& s) { commitPitch (s); };
@@ -389,6 +405,9 @@ namespace sl::ui::roll
 
         for (auto* f : { &start, &length, &pitch, &velocity })
             f->setVisible (note);
+        addNode.setVisible (note);
+        deleteNode.setVisible (note);
+        deleteNode.setEnabled (note && canDeleteNode && canDeleteNode());
         nodeTime.setVisible (hasTime);
         nodeValue.setVisible (node);
 
@@ -450,13 +469,23 @@ namespace sl::ui::roll
         nodeValue.setBoxWidth ((int) core::jsRound (w));
     }
 
+    int Inspector::buttonsWidth() const
+    {
+        return addNode.preferredWidth() + 6 + deleteNode.preferredWidth();
+    }
+
     int Inspector::preferredWidth() const
     {
         if (! hasNote)
             return (int) std::ceil (Theme::textWidth (Theme::px (12.0f), emptyText)) + 4;
+        return fieldsWidth() + fieldGap + buttonsWidth();
+    }
+
+    int Inspector::fieldsWidth() const
+    {
         int w = start.preferredWidth() + length.preferredWidth() + pitch.preferredWidth() + velocity.preferredWidth() + 3 * fieldGap;
         if (hasNode)
-            w += fieldGap + 1 + 8 + (int) std::ceil (Theme::textWidth (captionFont(), nodeCaption.toUpperCase())) + 2 + fieldGap
+            w += fieldGap + 1 + 8 + (showCaption ? (int) std::ceil (Theme::textWidth (captionFont(), nodeCaption.toUpperCase())) + 2 + fieldGap : 0)
                + (hasTime ? nodeTime.preferredWidth() + fieldGap : 0) + nodeValue.preferredWidth();
         return w;
     }
@@ -474,14 +503,31 @@ namespace sl::ui::roll
         nodeLineX = -1;
         if (! hasNote)
             return;
-        // On a short line (a narrow window) the small boxes give way first, down to 52 px, then the value box.
+        // T1: the two node buttons keep their place at the right end, whatever else shows
+        const int buttonHeight = InspectorField::boxHeight, buttonY = (h - buttonHeight) / 2;
+        deleteNode.setBounds (getWidth() - deleteNode.preferredWidth(), buttonY, deleteNode.preferredWidth(), buttonHeight);
+        addNode.setBounds (deleteNode.getX() - 6 - addNode.preferredWidth(), buttonY, addNode.preferredWidth(), buttonHeight);
+        const int right = addNode.getX() - fieldGap;
+
+        // On a short line (a narrow window) the units and the node part's caption give way first, then the small boxes, down
+        // to 52 px, then the value box.
         InspectorField* const boxes[] = { &start, &length, &pitch, &velocity, &nodeTime };
         const int count = hasTime ? 5 : 4;
         for (int i = 0; i < count; ++i)
             boxes[i]->setBoxWidth (kMinValueBox);
         if (hasNode)
             fitValueBox();
-        if (const int over = preferredWidth() - getWidth(); over > 0)
+        showCaption = true;
+        length.setUnitShown (true);
+        nodeTime.setUnitShown (true);
+        if (fieldsWidth() > right)
+        {
+            length.setUnitShown (false);
+            nodeTime.setUnitShown (false);
+        }
+        if (fieldsWidth() > right)
+            showCaption = false;
+        if (const int over = fieldsWidth() - right; over > 0)
         {
             const int each = std::min (kMinValueBox - kMinSmallBox, (over + count - 1) / count);
             for (int i = 0; i < count; ++i)
@@ -496,11 +542,11 @@ namespace sl::ui::roll
         nodeLineX = x;
         x += 1 + 8;
         nodeCaptionX = x;
-        nodeCaptionWidth = (int) std::ceil (Theme::textWidth (captionFont(), nodeCaption.toUpperCase())) + 2;
-        x += nodeCaptionWidth + fieldGap;
+        nodeCaptionWidth = showCaption ? (int) std::ceil (Theme::textWidth (captionFont(), nodeCaption.toUpperCase())) + 2 : 0;
+        x += showCaption ? nodeCaptionWidth + fieldGap : 0;
         if (hasTime)
             place (nodeTime);
-        const int room = getWidth() - x - (nodeValue.preferredWidth() - nodeValue.getBoxWidth());
+        const int room = right - x - (nodeValue.preferredWidth() - nodeValue.getBoxWidth());
         if (room < nodeValue.getBoxWidth())
             nodeValue.setBoxWidth (juce::jmax (40, room));
         place (nodeValue);
@@ -526,8 +572,9 @@ namespace sl::ui::roll
             g.fillRect (nodeLineX, (getHeight() - InspectorField::boxHeight) / 2, 1, InspectorField::boxHeight);
             g.setColour (theme (Tok::dim));
             g.setFont (captionFont());
-            g.drawText (nodeCaption.toUpperCase(), juce::Rectangle<int> (nodeCaptionX, 0, nodeCaptionWidth, getHeight()),
-                        juce::Justification::centredLeft, false);
+            if (showCaption)
+                g.drawText (nodeCaption.toUpperCase(), juce::Rectangle<int> (nodeCaptionX, 0, nodeCaptionWidth, getHeight()),
+                            juce::Justification::centredLeft, false);
         }
     }
 

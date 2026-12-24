@@ -28,6 +28,7 @@
 #include "ui/Controls.h"
 #include "ui/DiagnosticsPage.h"
 #include "ui/HintBar.h"
+#include "ui/PulseRing.h"
 #include "ui/KeyRouter.h"
 #include "ui/SoundBanner.h"
 #include "ui/Toast.h"
@@ -283,6 +284,7 @@ namespace sl::ui
 
         // Mode bar and selection row.
         FlatButton buildButton, nodesButton;
+        PulseRing buildPulse;   // T1: shows Build when a note is dragged where notes stay put
         std::vector<std::unique_ptr<LaneWrap>> laneWraps;   // modes 2 .. 10
         std::vector<std::unique_ptr<FlatButton>> subChips;  // Travel, Heads, Grain, Refresh
         std::unique_ptr<SampleGroup> sampleGroup;           // mode 8's wrap with the four chips

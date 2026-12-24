@@ -58,8 +58,8 @@ namespace sl::ui
         }
         else if (mode <= 1 || ! lane.has_value())
         {
-            t = "BUILD (1): double-click empty space = new note" + kDot + "drag a note to move it" + kDot
-              + "drag its end dots sideways (length) or up/down (bend)" + kDot + kFilledDiamond + " slide handles" + kDot
+            t = "BUILD (1): double-click empty space = new note" + kDot + "click a note to hear it, drag it to move it" + kDot
+              + "drag its ends sideways (length) or up/down (bend)" + kDot + kFilledDiamond + " slide handles" + kDot
               + "Shift+click a 2nd note = slide into it" + kDot + "drag on empty space = box select (Shift adds, Ctrl toggles)" + kDot
               + "mouse wheel over a selected note = divide it" + kDot + "right-click = menu";
         }
@@ -88,8 +88,8 @@ namespace sl::ui
                     extra = kDot + "the middle = centre, up = right, down = left; nodes snap to the centre (hold Shift for free)";
                 else if (*lane == core::LaneId::pitch)
                     extra = kDot + "nodes snap to semitones (hold Shift for free)" + kDot + kFilledDiamond + " slide handles";
-                t = title + ": notes are locked, only " + name + " changes" + kDot + "click a note to select it" + kDot + "drag "
-                  + kNodeDot + " nodes" + kDot + "double-click the line = add a node" + kDot + "double-click a node = delete" + kDot
+                t = title + ": notes stay put, only " + name + " changes" + kDot + "pull the curve = add a node" + kDot + "drag "
+                  + kNodeDot + " nodes" + kDot + "double-click a node = delete" + kDot
                   + "drag the small " + kHollowDiamond + " in a segment = curve it (it fills in), double-click a filled " + kFilledDiamond
                   + " = straighten" + kDot + kSmallDown + " on the lane button = shapes for every selected note" + extra;
             }
@@ -261,6 +261,19 @@ namespace sl::ui
         repaint();
     }
 
+    void HintBar::setSpot (const juce::String& text)
+    {
+        if (text == spot)
+            return;
+        spot = text;
+        repaint();
+    }
+
+    bool HintBar::isSpotWhole() const
+    {
+        return Theme::textWidth (hintFont(), spot) <= (float) hintArea().getWidth();
+    }
+
     void HintBar::setTryThis (const juce::String& text)
     {
         if (text == tryThis)
@@ -275,7 +288,9 @@ namespace sl::ui
         if (tryThis.isEmpty())
             return r.withWidth (0).withX (r.getRight());
         const float want = Theme::textWidth (tryFont(), kTryLabel) + Theme::textWidth (hintFont(), tryThis);
-        const int w = juce::jmin ((int) std::ceil (want) + 2, r.getWidth() / 2);
+        int w = juce::jmin ((int) std::ceil (want) + 2, r.getWidth() / 2);
+        if (spot.isNotEmpty())
+            w = juce::jlimit (0, w, r.getWidth() - (int) std::ceil (Theme::textWidth (hintFont(), spot)) - 14);
         return r.withLeft (r.getRight() - w);
     }
 
@@ -294,9 +309,10 @@ namespace sl::ui
     void HintBar::paint (juce::Graphics& g)
     {
         // the mode's hint, dim, cut with an ellipsis when it does not fit (shell.html #hint)
-        g.setColour (theme (Tok::dim));
+        // or, brighter, what the pointer is on in the roll
+        g.setColour (theme (spot.isEmpty() ? Tok::dim : Tok::txt));
         g.setFont (hintFont());
-        g.drawText (hint, hintArea(), juce::Justification::centredLeft, true);
+        g.drawText (spot.isEmpty() ? hint : spot, hintArea(), juce::Justification::centredLeft, true);
 
         // "Try this:" in the accent, then its text (shell.html #tryThis)
         auto t = tryArea();

@@ -15,7 +15,7 @@
 //
 // The first view centres on the notes (the prototype's first open) unless the project saved another one (UIST's
 // zoom and scroll); every zoom or scroll is written back to UIST. Nothing here runs on the audio thread: the
-// piano's auditions go through the CommandQueue, and edits through the document. Message thread only.
+// piano's keys go through the CommandQueue, what the gestures let hear through the processor's hear... functions, and edits through the document. Message thread only.
 //
 // The live roll (R3): the canvas's mouse handlers turn JUCE's events into the gestures' presses, moves and releases
 // in roll pixels (a right press opens the right-click menu), with the event's own time so double-clicks are the
@@ -108,6 +108,12 @@ namespace sl::ui::roll
             switches): MainView updates the selection row, the inspector, the hint and the Undo buttons. */
         std::function<void()> onEdit;
 
+        /** What is under the pointer and what it does, for the hint line (empty: the mode's own line). */
+        std::function<void (const juce::String&)> onSpot;
+
+        /** A note was dragged in a mode where notes stay put: the Build button pulses (MainView). */
+        std::function<void()> onShowBuild;
+
         /** Called when a press reaches the roll, before the gestures see it (MainView ends any typing). */
         std::function<void()> onPress;
 
@@ -127,6 +133,15 @@ namespace sl::ui::roll
         /** A right press: the note there is selected, and the right-click menu opens. */
         void rightPress (juce::Point<float> at, double timeMs);
 
+        /** The mouse moved with no button down, or left the roll; Shift or Ctrl changed while it rested. */
+        void hoverAt (juce::Point<float> at, juce::ModifierKeys mods);
+        void hoverLeft();
+        void hoverMods (juce::ModifierKeys mods)
+        {
+            if (pointer)
+                hoverAt (*pointer, mods);
+        }
+
         //==========================================================================================
         // Commands: the buttons, the keys and the menu. Each one refreshes and calls onEdit.
 
@@ -140,6 +155,8 @@ namespace sl::ui::roll
         /** Backspace and Delete (T1): the picked nodes, else the selected node, else the selected notes. The answer is for
             the caller's toast. */
         RollGestures::Deleted deleteChosen();
+        void addNode();            // + Node and Delete node (T1, the inspector row's buttons)
+        void deleteNode();
         void clearSelection();     // Escape
         void clearAll();           // every note goes, one undo step
         void copyLanes();
@@ -329,8 +346,9 @@ namespace sl::ui::roll
         void viewChanged();
         void saveView();
         void updateScrollBars();
-        void audition (int pitch);
-        void auditionOff (int pitch);
+        void updateHover();
+        void setHover (Spot now);
+        void setTip (std::optional<Readout> tip);
         void scrollBarMoved (juce::ScrollBar*, double newRangeStart) override;
         void timerCallback() override;
 
@@ -402,13 +420,12 @@ namespace sl::ui::roll
         std::vector<std::function<void()>> ownMenuActions;   // its items' actions
         std::vector<GhostPreview::Make> ownMenuHovers;       // and their ghosts
 
-        // auditions in flight: a note played by a gesture stops 220 ms later (sl-ui.js audition)
-        struct PendingOff
-        {
-            int pitch = 60;
-            double due = 0.0;
-        };
-        std::vector<PendingOff> pendingOffs;
+        // T1: the pointer over the canvas (nothing: elsewhere), when it last moved, and the tip where it rests
+        std::optional<juce::Point<float>> pointer;
+        Mods pointerMods;
+        double restedAt = 0.0;
+        juce::Point<float> tipAt;
+        juce::String spotHintShown;
 
         std::unique_ptr<MenuPanel> menuPanel;   // last, so it goes first
 

@@ -53,6 +53,8 @@ namespace sl::ui::roll
         NoteDecor* decor = nullptr;              // the notes' chevrons and thumbnails (M6); null = none drawn
         std::uint64_t decorKey = 0;              // NoteDecor::key of the instrument: what every note's decorations read
         std::optional<Readout> readout;          // the live readout beside the pointer (roll pixels)
+        std::optional<Readout> tip;              // T1: a few words where the pointer has rested (never beside a readout)
+        Spot hover;                              // T1: what is under the pointer while no button is down (RollSpot.h)
         std::optional<RollGestures::Box> box;    // a box being dragged (roll pixels): it selects notes or picks nodes
         int divide = 0;                          // the open Divide preview's count (M8.5): the selected notes show their cuts; 0 = none
         std::string liveTemplate;                // the note live keys follow (M8 W4): it wears a LIVE tag; empty = none
@@ -135,6 +137,15 @@ namespace sl::ui::roll
         /** The ghost's slide links, in the clip's note order (none without a ghost). */
         std::vector<GhostLink> ghostLinks() const;
 
+        /** What the pointer is on (T1, 7.14 decisions 14, 17 and 19): the note's line and ends stand out, its handles show
+            (fainter than a selected note's), the handle under the pointer wears a ring, and on a curve a ghost dot shows
+            where a pull puts the node. */
+        void paintHover (juce::Graphics&) const;
+
+        /** Where paintHover and the tip draw (roll pixels). whole: the note and all its handles; else only the ring or the
+            dot at the pointer, which is all that changes while the pointer stays on one note. */
+        std::vector<juce::Rectangle<double>> hoverBounds (juce::Rectangle<double> visible, bool whole) const;
+
         /** The readout box, with the Graphics at the view's origin (visible: the view in roll pixels). */
         void paintReadout (juce::Graphics&, juce::Rectangle<double> visible) const;
 
@@ -180,6 +191,9 @@ namespace sl::ui::roll
         void paintDivide (juce::Graphics&) const;
         void paintLinks (juce::Graphics&) const;
         void paintHandles (juce::Graphics&) const;
+        void paintNodes (juce::Graphics&, const model::Note&, core::LaneId, float strength) const;
+        void paintSegments (juce::Graphics&, const model::Note&, core::LaneId, float strength) const;
+        void paintSlideHandles (juce::Graphics&, const model::Note&, float strength) const;
         void paintGhost (juce::Graphics&) const;
         void paintBox (juce::Graphics&) const;
         void paintLiveTag (juce::Graphics&) const;

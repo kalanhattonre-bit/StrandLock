@@ -37,9 +37,8 @@ namespace sl::ui::roll
         if (st.mode != 1 || st.selected.empty() || g.isDragging())
             return false;
         g.sync();
-        const auto c = tools.clip();
-        const auto hit = g.geometry().hitNote (*c, st, x, y);
-        return hit != nullptr && st.isSelected (hit->id);
+        const auto spot = g.spotAt (x, y, {});
+        return ! spot.id.empty() && st.isSelected (spot.id);
     }
 
     void DivideGesture::openAt()

@@ -44,6 +44,14 @@ namespace sl::ui
         void setHint (const juce::String& hint);
         const juce::String& getHint() const noexcept { return hint; }
 
+        /** What is under the pointer in the roll and what it does (T1, plan 7.14 decision 20), in the hint's place; empty: the
+            hint again. It is always shown whole: "Try this" gives way where both do not fit. */
+        void setSpot (const juce::String& text);
+        const juce::String& getSpot() const noexcept { return spot; }
+
+        /** True when the spot's words fit on the line at this width. */
+        bool isSpotWhole() const;
+
         /** The right-hand text after "Try this: ". */
         void setTryThis (const juce::String& text);
         const juce::String& getTryThis() const noexcept { return tryThis; }
@@ -98,7 +106,7 @@ namespace sl::ui
         void updateHover();
 
         const Theme& theme;
-        juce::String hint, tryThis;
+        juce::String hint, tryThis, spot;
         juce::String help;           // a control's text while the mouse is on it
         bool hintShown = false;      // the mouse is on a hint that is cut: the whole hint shows
         bool tryShown = false;       // the mouse is on a suggestion that is cut: the whole suggestion shows

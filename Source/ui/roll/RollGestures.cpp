@@ -25,6 +25,9 @@ namespace sl::ui::roll
         constexpr int kWhatNode = 0, kWhatSeg = 1, kWhatNote = 2, kWhatEmpty = 3;
         constexpr double kDoubleMs = 320.0, kDoublePixels = 22.0;
 
+        constexpr double kHearEveryMs = 120.0;   // a note dragged sideways starts at most once in this time (7.14 decision 2)
+        constexpr double kSideways = 8.0;        // an end goes sideways from here on, however crooked the pull (decision 15)
+
         // The middle dot of the readouts (U+00B7), written as UTF-8 so the source stays ASCII.
         const std::string kDot = "\xc2\xb7";
 
@@ -50,6 +53,85 @@ namespace sl::ui::roll
                 if (n->id == id)
                     return n.get();
             return nullptr;
+        }
+
+        /** The nodes a deletion means: the picked ones, else the selected one, on notes that are selected. */
+        std::vector<doc::NodePick> chosenNodes (const doc::RollState& st)
+        {
+            const auto lane = st.activeLane();
+            if (! lane)
+                return {};
+            if (st.pickCount() > 0)
+                return st.picks;
+            if (st.activeNode && st.activeNode->lane == *lane && st.isSelected (st.activeNode->id))
+            {
+                doc::NodePick one;
+                one.id = st.activeNode->id;
+                one.ks.push_back (st.activeNode->k);
+                return { one };
+            }
+            return {};
+        }
+
+        /** The furthest two lists of nodes are from each other, over the whole note. */
+        double furthest (const model::NodeList& a, const model::NodeList& b)
+        {
+            const auto va = model::sampleNodes (a, 513), vb = model::sampleNodes (b, 513);
+            double d = 0.0;
+            for (std::size_t i = 0; i < va.size() && i < vb.size(); ++i)
+                d = std::max (d, std::abs ((double) va[i] - (double) vb[i]));
+            return d;
+        }
+
+        /** The list with one node more, on its curve at t, and the new node's place; the curve stays as it was. A straight, a
+            stepped and a bent piece split exactly. A smooth one takes the shape that comes nearest, and where that would be
+            heard (over 0.002 of the lane) it is cut there as Divide cuts it. */
+        std::pair<model::NodeList, int> withNodeAt (const model::NodeList& src, double t)
+        {
+            std::size_t k = 1;
+            while (k + 1 < src.size() && src[k].t <= t)
+                ++k;
+            const model::Node& A = src[k - 1];
+            const double v = clampD (model::evalNodes (src, t), 0.0, 1.0);
+            const double f = (t - A.t) / std::max (1e-9, src[k].t - A.t);
+            const auto split = [&] (model::NodeShape shape, double bendA, double bendB)
+            {
+                model::NodeList nd = src;
+                nd[k - 1].shape = shape;
+                nd[k - 1].bend = bendA;
+                nd.insert (nd.begin() + (std::ptrdiff_t) k, model::mkNode (t, v, shape, bendB));
+                return nd;
+            };
+            if (A.shape == model::NodeShape::bend)
+                return { split (A.shape, A.bend * f, A.bend * (1.0 - f)), (int) k };
+            model::NodeList best = split (A.shape, A.bend, 0.0);
+            if (A.shape != model::NodeShape::smooth)
+                return { best, (int) k };
+            double off = furthest (src, best);
+            if (auto straight = split (model::NodeShape::linear, 0.0, 0.0); furthest (src, straight) < off)
+            {
+                off = furthest (src, straight);
+                best = std::move (straight);
+            }
+            if (off <= 0.002)
+                return { best, (int) k };
+            model::NodeList cut = model::sliceNodes (src, 0.0, t);
+            const model::NodeList right = model::sliceNodes (src, t, 1.0);
+            if (cut.size() < 2 || right.size() < 2)
+                return { best, (int) k };
+            for (auto& q : cut)
+                q.t *= t;
+            cut.pop_back();
+            const int at = (int) cut.size();
+            for (auto q : right)
+            {
+                q.t = t + q.t * (1.0 - t);
+                cut.push_back (q);
+            }
+            cut.back().t = 1.0;
+            if (cut.size() > (std::size_t) model::kMaxNodes || furthest (src, cut) >= off)
+                return { best, (int) k };
+            return { cut, at };
         }
 
         /** "1 note", "3 notes". */
@@ -270,10 +352,114 @@ namespace sl::ui::roll
             host.toast (text);
     }
 
-    void RollGestures::audition (double p) const
+    //==============================================================================================
+    // What is heard (T1, plan 7.14 decisions 1 to 5).
+
+    void RollGestures::hearNote (const std::string& id)
     {
-        if (host.audition && std::isfinite (p))
-            host.audition ((int) p);
+        if (id.empty() || ! host.hear.note)
+            return;
+        host.hear.note (id);
+        heard.any = true;
+        heard.waits = false;
+        heard.tone.reset();
+        heard.at = now();
+        if (const auto n = noteById (id))
+        {
+            heard.p = n->p;
+            heard.s = n->s;
+        }
+    }
+
+    void RollGestures::hearEdit (const std::string& id)
+    {
+        if (host.hear.playing && host.hear.playing())
+            return;
+        hearNote (id);
+    }
+
+    void RollGestures::hearPlace()
+    {
+        if (! drag)
+            return;
+        const auto n = noteById (drag->hid);
+        if (n == nullptr)
+            return;
+        if (! heard.chord)
+        {
+            hearNote (n->id);
+            return;
+        }
+        if (host.hear.chord)
+            host.hear.chord (n->id);
+        heard.any = true;
+        heard.waits = false;
+        heard.at = now();
+        heard.p = n->p;
+        heard.s = n->s;
+    }
+
+    void RollGestures::hearMoved (double p, double s)
+    {
+        const bool row = std::abs (p - heard.p) > 1e-9, place = std::abs (s - heard.s) > 1e-9;
+        if (! row && ! place)
+            heard.waits = false;   // back where it was heard
+        else if (row || now() - heard.at >= kHearEveryMs)
+            hearPlace();
+        else
+            heard.waits = true;   // tick () plays it once the time has passed, wherever the note is then
+    }
+
+    bool RollGestures::takeCtrl (bool down)
+    {
+        if (! down)
+        {
+            heard.ctrlUp = true;
+            heard.chord = false;
+            return false;
+        }
+        if (! heard.ctrlUp || heard.chord)
+            return false;
+        heard.chord = true;
+        return true;
+    }
+
+    void RollGestures::tick()
+    {
+        if (! drag || drag->t != Drag::Type::move)
+            return;
+        const bool chordNow = host.keys && takeCtrl (host.keys().ctrl);
+        if (chordNow || (heard.waits && now() - heard.at >= kHearEveryMs))
+            hearPlace();
+    }
+
+    void RollGestures::hearTone (double pitch, double velocity, bool shift)
+    {
+        if (! std::isfinite (pitch) || ! host.hear.tone)
+            return;
+        if (heard.tone && std::abs (*heard.tone - pitch) < 1e-6)
+            return;
+        // a new start at every new semitone; with Shift (and between the semitones on a Free grid) the tone follows
+        const bool again = ! heard.tone || (! shift && std::abs (core::jsRound (*heard.tone) - core::jsRound (pitch)) > 0.5);
+        heard.tone = pitch;
+        heard.any = true;
+        host.hear.tone (pitch, velocity, again);
+    }
+
+    void RollGestures::hearLetGo()
+    {
+        if (heard.any && host.hear.letGo)
+            host.hear.letGo();
+        heard = Heard {};
+    }
+
+    void RollGestures::hearStop()
+    {
+        if (host.hear.stop)
+            host.hear.stop();
+        heard.any = false;
+        heard.waits = false;
+        heard.tone.reset();
     }
 
     void RollGestures::showReadout (double x, double y, std::string text)
@@ -294,303 +480,290 @@ namespace sl::ui::roll
     }
 
     //==============================================================================================
-    // A press (sl-ui.js rollDown), in its order: 1 the slide handles of the primary note, 2 a node of the active lane
-    // (3 a segment's diamond), 4 the end dots of the selected notes in Build, 5 Freehand, 6 a note, 7 empty space.
+    // A press: spotAt says what it takes (sl-ui.js rollDown's gestures, in T1's order, 7.14 decision 13).
 
-    void RollGestures::pointerDown (double x, double y, Mods mods, double now)
+    void RollGestures::selectForHandle (const model::Note& n, bool add)
+    {
+        const doc::RollState st = roll();
+        if (st.isSelected (n.id))
+        {
+            if (st.primary != n.id)
+                host.doc.setPrimary (n.id);
+            return;
+        }
+        auto ids = add ? st.selected : std::vector<std::string>();
+        ids.push_back (n.id);
+        host.doc.setSelection (std::move (ids), n.id);
+    }
+
+    void RollGestures::pointerDown (double x, double y, Mods mods, double timeMs)
     {
         sync();
         drag.reset();
+        heard = Heard {};
+        heard.ctrlUp = ! mods.ctrl;
         const model::ClipPtr c = clip();
         const doc::RollState st = roll();
-        const double bw = geo.beatWidth();
-        const double b = x / bw;
         const auto AL = st.activeLane();
         const model::NotePtr P = primaryNote();
         const bool addMode = set.multi || mods.ctrl;
-        const bool linkMode = (mods.shift || linkArm) && (st.mode == 1 || isPitch (AL));
+        const Spot spot = spotAt (x, y, mods);
+        const model::NotePtr h = noteById (spot.id);
 
-        // 1. the slide handles of the primary note
-        if (P != nullptr && ! set.free && (st.mode == 1 || isPitch (AL)))
+        const auto begin = [&] (Drag::Type type, const std::string& id)
         {
-            if (const auto gh = geo.glideHandles (*P))
-            {
-                if (dist (x, y, gh->start) < kGlideHandleHit)
-                {
-                    Drag d;
-                    d.t = Drag::Type::gstart;
-                    d.id = P->id;
-                    d.clip0 = c;
-                    drag = std::move (d);
-                    return;
-                }
-                if (dist (x, y, gh->mid) < kGlideHandleHit)
-                {
-                    Drag d;
-                    d.t = Drag::Type::gmid;
-                    d.id = P->id;
-                    d.clip0 = c;
-                    d.y0 = y;
-                    d.c0 = std::isnan (P->gc) || P->gc == 0.0 ? 0.0 : P->gc;
-                    d.d = gh->glide.d;
-                    drag = std::move (d);
-                    return;
-                }
-            }
-        }
-
-        // 2. a node of the active lane, and 3. a segment's diamond
-        if (AL && ! set.free)
-        {
-            if (const auto h = geo.hitNode (*c, st, x, y, *AL))
-            {
-                const model::Note& n = *h->note;
-                const model::NodeList nd = model::noteLane (n, *AL);
-                if (isDouble (x, y, kWhatNode, now))
-                {
-                    if (h->k > 0 && h->k < (int) nd.size() - 1)
-                    {
-                        // the picks after the deleted node move down one place, so they stay on the same nodes
-                        std::vector<int> moved;
-                        if (const auto* pk = st.picksOf (n.id))
-                            for (const int q : pk->ks)
-                                if (q != h->k)
-                                    moved.push_back (q > h->k ? q - 1 : q);
-                        model::NodeList cut = nd;
-                        cut.erase (cut.begin() + h->k);
-                        host.doc.setActiveNode (std::nullopt);
-                        setClipLabelled (model::setLaneNodes (*c, n.id, *AL, cut), "Delete node");
-                        if (! moved.empty())
-                            host.doc.setNotePicks (n.id, std::move (moved), (int) nd.size() - 1);
-                    }
-                    else
-                    {
-                        toast ("The first and last nodes stay: drag them up or down");
-                    }
-                    return;
-                }
-                // the Nodes switch: a press on one of several picked nodes drags them all together
-                const auto* ks = st.picksOf (n.id);
-                if (set.nodes && ks != nullptr && ks->has (h->k) && st.pickCount() > 1)
-                {
-                    Drag d;
-                    d.t = Drag::Type::nodes;
-                    d.x0 = x;
-                    d.y0 = y;
-                    d.clip0 = c;
-                    d.lane = *AL;
-                    d.baseNodes = st.picks;
-                    d.label = "Move nodes";
-                    drag = std::move (d);
-                    return;
-                }
-                if (st.primary != n.id)
-                    host.doc.setPrimary (n.id);
-                host.doc.setActiveNode (doc::ActiveNode { n.id, *AL, h->k, 0 });
-                // the node keeps its distance to the pointer, and it moves only once the mouse has moved 3 px
-                const Point hp = geo.nodeXY (n, *AL, h->k);
-                Drag d;
-                d.t = Drag::Type::node;
-                d.id = n.id;
-                d.lane = *AL;
-                d.k = h->k;
-                d.nodes0 = nd;
-                d.clip0 = c;
-                d.label = "Move node";
-                d.x0 = x;
-                d.y0 = y;
-                d.hasDeadZone = true;
-                d.gx = x - hp.x;
-                d.gy = y - hp.y;
-                drag = std::move (d);
-                showReadout (x, y, laneReadout (*AL, nd[(std::size_t) h->k].v, formatCtx (&n)));
-                return;
-            }
-            // with nodes picked under the Nodes switch the segment diamonds are hidden, and take no press
-            if (P != nullptr && ! (set.nodes && ! st.picks.empty()))
-            {
-                const int k = geo.hitSeg (*P, x, y, *AL);
-                if (k >= 0)
-                {
-                    const model::NodeList nd = model::noteLane (*P, *AL);
-                    const auto& q = nd[(std::size_t) k];
-                    const bool bent = q.shape == model::NodeShape::bend && std::abs (q.bend) > 1e-3;
-                    if (isDouble (x, y, kWhatSeg, now))
-                    {
-                        // a curved segment straightens; on a straight one the double-click adds a node there
-                        if (! bent)
-                        {
-                            addNodeAt (*P, *AL, x, y, true);
-                            return;
-                        }
-                        model::NodeList nn = nd;
-                        nn[(std::size_t) k].shape = model::NodeShape::linear;
-                        nn[(std::size_t) k].bend = 0.0;
-                        setClipLabelled (model::setLaneNodes (*c, P->id, *AL, nn), "Straighten segment");
-                        return;
-                    }
-                    Drag d;
-                    d.t = Drag::Type::seg;
-                    d.id = P->id;
-                    d.lane = *AL;
-                    d.k = k;
-                    d.nodes0 = nd;
-                    d.clip0 = c;
-                    d.y0 = y;
-                    d.b0 = q.shape == model::NodeShape::bend ? q.bend : 0.0;
-                    drag = std::move (d);
-                    return;
-                }
-            }
-        }
-
-        // 4. Build: the end dots of the selected notes (sideways = length, up and down = bend that end)
-        if (st.mode == 1 && ! linkMode)
-        {
-            for (const auto& n : RollGeometry::selectedNotes (*c, st))
-            {
-                const auto& pitch = model::noteLane (*n, core::LaneId::pitch);
-                if (dist (x, y, geo.endDot (*n)) < kEndDotHit)
-                {
-                    Drag d;
-                    d.t = Drag::Type::end;
-                    d.id = n->id;
-                    d.y0 = y;
-                    d.v0 = pitch.back().v;
-                    d.clip0 = c;
-                    d.label = "Change length";
-                    drag = std::move (d);
-                    return;
-                }
-                if (dist (x, y, geo.startDot (*n)) < kEndDotHit)
-                {
-                    Drag d;
-                    d.t = Drag::Type::start;
-                    d.id = n->id;
-                    d.y0 = y;
-                    d.v0 = pitch.front().v;
-                    d.endBeat = n->s + n->l;
-                    d.clip0 = c;
-                    drag = std::move (d);
-                    return;
-                }
-            }
-        }
-
-        // 5. Freehand: paint the active lane of the primary note; with no note there, the note under the mouse is
-        // selected and painted in the same drag
-        if (set.free && AL)
-        {
-            model::NotePtr F = P != nullptr && x >= P->s * bw - 6.0 && x <= (P->s + P->l) * bw + 6.0 ? P : nullptr;
-            if (F == nullptr)
-            {
-                if (const auto hn = geo.hitNote (*c, st, x, y))
-                {
-                    host.doc.setSelection ({ hn->id }, hn->id);
-                    F = noteById (hn->id);
-                }
-            }
-            if (F != nullptr)
-            {
-                Drag d;
-                d.t = Drag::Type::free;
-                d.id = F->id;
-                d.lane = *AL;
-                for (const float v : model::sampleNodes (model::noteLane (*F, *AL), 97))
-                    d.arr.push_back ((double) v);
-                d.li = -1;
-                d.lv = 0.0;
-                d.clip0 = clip();
-                drag = std::move (d);
-                paint (x, y);
-                return;
-            }
-        }
-
-        // 6. a note
-        const auto h = geo.hitNote (*c, st, x, y);
-        // the Nodes switch: a drag that starts on a selected note (off its nodes) draws the node box, except a
-        // double-click on the primary note's line, which adds a node there (as with the switch off)
-        if (h != nullptr && set.nodes && AL && st.isSelected (h->id) && ! set.multi)
-        {
-            if (! set.free && isDouble (x, y, kWhatNote, now) && P != nullptr && h->id == P->id)
-            {
-                addNodeAt (*h, *AL, x, y, false);
-                return;
-            }
             Drag d;
-            d.t = Drag::Type::box;
+            d.t = type;
+            d.id = id;
+            d.clip0 = clip();
             d.x0 = d.x1 = x;
             d.y0 = d.y1 = y;
             d.shift = mods.shift;
             d.ctrl = mods.ctrl;
-            d.base = st.selected;
-            d.nodeBox = true;
-            d.clickNote = h->id;
-            d.baseNodes = st.picks;
+            return d;
+        };
+        // a press that is done already: its note is heard when the button goes up
+        const auto done = [&] (const std::string& id)
+        {
+            Drag d = begin (Drag::Type::stay, id);
+            d.editId = id;
+            drag = std::move (d);
+        };
+
+        // the slide handles
+        if (h != nullptr && (spot.kind == SpotKind::slideLength || spot.kind == SpotKind::slideCurve))
+        {
+            const auto gh = geo.glideHandles (*h);
+            selectForHandle (*h, addMode);
+            Drag d = begin (spot.kind == SpotKind::slideLength ? Drag::Type::gstart : Drag::Type::gmid, h->id);
+            d.c0 = std::isnan (h->gc) || h->gc == 0.0 ? 0.0 : h->gc;
+            d.d = gh ? gh->glide.d : 0.0;
             drag = std::move (d);
             return;
         }
+
+        // a node of the active lane
+        if (h != nullptr && AL && spot.kind == SpotKind::node)
+        {
+            const model::Note& n = *h;
+            const model::NodeList nd = model::noteLane (n, *AL);
+            if (isDouble (x, y, kWhatNode, timeMs))
+            {
+                if (spot.k > 0 && spot.k < (int) nd.size() - 1)
+                {
+                    // the picks after the deleted node move down one place, so they stay on the same nodes
+                    std::vector<int> moved;
+                    if (const auto* pk = st.picksOf (n.id))
+                        for (const int q : pk->ks)
+                            if (q != spot.k)
+                                moved.push_back (q > spot.k ? q - 1 : q);
+                    model::NodeList cut = nd;
+                    cut.erase (cut.begin() + spot.k);
+                    host.doc.setActiveNode (std::nullopt);
+                    setClipLabelled (model::setLaneNodes (*c, n.id, *AL, cut), "Delete node");
+                    if (! moved.empty())
+                        host.doc.setNotePicks (n.id, std::move (moved), (int) nd.size() - 1);
+                    done (n.id);
+                }
+                else
+                {
+                    toast ("The first and last nodes stay: drag them up or down");
+                }
+                return;
+            }
+            // the Nodes switch: a press on one of several picked nodes drags them all together
+            const auto* ks = st.picksOf (n.id);
+            if (set.nodes && ks != nullptr && ks->has (spot.k) && st.pickCount() > 1)
+            {
+                Drag d = begin (Drag::Type::nodes, n.id);
+                d.lane = *AL;
+                d.baseNodes = st.picks;
+                d.label = "Move nodes";
+                drag = std::move (d);
+                return;
+            }
+            selectForHandle (n, addMode);
+            host.doc.setActiveNode (doc::ActiveNode { n.id, *AL, spot.k, 0 });
+            // the node keeps its distance to the pointer, and it moves only once the mouse has moved 3 px
+            const Point hp = geo.nodeXY (n, *AL, spot.k);
+            Drag d = begin (Drag::Type::node, n.id);
+            d.lane = *AL;
+            d.k = spot.k;
+            d.nodes0 = nd;
+            d.label = "Move node";
+            d.hasDeadZone = true;
+            d.gx = x - hp.x;
+            d.gy = y - hp.y;
+            drag = std::move (d);
+            showReadout (x, y, laneReadout (*AL, nd[(std::size_t) spot.k].v, formatCtx (&n)));
+            return;
+        }
+
+        // a segment's diamond
+        if (h != nullptr && AL && spot.kind == SpotKind::segment)
+        {
+            selectForHandle (*h, addMode);
+            const model::NodeList nd = model::noteLane (*h, *AL);
+            const auto k = (std::size_t) spot.k;
+            const auto& q = nd[k];
+            const bool bent = q.shape == model::NodeShape::bend && std::abs (q.bend) > 1e-3;
+            if (isDouble (x, y, kWhatSeg, timeMs))
+            {
+                // a curved segment straightens; on a straight one the double-click adds a node there
+                if (! bent)
+                {
+                    addNodeAt (*h, *AL, x, y, true);
+                    return;
+                }
+                model::NodeList nn = nd;
+                nn[k].shape = model::NodeShape::linear;
+                nn[k].bend = 0.0;
+                setClipLabelled (model::setLaneNodes (*c, h->id, *AL, nn), "Straighten segment");
+                done (h->id);
+                return;
+            }
+            Drag d = begin (Drag::Type::seg, h->id);
+            d.lane = *AL;
+            d.k = spot.k;
+            d.nodes0 = nd;
+            d.b0 = q.shape == model::NodeShape::bend ? q.bend : 0.0;
+            drag = std::move (d);
+            return;
+        }
+
+        // Freehand: paint the active lane of the primary note; with no note there, the note under the mouse is selected
+        // and painted in the same drag
+        if (h != nullptr && AL && spot.kind == SpotKind::paint)
+        {
+            if (P == nullptr || h->id != P->id)
+                host.doc.setSelection ({ h->id }, h->id);
+            Drag d = begin (Drag::Type::free, h->id);
+            d.lane = *AL;
+            for (const float v : model::sampleNodes (model::noteLane (*h, *AL), 97))
+                d.arr.push_back ((double) v);
+            d.li = -1;
+            d.lv = 0.0;
+            drag = std::move (d);
+            paint (x, y);
+            return;
+        }
+
+        // a note
         if (h != nullptr)
         {
+            // the Nodes switch: a drag that starts on a selected note (off its nodes) draws the node box, except a
+            // double-click on the primary note's line, which adds a node there (as with the switch off)
+            if (spot.box && set.nodes && AL && spot.selected && ! set.multi)
+            {
+                if (isDouble (x, y, kWhatNote, timeMs) && P != nullptr && h->id == P->id)
+                {
+                    addNodeAt (*h, *AL, x, y, false);
+                    return;
+                }
+                Drag d = begin (Drag::Type::box, {});
+                d.base = st.selected;
+                d.nodeBox = true;
+                d.clickNote = h->id;
+                d.baseNodes = st.picks;
+                drag = std::move (d);
+                return;
+            }
             // with Shift or Ctrl held, a press on the faint band above a note's line waits: a drag draws a box, a
             // click does what a click on the line does
-            if ((mods.shift || mods.ctrl) && ! linkArm && ! geo.onNoteLine (*h, x, y))
+            if (spot.box)
             {
-                Drag d;
-                d.t = Drag::Type::box;
-                d.x0 = d.x1 = x;
-                d.y0 = d.y1 = y;
-                d.shift = mods.shift;
-                d.ctrl = mods.ctrl;
+                Drag d = begin (Drag::Type::box, {});
                 d.base = st.selected;
                 d.baseNodes = st.picks;
                 d.clickId = h->id;
-                d.clickLink = linkMode;
+                d.clickLink = spot.link;
                 d.clickAdd = addMode;
                 drag = std::move (d);
                 return;
             }
-            if (linkMode && P != nullptr && h->id != P->id)
+            if (spot.link && P != nullptr)
             {
-                linkNotes (*P, *h);
+                done (linkNotes (*P, *h));
                 return;
             }
-            if (! pickNote (*h, addMode))
+
+            // On an end or a curve of a selected note, Ctrl or Multi may mean a drag as well as a click that takes the note
+            // out of the selection: the release decides
+            const bool pulls = spot.kind == SpotKind::start || spot.kind == SpotKind::end || spot.kind == SpotKind::curve;
+            const bool waits = pulls && addMode && spot.selected && h->id != st.primary;
+            if (! waits && ! pickNote (*h, addMode))
                 return;
-            if (AL && ! set.free && isDouble (x, y, kWhatNote, now) && P != nullptr && h->id == P->id)
+            if (AL && spot.kind != SpotKind::start && spot.kind != SpotKind::end && isDouble (x, y, kWhatNote, timeMs)
+                && P != nullptr && h->id == P->id)
             {
                 addNodeAt (*h, *AL, x, y, false);
                 return;
             }
-            if (st.mode != 1)
+            if (! waits)
+                hearNote (h->id);
+
+            const auto& pitch = model::noteLane (*h, core::LaneId::pitch);
+            const double bw = geo.beatWidth();
+            if (spot.kind == SpotKind::end)
+            {
+                // the end keeps its distance to the pointer, as a node does
+                Drag d = begin (Drag::Type::end, h->id);
+                d.v0 = pitch.back().v;
+                d.gx = x - (h->s + h->l) * bw;
+                d.label = "Change length";
+                d.click = waits;
+                drag = std::move (d);
                 return;
+            }
+            if (spot.kind == SpotKind::start)
+            {
+                Drag d = begin (Drag::Type::start, h->id);
+                d.v0 = pitch.front().v;
+                d.gx = x - h->s * bw;
+                d.endBeat = h->s + h->l;
+                d.click = waits;
+                drag = std::move (d);
+                return;
+            }
+            if (spot.kind == SpotKind::curve && AL)
+            {
+                Drag d = begin (Drag::Type::pull, h->id);
+                d.lane = *AL;
+                d.click = waits;
+                drag = std::move (d);
+                return;
+            }
+            if (st.mode != 1)
+            {
+                Drag d = begin (Drag::Type::stay, h->id);
+                d.drags = true;
+                drag = std::move (d);
+                return;
+            }
             const doc::RollState after = roll();
-            Drag d;
-            d.t = Drag::Type::move;
-            d.b0 = b;
+            Drag d = begin (Drag::Type::move, h->id);
+            d.b0 = x / bw;
             d.p0 = geo.pitchAt (y);
-            d.clip0 = clip();
             d.ids = after.selected;
             for (const auto& id : d.ids)
             {
                 const model::Note* n = noteIn (*d.clip0, id);
                 d.orig.emplace_back (n != nullptr ? n->s : 0.0, n != nullptr ? n->p : 60.0);
             }
-            d.lastP = h->p;
             d.hid = h->id;
             drag = std::move (d);
             return;
         }
 
-        // 7. empty space: a double-click makes a note (Build); a drag draws a box
-        if (isDouble (x, y, kWhatEmpty, now))
+        // empty space: a double-click makes a note (Build); a drag draws a box
+        if (isDouble (x, y, kWhatEmpty, timeMs))
         {
             if (st.mode != 1)
             {
                 toast ("Notes are locked in this mode: press 1 Build to add notes");
                 return;
             }
+            const double b = x / geo.beatWidth();
             const double s = set.snap > 0.0 ? std::floor (b / set.snap) * set.snap : b;
             if (s >= total())
                 return;
@@ -610,25 +783,17 @@ namespace sl::ui::roll
                 return;
             }
             host.doc.setSelection ({ id }, id);
-            audition (p);
-            Drag d;
-            d.t = Drag::Type::end;
-            d.id = id;
-            d.y0 = y;
+            hearNote (id);
+            Drag d = begin (Drag::Type::end, id);
             d.v0 = 0.5;
-            d.clip0 = clip();
             d.label = "Add note";
             d.force = true;
             drag = std::move (d);
             return;
         }
         // a box on empty space: it selects notes, or with the Nodes switch (a lane mode, notes selected) picks nodes
-        Drag d;
-        d.t = Drag::Type::box;
-        d.x0 = d.x1 = x;
-        d.y0 = d.y1 = y;
-        d.shift = mods.shift;
-        d.ctrl = mods.ctrl;
+        hearStop();
+        Drag d = begin (Drag::Type::box, {});
         d.base = st.selected;
         d.nodeBox = set.nodes && AL.has_value() && ! st.selected.empty();
         d.baseNodes = st.picks;
@@ -637,6 +802,162 @@ namespace sl::ui::roll
 
     //==============================================================================================
     // A move (sl-ui.js rollMove): every step is shown and played, none is an undo step.
+
+    double RollGestures::lengthTo (const model::Note& n0, double endBeat) const
+    {
+        // the clip end stops it, or (M8.5) one loop while the clip holds notes over the loop end
+        return std::max (minLen(), std::min (RollGeometry::longestNote (*drag->clip0, n0.s), snapR (endBeat) - n0.s));
+    }
+
+    double RollGestures::startTo (double endBeat, double startBeat) const
+    {
+        // a note held over the clip end is one loop long at most, and it still starts inside the clip: a note that
+        // starts on the clip end or after it never plays
+        const double first = RollGeometry::holdsOver (*drag->clip0) ? std::max (0.0, endBeat - total()) : 0.0;
+        const double last = std::min (endBeat, total()) - minLen();
+        return clampD (snapR (startBeat), first, first > 0.0 ? std::max (first, last) : last);
+    }
+
+    double RollGestures::endPitch (const model::Note& n, const model::NodeList& pitch, bool start) const
+    {
+        return n.p + ((start ? pitch.front().v : pitch.back().v) - 0.5) * 24.0;
+    }
+
+    /** An end's drag goes sideways once it is clearly meant: a pull up that is a little askew keeps the length. */
+    bool RollGestures::endMoved (double x, double y)
+    {
+        Drag& d = *drag;
+        const double dx = std::abs (x - d.x0), dy = std::abs (y - d.y0);
+        if (! d.moved && jsHypot (dx, dy) < 3.0)
+            return false;
+        d.moved = true;
+        d.side = d.side || dx >= kSideways || (dx >= 3.0 && dx >= 2.0 * dy);
+        return true;
+    }
+
+    void RollGestures::moveEnd (double x, double y, bool shift)
+    {
+        const model::Note* n0 = noteIn (*drag->clip0, drag->id);
+        if (n0 == nullptr || ! endMoved (x, y))
+            return;
+        const Drag& d = *drag;
+        const double l = d.side ? lengthTo (*n0, (x - d.gx) / geo.beatWidth()) : n0->l;
+        const bool over = RollGeometry::carriedBeats (*d.clip0, n0->s, l) > 0.0;
+        model::NotePatch patch;
+        patch.l = l;
+        model::Clip next = model::updateNotes (*d.clip0, d.id, patch);
+        const auto nd = bendsEnds() ? bendEndNodes (*n0, false, y, d.y0, d.v0, shift) : std::nullopt;
+        if (nd)
+            next = model::setLaneNodes (next, d.id, core::LaneId::pitch, *nd);
+        const auto ctx = formatCtx (n0);
+        show (std::move (next));
+        showReadout (x, y, "Length " + fmtBeats (l) + (over ? " " + kDot + " holds over the loop end" : std::string())
+                               + (nd ? " " + kDot + " end " + laneReadout (core::LaneId::pitch, nd->back().v, ctx) : std::string()));
+        hearEnd (*n0, nd, false, shift);
+    }
+
+    void RollGestures::moveStart (double x, double y, bool shift)
+    {
+        const model::Note* n0 = noteIn (*drag->clip0, drag->id);
+        if (n0 == nullptr || ! endMoved (x, y))
+            return;
+        const Drag& d = *drag;
+        const double ns = d.side ? startTo (d.endBeat, (x - d.gx) / geo.beatWidth()) : n0->s;
+        model::NotePatch patch;
+        patch.s = ns;
+        patch.l = d.side ? d.endBeat - ns : n0->l;
+        model::Clip next = model::updateNotes (*d.clip0, d.id, patch);
+        const auto nd = bendsEnds() ? bendEndNodes (*n0, true, y, d.y0, d.v0, shift) : std::nullopt;
+        if (nd)
+            next = model::setLaneNodes (next, d.id, core::LaneId::pitch, *nd);
+        const auto ctx = formatCtx (n0);
+        show (std::move (next));
+        showReadout (x, y, beatLabel (ns, clip()->beatsPerBar)
+                               + (nd ? " " + kDot + " start " + laneReadout (core::LaneId::pitch, nd->front().v, ctx) : std::string()));
+        hearEnd (*n0, nd, true, shift);
+    }
+
+    bool RollGestures::bendsEnds() const
+    {
+        const auto st = roll();
+        return st.mode == 1 || isPitch (st.activeLane());
+    }
+
+    void RollGestures::hearEnd (const model::Note& n0, const std::optional<model::NodeList>& nd, bool start, bool shift)
+    {
+        // the pitch where the end is going, from the moment it is another one (7.14 decision 4)
+        const double was = endPitch (n0, model::noteLane (n0, core::LaneId::pitch), start);
+        const double p = nd ? endPitch (n0, *nd, start) : was;
+        if (heard.tone || std::abs (p - was) > 1e-6)
+            hearTone (p, n0.vel, shift);
+    }
+
+    void RollGestures::moveNode (double x, double y, bool shift)
+    {
+        Drag& d = *drag;
+        const model::Note* n = noteIn (*d.clip0, d.id);
+        if (n == nullptr)
+            return;
+        if (! d.moved && d.hasDeadZone && jsHypot (x - d.x0, y - d.y0) < 3.0)
+            return;
+        const double bw = geo.beatWidth();
+        const double nx = x - d.gx, ny = y - d.gy;
+        model::NodeList nd = d.nodes0;
+        const int k = d.k, last = (int) nd.size() - 1;
+        if (k < 0 || k > last)
+            return;   // a node a full lane had no room for: nothing to move (fix pass F1)
+        const double x0 = n->s * bw, x1 = (n->s + n->l) * bw;
+        double t = (nx - x0) / std::max (1.0, x1 - x0);
+        t = k == 0 ? 0.0 : k == last ? 1.0 : clampD (t, nd[(std::size_t) k - 1].t + 0.004, nd[(std::size_t) k + 1].t - 0.004);
+        double v = clampD (geo.laneValue (*n, d.lane, t, ny), 0.0, 1.0);
+        if (d.lane == core::LaneId::pitch && ! shift)
+        {
+            v = clampD (0.5 + core::jsRound ((v - 0.5) * 24.0) / 24.0, 0.0, 1.0);   // semitones
+        }
+        else if (d.lane == core::LaneId::travel && n->sample.travel != model::TravelKind::path && ! shift)
+        {
+            for (const double s : { 0.25, 0.5, 0.75 })   // 1/8x backwards, stopped, 1x forwards
+                if (std::abs (v - s) < 0.012)
+                    v = s;
+        }
+        else if (d.lane == core::LaneId::pan && ! shift && std::abs (v - 0.5) < 0.05)
+        {
+            v = 0.5;   // M8.6: the centre, about 2 px each way
+        }
+        nd[(std::size_t) k].t = t;
+        nd[(std::size_t) k].v = v;
+        const auto ctx = formatCtx (n);
+
+        // the first and the last node are the note's start and end: well sideways they move those too (7.14 decision 15)
+        std::string place;
+        model::Clip next = *d.clip0;
+        d.side = d.side || ((k == 0 || k == last) && std::abs (x - d.x0) >= kSideways);
+        if (d.side)
+        {
+            model::NotePatch patch;
+            if (k == last)
+            {
+                const double l = lengthTo (*n, nx / bw);
+                patch.l = l;
+                place = " " + kDot + " length " + fmtBeats (l);
+            }
+            else
+            {
+                const double end = n->s + n->l, ns = startTo (end, nx / bw);
+                patch.s = ns;
+                patch.l = end - ns;
+                place = " " + kDot + " " + beatLabel (ns, d.clip0->beatsPerBar);
+            }
+            next = model::updateNotes (next, d.id, patch);
+        }
+        const double pitch = n->p + (v - 0.5) * 24.0, velocity = n->vel;
+        const bool other = std::abs (v - d.nodes0[(std::size_t) k].v) > 1e-9;
+        show (model::setLaneNodes (next, d.id, d.lane, nd));
+        d.moved = true;
+        showReadout (x, y, laneReadout (d.lane, v, ctx) + place);
+        if (d.lane == core::LaneId::pitch && (heard.tone || other))
+            hearTone (pitch, velocity, shift);
+    }
 
     void RollGestures::pointerMove (double x, double y, Mods mods)
     {
@@ -650,12 +971,18 @@ namespace sl::ui::roll
         {
             case Drag::Type::move:
             {
+                const bool chordNow = takeCtrl (mods.ctrl);
                 const double db = snapR (b - d.b0);
                 const int dp = geo.pitchAt (y) - d.p0;
-                if (! d.moved && (std::abs (b - d.b0) * bw > 5.0 || dp != 0))
+                // a click near the border of two rows must not move the note a row: up and down it takes 3 px too
+                if (! d.moved && (std::abs (b - d.b0) * bw > 5.0 || (dp != 0 && std::abs (y - d.y0) >= 3.0)))
                     d.moved = true;
                 if (! d.moved)
+                {
+                    if (chordNow)
+                        hearPlace();
                     return;
+                }
                 model::Clip next = model::editNotes (*d.clip0, model::Ids (d.ids), [&] (model::Note& n, const model::Note&)
                 {
                     for (std::size_t i = 0; i < d.ids.size(); ++i)
@@ -671,96 +998,57 @@ namespace sl::ui::roll
                 const double hp = h != nullptr ? h->p : 0.0, hs = h != nullptr ? h->s : 0.0;
                 const bool found = h != nullptr;
                 show (std::move (next));
-                if (found && hp != d.lastP)
-                {
-                    d.lastP = hp;
-                    audition (hp);
-                }
-                if (found)
-                    showReadout (x, y, core::noteName (hp) + " " + kDot + " " + beatLabel (hs, clip()->beatsPerBar));
+                if (! found)
+                    break;
+                if (chordNow)
+                    hearPlace();
+                else
+                    hearMoved (hp, hs);
+                showReadout (x, y, core::noteName (hp) + " " + kDot + " " + beatLabel (hs, clip()->beatsPerBar));
                 break;
             }
             case Drag::Type::end:
-            {
-                const model::Note* n0 = noteIn (*d.clip0, d.id);
-                if (n0 == nullptr)
-                    break;
-                // the clip end stops it, or (M8.5) one loop while the clip holds notes over the loop end
-                const double l = std::max (minLen(), std::min (RollGeometry::longestNote (*d.clip0, n0->s), snapR (b) - n0->s));
-                const bool over = RollGeometry::carriedBeats (*d.clip0, n0->s, l) > 0.0;
-                model::NotePatch patch;
-                patch.l = l;
-                model::Clip next = model::updateNotes (*d.clip0, d.id, patch);
-                const auto nd = bendEndNodes (*n0, false, y, d.y0, d.v0, mods.shift);
-                if (nd)
-                    next = model::setLaneNodes (next, d.id, core::LaneId::pitch, *nd);
-                const auto ctx = formatCtx (n0);
-                show (std::move (next));
-                showReadout (x, y, "Length " + fmtBeats (l) + (over ? " " + kDot + " holds over the loop end" : std::string())
-                                       + (nd ? " " + kDot + " end " + laneReadout (core::LaneId::pitch, nd->back().v, ctx) : std::string()));
+                moveEnd (x, y, mods.shift);
                 break;
-            }
             case Drag::Type::start:
-            {
-                const model::Note* n0 = noteIn (*d.clip0, d.id);
-                if (n0 == nullptr)
-                    break;
-                // a note held over the clip end is one loop long at most, and it still starts inside the clip: a note that
-                // starts on the clip end or after it never plays
-                const double first = RollGeometry::holdsOver (*d.clip0) ? std::max (0.0, d.endBeat - total()) : 0.0;
-                const double last = std::min (d.endBeat, total()) - minLen();
-                const double ns = clampD (snapR (b), first, first > 0.0 ? std::max (first, last) : last);
-                model::NotePatch patch;
-                patch.s = ns;
-                patch.l = d.endBeat - ns;
-                model::Clip next = model::updateNotes (*d.clip0, d.id, patch);
-                const auto nd = bendEndNodes (*n0, true, y, d.y0, d.v0, mods.shift);
-                if (nd)
-                    next = model::setLaneNodes (next, d.id, core::LaneId::pitch, *nd);
-                const auto ctx = formatCtx (n0);
-                show (std::move (next));
-                showReadout (x, y, beatLabel (ns, clip()->beatsPerBar)
-                                       + (nd ? " " + kDot + " start " + laneReadout (core::LaneId::pitch, nd->front().v, ctx) : std::string()));
+                moveStart (x, y, mods.shift);
                 break;
-            }
             case Drag::Type::node:
+                moveNode (x, y, mods.shift);
+                break;
+            case Drag::Type::pull:
             {
-                const model::Note* n = noteIn (*d.clip0, d.id);
+                // 7.14 decision 17: 4 px make a node where the press was, and it follows the pointer from there
+                if (jsHypot (x - d.x0, y - d.y0) < 4.0)
+                    break;
+                const model::ClipPtr c0 = d.clip0;
+                const model::Note* n = noteIn (*c0, d.id);
+                const double px = d.x0, py = d.y0;
+                d.t = Drag::Type::stay;   // until there is a node: a refused one is not tried again at every move
                 if (n == nullptr)
                     break;
-                if (! d.moved && d.hasDeadZone && jsHypot (x - d.x0, y - d.y0) < 3.0)
+                const Point at = pullPoint (geo, *n, d.lane, px, py);
+                addNodeAt (*n, d.lane, px, at.y, false);
+                if (drag->t != Drag::Type::node)
                     break;
-                const double nx = x - d.gx, ny = y - d.gy;
-                model::NodeList nd = d.nodes0;
-                const int k = d.k, last = (int) nd.size() - 1;
-                if (k < 0 || k > last)
-                    break;   // a node a full lane had no room for: nothing to move (fix pass F1)
-                const double x0 = n->s * bw, x1 = (n->s + n->l) * bw;
-                double t = (nx - x0) / std::max (1.0, x1 - x0);
-                t = k == 0 ? 0.0 : k == last ? 1.0 : clampD (t, nd[(std::size_t) k - 1].t + 0.004, nd[(std::size_t) k + 1].t - 0.004);
-                double v = clampD (geo.laneValue (*n, d.lane, t, ny), 0.0, 1.0);
-                if (d.lane == core::LaneId::pitch && ! mods.shift)
-                {
-                    v = clampD (0.5 + core::jsRound ((v - 0.5) * 24.0) / 24.0, 0.0, 1.0);   // semitones
-                }
-                else if (d.lane == core::LaneId::travel && n->sample.travel != model::TravelKind::path && ! mods.shift)
-                {
-                    for (const double s : { 0.25, 0.5, 0.75 })   // 1/8x backwards, stopped, 1x forwards
-                        if (std::abs (v - s) < 0.012)
-                            v = s;
-                }
-                else if (d.lane == core::LaneId::pan && ! mods.shift && std::abs (v - 0.5) < 0.05)
-                {
-                    v = 0.5;   // M8.6: the centre, about 2 px each way
-                }
-                nd[(std::size_t) k].t = t;
-                nd[(std::size_t) k].v = v;
-                const auto ctx = formatCtx (n);
-                show (model::setLaneNodes (*d.clip0, d.id, d.lane, nd));
-                d.moved = true;
-                showReadout (x, y, laneReadout (d.lane, v, ctx));
+                drag->x0 = px;
+                drag->y0 = py;
+                drag->gx = px - at.x;
+                drag->gy = py - at.y;
+                moveNode (x, y, mods.shift);
                 break;
             }
+            case Drag::Type::stay:
+                if (d.drags && ! d.moved && jsHypot (x - d.x0, y - d.y0) > 5.0)
+                {
+                    // 7.14 decision 16, once per drag
+                    d.moved = true;
+                    const auto lane = roll().activeLane();
+                    toast ("Notes stay put in " + std::string (lane ? core::laneInfo (*lane).name : "this mode") + ". Press 1 for Build to move them.");
+                    if (host.showBuild)
+                        host.showBuild();
+                }
+                break;
             case Drag::Type::seg:
             {
                 model::NodeList nd = d.nodes0;
@@ -894,7 +1182,8 @@ namespace sl::ui::roll
     }
 
     //==============================================================================================
-    // The release (sl-ui.js rollUp): one undo step for a gesture that changed the clip, none for one that did not.
+    // The release (sl-ui.js rollUp): one undo step for a gesture that changed the clip, none for one that did not. What
+    // was heard is let go last (7.14 decisions 2 and 5).
 
     void RollGestures::pointerUp()
     {
@@ -902,9 +1191,16 @@ namespace sl::ui::roll
         if (! drag)
             return;
         sync();
+        if (drag->t == Drag::Type::move && heard.waits)
+            hearPlace();   // the place where the note rests is always heard
         Drag d = std::move (*drag);
         drag.reset();
+        finish (d);
+        hearLetGo();
+    }
 
+    void RollGestures::finish (const Drag& d)
+    {
         if (d.t == Drag::Type::box)
         {
             // a box that never moved 4 px was a click: on a note's band, the click on the note; on a selected note
@@ -920,6 +1216,8 @@ namespace sl::ui::roll
                 if (! d.shift && ! d.ctrl)
                     host.doc.setNodePicks ({});
                 host.doc.setPrimary (*d.clickNote);
+                host.doc.setActiveNode (std::nullopt);
+                hearNote (*d.clickNote);
                 return;
             }
             if (! d.moved && ! d.shift && ! d.ctrl)
@@ -936,6 +1234,21 @@ namespace sl::ui::roll
             }
             return;
         }
+        if (d.t == Drag::Type::stay)
+        {
+            if (d.editId)
+                hearEdit (*d.editId);
+            return;
+        }
+        const bool onEnd = d.t == Drag::Type::end || d.t == Drag::Type::start;
+        if (d.t == Drag::Type::pull || (onEnd && ! d.moved && ! d.force))
+        {
+            // only a click: with Ctrl or Multi it takes the note out of the selection
+            if (d.click)
+                if (const auto n = noteById (d.id); n != nullptr && pickNote (*n, true))
+                    hearNote (d.id);
+            return;
+        }
         if (d.t == Drag::Type::free)
         {
             // the painted line becomes nodes (Ramer-Douglas-Peucker at 0.012), every segment smooth
@@ -949,15 +1262,17 @@ namespace sl::ui::roll
         }
         if (d.t == Drag::Type::move && ! d.moved)
             return;
-        const model::ClipPtr now = clip();
+        const model::ClipPtr nowClip = clip();
         // a drag that ended where it started changes nothing: no undo step, and the values go back exactly
-        if (! d.force && now != d.clip0 && nearlySameClip (*now, *d.clip0))
-        {
+        const bool back = ! d.force && (nowClip == d.clip0 || nearlySameClip (*nowClip, *d.clip0));
+        if (back && nowClip != d.clip0)
             show (*d.clip0);
-            return;
-        }
-        if ((now != d.clip0 || d.force) && host.commit)
+        if (! back && host.commit)
             host.commit (d.label.empty() ? std::string (dragLabel ((int) d.t)) : d.label);
+
+        // the note as it is now: after an edit, and after a click on a handle; a moved note has just been heard
+        if (d.t != Drag::Type::move && (onEnd ? d.moved && ! back : true))
+            hearEdit (d.id);
     }
 
     //==============================================================================================
@@ -986,10 +1301,12 @@ namespace sl::ui::roll
         {
             host.doc.setPrimary (id);
         }
+        // the note itself was clicked: Backspace means the note again, not the node selected before (decision 21)
+        host.doc.setActiveNode (std::nullopt);
         return true;
     }
 
-    void RollGestures::linkNotes (const model::Note& P, const model::Note& h)
+    std::string RollGestures::linkNotes (const model::Note& P, const model::Note& h)
     {
         // the earlier note slides into the later one; again = the link goes
         const bool hLater = h.s >= P.s;
@@ -1011,6 +1328,7 @@ namespace sl::ui::roll
         const model::ClipPtr c = clip();
         setClipLabelled (model::updateNotes (*c, aId, patch), "Slide into");
         host.doc.setSelection ({ zId }, zId);
+        return aId;
     }
 
     void RollGestures::bandClick (const std::string& id, bool link, bool add)
@@ -1020,16 +1338,21 @@ namespace sl::ui::roll
         if (h == nullptr)
             return;
         if (link && P != nullptr && h->id != P->id)
-            linkNotes (*P, *h);
-        else
-            pickNote (*h, add);
+            hearEdit (linkNotes (*P, *h));
+        else if (pickNote (*h, add))
+            hearNote (id);
+    }
+
+    double RollGestures::timeIn (const model::Note& n, double x) const
+    {
+        const double bw = geo.beatWidth();
+        const double x0 = n.s * bw, x1 = (n.s + n.l) * bw;
+        return clampD ((x - x0) / std::max (1.0, x1 - x0), 0.001, 0.999);
     }
 
     void RollGestures::addNodeAt (const model::Note& n, core::LaneId lane, double x, double y, bool onLine)
     {
-        const double bw = geo.beatWidth();
-        const double x0 = n.s * bw, x1 = (n.s + n.l) * bw;
-        const double t = clampD ((x - x0) / std::max (1.0, x1 - x0), 0.001, 0.999);
+        const double t = timeIn (n, x);
         const model::NodeList& src = model::noteLane (n, lane);
         model::NodeList nd = src;
         int k = -1;
@@ -1363,6 +1686,7 @@ namespace sl::ui::roll
         const auto ids = selectionInTimeOrder();
         if (ids.empty())
             return;
+        hearStop();   // a note that is gone does not play on
         setClipLabelled (model::removeNotes (*clip(), ids), ids.size() == 1 ? "Delete note" : "Delete notes");
         host.doc.setSelection ({}, std::string());
     }
@@ -1376,13 +1700,7 @@ namespace sl::ui::roll
         const model::ClipPtr c = clip();
         const doc::RollState st = roll();
         const auto lane = st.activeLane();
-
-        // the nodes meant: the picked ones, else the selected one, on notes that are selected
-        std::vector<doc::NodePick> chosen;
-        if (lane && st.pickCount() > 0)
-            chosen = st.picks;
-        else if (lane && st.activeNode && st.activeNode->lane == *lane && st.isSelected (st.activeNode->id))
-            chosen.push_back ({ st.activeNode->id, { st.activeNode->k }, -1 });
+        const auto chosen = chosenNodes (st);   // none in Build: there lane is empty
 
         bool named = false;   // a node that is still there was chosen
         std::map<std::string, model::NodeList> cut;
@@ -1410,6 +1728,11 @@ namespace sl::ui::roll
             host.doc.setActiveNode (std::nullopt);
             host.doc.setNodePicks ({});
             setClipLabelled (model::setLaneNodesMany (*c, *lane, cut), out.nodes == 1 ? "Delete node" : "Delete nodes");
+            if (cut.size() == 1)
+            {
+                hearEdit (cut.begin()->first);
+                hearLetGo();
+            }
             return out;
         }
         if (named)
@@ -1422,6 +1745,96 @@ namespace sl::ui::roll
         out.notes = (int) selectionInTimeOrder().size();
         deleteSelection();
         return out;
+    }
+
+    bool RollGestures::canDeleteNode() const
+    {
+        const auto st = roll();
+        const auto lane = st.activeLane();
+        for (const auto& pk : chosenNodes (st))
+            if (const auto n = noteById (pk.id))
+                for (const int k : pk.ks)
+                    if (k > 0 && k < (int) model::noteLane (*n, *lane).size() - 1)
+                        return true;
+        return false;
+    }
+
+    void RollGestures::deleteNode()
+    {
+        if (canDeleteNode())
+            (void) deleteChosen();
+    }
+
+    void RollGestures::addNodeInWidestGap()
+    {
+        sync();
+        if (drag)
+            return;
+        const auto n = primaryNote();
+        if (n == nullptr)
+        {
+            toast ("Select a note first");
+            return;
+        }
+        if (roll().mode == 1)
+            setMode (2);
+        set.free = false;   // the new node is there to be dragged: Freehand would paint over it
+        const auto lane = roll().activeLane();
+        if (! lane)
+            return;
+        const model::NodeList& src = model::noteLane (*n, *lane);
+        if (src.size() < 2)
+            return;
+        if (src.size() >= (std::size_t) model::kMaxNodes)
+        {
+            toast ("A lane holds at most " + std::to_string (model::kMaxNodes) + " nodes, so this one has no room for another");
+            return;
+        }
+        std::size_t wide = 0;
+        for (std::size_t k = 1; k + 1 < src.size(); ++k)
+            if (src[k + 1].t - src[k].t > src[wide + 1].t - src[wide].t + 1e-9)
+                wide = k;
+        const auto [nodes, at] = withNodeAt (src, (src[wide].t + src[wide + 1].t) / 2.0);
+        const std::string id = n->id;
+        host.doc.setNodePicks ({});
+        if (! show (model::setLaneNodes (*clip(), id, *lane, nodes)))
+            return;
+        host.doc.setActiveNode (doc::ActiveNode { id, *lane, at, 0 });
+        if (host.commit)
+            host.commit ("Add node");
+        hearEdit (id);
+        hearLetGo();
+    }
+
+    Spot RollGestures::spotAt (double x, double y, Mods mods) const
+    {
+        SpotAsk ask;
+        ask.free = set.free;
+        ask.nodes = set.nodes;
+        ask.multi = set.multi;
+        ask.linkArm = linkArm;
+        ask.shift = mods.shift;
+        ask.ctrl = mods.ctrl;
+        return sl::ui::roll::spotAt (geo, *clip(), roll(), ask, x, y);
+    }
+
+    std::string RollGestures::hintOf (const Spot& s) const
+    {
+        const auto st = roll();
+        const auto lane = st.activeLane();
+        const auto n = s.kind == SpotKind::node && lane ? noteById (s.id) : nullptr;
+        return spotHint (s, st.mode, lane, n != nullptr ? (int) model::noteLane (*n, *lane).size() : 0);
+    }
+
+    std::string RollGestures::tipOf (const Spot& s) const
+    {
+        const auto st = roll();
+        return spotTip (s, st.mode, st.activeLane());
+    }
+
+    PointerShape RollGestures::pointerOf (const Spot& s) const
+    {
+        return spotPointer (s, roll().mode);
     }
 
     void RollGestures::selectAll()
@@ -1440,6 +1853,7 @@ namespace sl::ui::roll
         // sl-ui.js Escape: setSel ([], null) and setNodePicks (new Map ())
         host.doc.setSelection ({}, std::string());
         host.doc.setNodePicks ({});
+        hearStop();
     }
 
     void RollGestures::copyLanes()
@@ -1486,7 +1900,8 @@ namespace sl::ui::roll
         sync();
         const auto c = clip();
         const auto st = roll();
-        const auto h = geo.hitNote (*c, st, x, y);
+        // the note a press would take (Freehand and the Nodes switch make no difference to a menu)
+        const auto h = noteById (sl::ui::roll::spotAt (geo, *c, st, SpotAsk {}, x, y).id);
         if (h != nullptr)
         {
             if (! st.isSelected (h->id))
@@ -1680,6 +2095,8 @@ namespace sl::ui::roll
                 if (host.commit)
                     host.commit ("Add note");
                 host.doc.setSelection ({ id }, id);
+                hearNote (id);
+                hearLetGo();
             }));
             // M5 S3: the copied notes, the earliest on the grid line at or before the click (as New note here)
             if (! copiedNotes.empty())

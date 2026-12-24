@@ -572,6 +572,7 @@ namespace sl::ui::roll
         paintPanMarks (g);
         paintLinks (g);
         paintHandles (g);
+        paintHover (g);
         paintDivide (g);
         paintGhost (g);
         paintBox (g);
@@ -740,81 +741,195 @@ namespace sl::ui::roll
 
     void RollPainter::paintHandles (juce::Graphics& g) const
     {
-        // sl-ui.js drawHandles
+        // sl-ui.js drawHandles, with T1's bigger dots
         if (s.clip == nullptr)
             return;
-        const auto& T = *s.colours;
-        const auto& geo = *s.geo;
         const auto P = s.noteById (s.roll.primary);
         if (P != nullptr && showsSlideHandles (s))
-            if (const auto gh = geo.glideHandles (*P))
-            {
-                diamond (g, gh->start.x, gh->start.y, 5.0, T[Tok::link], T[Tok::link]);
-                diamond (g, gh->mid.x, gh->mid.y, 5.0, T[Tok::dotFill], T[Tok::link]);
-            }
+            paintSlideHandles (g, *P, 1.0f);
 
         const auto AL = s.roll.activeLane();
         if (! AL.has_value())
             return;
-        const auto lane = *AL;
-        const auto col = laneColour (T, lane);
         for (const auto& n : RollGeometry::handleNotes (*s.clip, s.roll))
-        {
-            const auto& nd = model::noteLane (*n, lane);
-            const int count = (int) nd.size();
-            if (count == 0)
-                continue;
-            // the nodes joined by a dashed line
-            juce::Path line;
-            for (int k = 0; k < count; ++k)
-            {
-                const auto q = geo.nodeXY (*n, lane, k);
-                if (k == 0)
-                    line.startNewSubPath (pt (q.x, q.y));
-                else
-                    line.lineTo (pt (q.x, q.y));
-            }
-            g.setColour (col.withAlpha (0.9f));
-            dashed (g, line, 1.0f, 3.0f, 3.0f);
-            const auto* ks = s.roll.picksOf (n->id);   // the nodes picked with the Nodes switch (M5)
-            if (count > 64 && ks == nullptr)
-                continue;
+            paintNodes (g, *n, *AL, 1.0f);
 
-            // crowded nodes (a Squiggle on a short note): small dots, and below 6 px apart only the ends; a picked
-            // node is drawn large with a ring in node-sel
-            const double gap = count > 1 ? (n->l * geo.beatWidth()) / (double) (count - 1) : 99.0;
-            const bool small = gap < 14.0, tiny = gap < 6.0;
-            const auto& act = s.roll.activeNode;
-            for (int k = 0; k < count; ++k)
-            {
-                const bool picked = ks != nullptr && ks->has (k);
-                const bool isAct = act.has_value() && act->id == n->id && act->k == k && act->lane == lane;
-                if (tiny && ! picked && ! isAct && k != 0 && k != count - 1)
-                    continue;
-                const auto q = geo.nodeXY (*n, lane, k);
-                const auto dot = around (q.x, q.y, picked || isAct ? 6.5 : small ? 3.0 : 5.5).toFloat();
-                g.setColour (col);
-                g.fillEllipse (dot);
-                g.setColour (picked ? T[Tok::nodeSel] : T[Tok::handleRing]);
-                ring (g, dot, small && ! picked && ! isAct ? 1.0f : 2.0f);
-            }
-        }
-
-        // the primary note's segment diamonds (filled when the segment is bent); none while the Nodes switch has
-        // nodes picked (a press there drags the picked nodes)
+        // the primary note's segment diamonds; none while the Nodes switch has nodes picked (a press there drags the
+        // picked nodes)
         if (P != nullptr && ! s.free && ! (s.nodes && ! s.roll.picks.empty()))
+            paintSegments (g, *P, *AL, 1.0f);
+    }
+
+    void RollPainter::paintSlideHandles (juce::Graphics& g, const model::Note& n, float strength) const
+    {
+        const auto& T = *s.colours;
+        if (const auto gh = s.geo->glideHandles (n))
         {
-            const auto& nd = model::noteLane (*P, lane);
-            for (int k = 0; k + 1 < (int) nd.size(); ++k)
-            {
-                const auto xy = geo.segXY (*P, lane, k);
-                if (! xy)
-                    continue;
-                const auto& q = nd[(std::size_t) k];
-                const bool bent = q.shape == model::NodeShape::bend && std::abs (q.bend) > 1e-3;
-                diamond (g, xy->x, xy->y, 3.6, bent ? col : T[Tok::dotFill], col);
-            }
+            const auto link = T[Tok::link].withMultipliedAlpha (strength);
+            diamond (g, gh->start.x, gh->start.y, 5.0, link, link);
+            diamond (g, gh->mid.x, gh->mid.y, 5.0, T[Tok::dotFill].withMultipliedAlpha (strength), link);
         }
+    }
+
+    void RollPainter::paintNodes (juce::Graphics& g, const model::Note& n, core::LaneId lane, float strength) const
+    {
+        const auto& T = *s.colours;
+        const auto& geo = *s.geo;
+        const auto col = laneColour (T, lane).withMultipliedAlpha (strength);
+        const auto& nd = model::noteLane (n, lane);
+        const int count = (int) nd.size();
+        if (count == 0)
+            return;
+        // the nodes joined by a dashed line
+        juce::Path line;
+        for (int k = 0; k < count; ++k)
+        {
+            const auto q = geo.nodeXY (n, lane, k);
+            if (k == 0)
+                line.startNewSubPath (pt (q.x, q.y));
+            else
+                line.lineTo (pt (q.x, q.y));
+        }
+        g.setColour (col.withMultipliedAlpha (0.9f));
+        dashed (g, line, 1.0f, 3.0f, 3.0f);
+
+        // crowded nodes (a Squiggle on a short note): small dots, and below 6 px apart only the ends (nodeShown, which the
+        // mouse asks too); the selected node and the picked ones are bigger, with a ring in node-sel
+        const auto* ks = s.roll.picksOf (n.id);
+        const double gap = count > 1 ? (n.l * geo.beatWidth()) / (double) (count - 1) : 99.0;
+        const bool crowded = gap < 16.0;
+        const auto& act = s.roll.activeNode;
+        for (int k = 0; k < count; ++k)
+        {
+            if (! nodeShown (geo, n, lane, k, s.roll))
+                continue;
+            const bool chosen = (ks != nullptr && ks->has (k)) || (act.has_value() && act->id == n.id && act->k == k && act->lane == lane);
+            const auto q = geo.nodeXY (n, lane, k);
+            const auto dot = around (q.x, q.y, chosen ? 8.0 : crowded ? 3.5 : 6.5).toFloat();
+            g.setColour (col);
+            g.fillEllipse (dot);
+            g.setColour ((chosen ? T[Tok::nodeSel] : T[Tok::handleRing]).withMultipliedAlpha (strength));
+            ring (g, dot, chosen ? 2.5f : crowded ? 1.0f : 2.0f);
+        }
+    }
+
+    void RollPainter::paintSegments (juce::Graphics& g, const model::Note& n, core::LaneId lane, float strength) const
+    {
+        // the segment diamonds (filled when the segment is bent)
+        const auto& T = *s.colours;
+        const auto col = laneColour (T, lane).withMultipliedAlpha (strength);
+        const auto& nd = model::noteLane (n, lane);
+        for (int k = 0; k + 1 < (int) nd.size(); ++k)
+        {
+            const auto xy = segmentDiamond (*s.geo, n, lane, k);
+            if (! xy)
+                continue;
+            const auto& q = nd[(std::size_t) k];
+            const bool bent = q.shape == model::NodeShape::bend && std::abs (q.bend) > 1e-3;
+            diamond (g, xy->x, xy->y, 3.6, bent ? col : T[Tok::dotFill].withMultipliedAlpha (strength), col);
+        }
+    }
+
+    void RollPainter::paintHover (juce::Graphics& g) const
+    {
+        const auto& h = s.hover;
+        if (h.id.empty() || h.kind == SpotKind::paint || s.geo == nullptr || s.clip == nullptr)
+            return;
+        const auto n = s.noteById (h.id);
+        if (n == nullptr || s.isHidden (*n))
+            return;
+        const auto& T = *s.colours;
+        const auto& geo = *s.geo;
+        const auto AL = s.roll.activeLane();
+        const bool sel = s.isSelected (h.id), primary = s.isPrimary (h.id);
+        constexpr float faint = 0.6f;
+
+        // the line of a note that is not selected yet, half way to how a selected one looks
+        const NoteGeom& G = geo.geom (*n);
+        if (! sel && G.K > 1 && (int) G.base.size() == G.K)
+        {
+            const double x0 = n->s * geo.beatWidth(), w = n->l * geo.beatWidth();
+            juce::Path line;
+            for (int i = 0; i < G.K; ++i)
+            {
+                const auto p = pt (x0 + w * (double) i / (double) (G.K - 1),
+                                   geo.cy (n->p) - ((double) G.base[(std::size_t) i] + (double) G.vib[(std::size_t) i]) * geo.rowHeight());
+                if (i == 0)
+                    line.startNewSubPath (p);
+                else
+                    line.lineTo (p);
+            }
+            g.setColour (T[Tok::noteLineSel].withMultipliedAlpha (0.55f));
+            g.strokePath (line, juce::PathStrokeType (3.2f));
+        }
+
+        if (h.handles)
+        {
+            const bool nodesShow = primary || (sel && s.roll.selected.size() <= 16);
+            if (AL && ! nodesShow)
+                paintNodes (g, *n, *AL, faint);
+            if (AL && ! primary && ! (s.nodes && ! s.roll.picks.empty()))
+                paintSegments (g, *n, *AL, faint);
+            if (! primary && (s.roll.mode == 1 || AL == core::LaneId::pitch))
+                paintSlideHandles (g, *n, faint);
+        }
+
+        // the ends, as big as a selected note's, in every mode
+        if (h.handles && ! h.box && ! h.link)
+        {
+            const auto a = geo.startDot (*n), b = geo.endDot (*n);
+            const auto start = around (a.x, a.y, 6.0).toFloat(), end = around (b.x, b.y, 6.0).toFloat();
+            g.setColour (T[Tok::dotFill]);
+            g.fillEllipse (start);
+            g.setColour (T[Tok::startRing]);
+            ring (g, start, 2.2f);
+            g.setColour (T[Tok::noteLineSel]);
+            g.fillEllipse (end);
+            g.setColour (T[Tok::dotFill]);
+            ring (g, end, 2.0f);
+        }
+
+        // what a press takes
+        g.setColour (T[Tok::acc]);
+        if (h.isHandle())
+            ring (g, around (h.at.x, h.at.y, 10.0).toFloat(), 2.0f);
+        else if (h.kind == SpotKind::start || h.kind == SpotKind::end)
+        {
+            const auto dot = h.kind == SpotKind::start ? geo.startDot (*n) : geo.endDot (*n);
+            ring (g, around (dot.x, dot.y, 9.0).toFloat(), 2.0f);
+        }
+        else if (h.kind == SpotKind::curve && AL)
+        {
+            const auto dot = around (h.at.x, h.at.y, 6.5).toFloat();
+            g.setColour (laneColour (T, *AL).withMultipliedAlpha (0.55f));
+            g.fillEllipse (dot);
+            g.setColour (T[Tok::acc]);
+            ring (g, dot, 1.5f);
+        }
+    }
+
+    std::vector<juce::Rectangle<double>> RollPainter::hoverBounds (juce::Rectangle<double> visible, bool whole) const
+    {
+        std::vector<juce::Rectangle<double>> out;
+        if (! s.readout && s.tip)
+            if (const auto box = readoutBox (visible))
+                out.push_back (box->translated (visible.getX(), visible.getY()).expanded (2.0));
+        const auto& h = s.hover;
+        if (h.id.empty() || s.geo == nullptr || s.clip == nullptr)
+            return out;
+        const auto n = s.noteById (h.id);
+        if (n == nullptr)
+            return out;
+        if (whole)
+            out.push_back (noteBounds (*n).expanded (4.0));
+        else if (h.isHandle() || h.kind == SpotKind::curve)
+            out.push_back (around (h.at.x, h.at.y, 13.0));
+        else if (h.kind == SpotKind::start || h.kind == SpotKind::end)
+        {
+            const auto dot = h.kind == SpotKind::start ? s.geo->startDot (*n) : s.geo->endDot (*n);
+            out.push_back (around (dot.x, dot.y, 13.0));
+        }
+        return out;
     }
 
     std::vector<RollPainter::GhostLink> RollPainter::ghostLinks() const
@@ -942,11 +1057,12 @@ namespace sl::ui::roll
     std::optional<juce::Rectangle<double>> RollPainter::readoutBox (juce::Rectangle<double> visible) const
     {
         // shell.html #readout: 11.5 px text, 3 px by 7 px padding, at the pointer + (14, -30), kept inside the view
-        if (! s.readout || s.readout->text.empty())
+        const auto& r = s.readout ? s.readout : s.tip;
+        if (! r || r->text.empty())
             return std::nullopt;
-        const auto text = juce::String::fromUTF8 (s.readout->text.c_str());
+        const auto text = juce::String::fromUTF8 (r->text.c_str());
         const double w = std::ceil ((double) Theme::textWidth (Theme::px (11.5f), text)) + 14.0, h = 21.0;
-        const double sx = s.readout->x - visible.getX(), sy = s.readout->y - visible.getY();
+        const double sx = r->x - visible.getX(), sy = r->y - visible.getY();
         const double left = clampD (sx + 14.0, 4.0, std::max (4.0, visible.getWidth() - w - 4.0));
         const double top = clampD (sy - 30.0, 4.0, std::max (4.0, visible.getHeight() - 24.0));
         return juce::Rectangle<double> (left, top, w, h);
@@ -962,7 +1078,7 @@ namespace sl::ui::roll
         g.fillRoundedRectangle (r, 6.0f);
         g.setColour ((*s.colours)[Tok::tipTxt]);
         g.setFont (Theme::px (11.5f));
-        g.drawText (juce::String::fromUTF8 (s.readout->text.c_str()), r, juce::Justification::centred, false);
+        g.drawText (juce::String::fromUTF8 ((s.readout ? s.readout : s.tip)->text.c_str()), r, juce::Justification::centred, false);
     }
 
     std::vector<juce::Rectangle<double>> RollPainter::overlayBounds (juce::Rectangle<double> visible) const
@@ -1031,7 +1147,7 @@ namespace sl::ui::roll
                 for (int k = 0; k < (int) nd.size(); ++k)
                 {
                     const auto q = geo.nodeXY (*n, *AL, k);
-                    const auto r = around (q.x, q.y, 9.0);
+                    const auto r = around (q.x, q.y, 11.0);
                     nodes = nodes ? nodes->getUnion (r) : r;
                 }
                 if (nodes)
@@ -1041,7 +1157,7 @@ namespace sl::ui::roll
             {
                 const auto& nd = model::noteLane (*P, *AL);
                 for (int k = 0; k + 1 < (int) nd.size(); ++k)
-                    if (const auto xy = geo.segXY (*P, *AL, k))
+                    if (const auto xy = segmentDiamond (geo, *P, *AL, k))
                         out.push_back (around (xy->x, xy->y, 8.0));
             }
         }

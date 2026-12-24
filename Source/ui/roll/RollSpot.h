@@ -47,6 +47,7 @@ namespace sl::ui::roll
         bool selected = false;   // the note is selected
         bool link = false;       // the press makes the selected note slide into this one (or the other way round)
         bool box = false;        // the press waits: a drag draws a box, a click does what a click on the note does
+        bool handles = false;    // the note's handles show although it is not selected: the pointer is on it
         Point at;                // the middle of the handle, or where a pull puts the node
 
         bool isHandle() const noexcept
@@ -69,5 +70,32 @@ namespace sl::ui::roll
         bool shift = false, ctrl = false;
     };
 
+    /** The order (decision 13): (a) a handle that shows, within 7 px; (b) a note's line, the nearest one, selected or not: its
+        end, its start, the lane's curve where that runs along it, else the note; (c) in a lane mode a note's curve, the
+        selected notes first; (d) a handle within 13 px; (e) the band above a line, in a lane mode the selected notes first,
+        else the nearest line; (f) nothing. Handles show on the selected notes and on the note under the pointer. */
     Spot spotAt (const RollGeometry& geo, const model::Clip& c, const doc::RollState& st, const SpotAsk& ask, double x, double y);
+
+    /** Node k shows its dot: the first, the last, the picked and the selected one always, the others from 6 px apart. */
+    bool nodeShown (const RollGeometry& geo, const model::Note& n, core::LaneId lane, int k, const doc::RollState& st);
+
+    /** The diamond that bends segment k. None on a segment under 20 px, and none on a level one: a bend changes nothing there,
+        and its middle is where a hand pulls to add a node. */
+    std::optional<Point> segmentDiamond (const RollGeometry& geo, const model::Note& n, core::LaneId lane, int k);
+
+    /** Where a pull from (x, y) puts its node: on the lane's curve. */
+    Point pullPoint (const RollGeometry& geo, const model::Note& n, core::LaneId lane, double x, double y);
+
+    /** How far (x, y) is from the curve a lane's nodes make. */
+    double curveDistance (const RollGeometry& geo, const model::Note& n, core::LaneId lane, double x, double y);
+
+    /** What is under the pointer and what it does, for the hint line (empty: the mode's own line). nodeCount: how many nodes
+        the lane of the spot's note has. */
+    std::string spotHint (const Spot& s, int mode, std::optional<core::LaneId> lane, int nodeCount);
+
+    /** The same in a few words beside the pointer, on an end, a node or a curve (else empty). */
+    std::string spotTip (const Spot& s, int mode, std::optional<core::LaneId> lane);
+
+    enum class PointerShape { arrow, leftRight, upDown, fourWays, hand, finger, cross };
+    PointerShape spotPointer (const Spot& s, int mode);
 }

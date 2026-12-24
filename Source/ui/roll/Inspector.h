@@ -11,6 +11,7 @@
 // Typing needs the keyboard, so a click on a box takes it even with Keys off; Enter, Escape or a click anywhere
 // else gives it back. The boxes never want the keyboard at rest (the editor's focus rules). Message thread only.
 
+#include "ui/Controls.h"
 #include "ui/Theme.h"
 
 #include "core/Lanes.h"
@@ -50,6 +51,9 @@ namespace sl::ui::roll
         int getBoxWidth() const noexcept { return boxWidth; }
         int preferredWidth() const;
 
+        /** The unit after the box shows (on a short line it gives way; the tooltip names it too). */
+        void setUnitShown (bool shouldShow);
+
         bool isBeingEdited() const;
 
         /** Ends typing as a click elsewhere does: what was typed is kept. */
@@ -81,6 +85,7 @@ namespace sl::ui::roll
         juce::String caption, unit;
         std::unique_ptr<Box> box;
         int boxWidth = 66;
+        bool unitShown = true;
         juce::String shown;   // the value as last set, to tell a typed change from the same text
     };
 
@@ -98,6 +103,12 @@ namespace sl::ui::roll
 
         /** After a typed value changed the clip (the roll refreshes). */
         std::function<void()> onEdit;
+
+        /** T1 (7.14 decision 18): the buttons + Node and Delete node at the row's right end, while a note is selected. */
+        std::function<void()> onAddNode, onDeleteNode;
+        std::function<bool()> canDeleteNode;
+        FlatButton& getAddNode() noexcept { return addNode; }
+        FlatButton& getDeleteNode() noexcept { return deleteNode; }
 
         /** Ends any typing, keeping what was typed (a press on the roll does this first). */
         void finishEditing();
@@ -160,6 +171,10 @@ namespace sl::ui::roll
         juce::String nodeCaption, emptyText;
         bool hasNote = false, hasNode = false, hasTime = false;   // hasTime: the node's "at" box shows (one node)
         double bpm = 120.0;
+        FlatButton addNode, deleteNode;
+        bool showCaption = true;   // the node part's caption: it gives way on a short line
+        int buttonsWidth() const;
+        int fieldsWidth() const;   // without the buttons
         int nodeLineX = -1;   // the line before the node's part
         int nodeCaptionX = 0, nodeCaptionWidth = 0;
     };

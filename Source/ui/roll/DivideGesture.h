@@ -44,7 +44,7 @@ namespace sl::ui::roll
         /** N, 1..128. */
         int count() const noexcept { return n; }
 
-        /** The point is over a selected note in Build (what a click there would hit first, as RollGeometry::hitNote). */
+        /** The point is over a selected note in Build (what a click there would take: spotAt). */
         bool isOverSelected (double x, double y);
 
         /** The wheel moved at a point: true when Divide takes it. It takes it over a selected note in Build, or anywhere the

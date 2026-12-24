@@ -245,6 +245,7 @@ namespace sl::ui
           status (t, juce::String (core::buildName()), Caption::Style::sub),
           buildButton (t, "Build"),
           nodesButton (t, "Nodes", FlatButton::Icon::nodes),
+          buildPulse (t),
           selInfo (t, "No notes selected", Caption::Style::sub),
           selectAll (t, "Select all"),
           duplicate (t, "Duplicate"),
@@ -470,6 +471,18 @@ namespace sl::ui
             patterns->finishRename();
         };
         roll.onHint = [this] (const juce::String& text) { hintBar.setHelp (text); };   // a control's text while the mouse is on it
+        roll.onSpot = [this] (const juce::String& text) { hintBar.setSpot (text); };   // T1: what the pointer is on
+        roll.onShowBuild = [this] { buildPulse.pulse (buildButton.getBounds()); };
+        addChildComponent (buildPulse);
+        // T1: + Node and Delete node in the inspector's row (in Build, + Node adds a Pitch node and shows Pitch)
+        inspector.onAddNode = [this]
+        {
+            if (mode == 1)
+                setMode (2);
+            roll.addNode();
+        };
+        inspector.onDeleteNode = [this] { roll.deleteNode(); };
+        inspector.canDeleteNode = [this] { return roll.getGestures().canDeleteNode(); };
         inspector.onToast = [this] (const juce::String& text, int ms) { showToast (text, ms); };
         inspector.onEdit = [this]
         {
