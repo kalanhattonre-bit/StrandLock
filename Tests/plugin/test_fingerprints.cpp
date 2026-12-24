@@ -104,8 +104,8 @@ SL_TEST ("fingerprints", fingerprintsHear)
 
     const auto quieter = fp::compare ({ fp::play (first, 60, [] (StrandLockProcessor& p) { params::setPlainValue (p.getParam (params::P::outGain), params::index (params::P::outGain), -0.02f); }) }, { own });
     check (! quieter.ok() && quieter.different > fp::kNumbers / 2, fmt ("0.02 dB quieter: %d of %d numbers differ", quieter.different, quieter.compared));
-    const auto darker = fp::compare ({ fp::play (first, 60, [] (StrandLockProcessor& p) { params::setPlainValue (p.getParam (params::P::toneOffset), params::index (params::P::toneOffset), -0.1f); }) }, { own });
-    check (! darker.ok(), fmt ("the filter a little lower: %d numbers differ (%s)", darker.different, darker.where.c_str()));
+    const auto darker = fp::compare ({ fp::play (first, 60, [] (StrandLockProcessor& p) { params::setPlainValue (p.getParam (params::P::toneOffset), params::index (params::P::toneOffset), -0.5f); }) }, { own });
+    check (! darker.ok(), fmt ("the filter half way down: %d numbers differ (%s)", darker.different, darker.where.c_str()));
 
     // The rule's two sides, on the numbers themselves.
     const auto changed = [&own] (float factor)

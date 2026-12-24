@@ -177,6 +177,7 @@ namespace sl::test::v1_0
     }
 
     inline constexpr int kSelected = 4, kZone = 12;
+    inline constexpr double kRegionStart = 0.2500000001234, kRegionEnd = 0.7500000004321;   // movedValue's quarters, and a little that only a double holds
 
     /** All 16 patterns, named, on Triggered and Locked to the song, from C-1 up. */
     inline model::Bank fullBank()
@@ -209,11 +210,13 @@ namespace sl::test::v1_0
         p.waitForSounds (30000);
         p.waitForAnalysis();
         const bool all = f == File::everything || f == File::kit;
+        // The Region comes after them, by its own step: that one keeps the exact edges, which a parameter cannot hold.
+        const auto isRegion = [] (int i) { return i == params::index (params::P::regionStart) || i == params::index (params::P::regionEnd); };
         for (int i = 0; i < kRecipeParams; ++i)
-            if (i != params::index (params::P::bypass) && (all || (f == File::sound && state::soundPresetHolds (i)) || i == params::index (params::P::rootNote)))
+            if (i != params::index (params::P::bypass) && ! isRegion (i) && (all || (f == File::sound && state::soundPresetHolds (i)) || i == params::index (params::P::rootNote)))
                 songs::setPlain (p, static_cast<params::P> (i), movedValue (i));
         if (f != File::linked)
-            p.setRegionStep (0.2500000001234, 0.7500000004321, "Region");
+            p.setRegionStep (kRegionStart, kRegionEnd, "Region");
         if (all)
         {
             p.getDocument().replaceBank (fullBank(), kSelected);

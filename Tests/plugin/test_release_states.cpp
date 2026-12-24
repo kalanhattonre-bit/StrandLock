@@ -199,6 +199,8 @@ SL_TEST ("state", releaseEverythingIsAll)
     check (bank.playMode() == model::BankPlay::triggered && bank.startMode() == model::BankStart::lockedToTheSong && bank.triggerZoneStart == v1_0::kZone
                && p.getSelectedPattern() == v1_0::kSelected && p.getLiveTemplate() != nullptr,
            "Triggered, Locked to the song, its zone, its selected pattern and its live template");
+    const auto inst = p.getInstState();
+    check (juce::exactlyEqual (inst.regionStartExact, v1_0::kRegionStart) && juce::exactlyEqual (inst.regionEndExact, v1_0::kRegionEnd), "the exact Region edges");
     const auto sound = p.getCurrentSound();
     check (sound != nullptr && ! sound->builtIn && ! sound->missing && sound->source == doc::SoundSource::embedded, "its own sound plays from the copy inside the project");
 }
