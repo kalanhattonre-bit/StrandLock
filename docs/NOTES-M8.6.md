@@ -370,8 +370,8 @@ Drive at 4x on all 16 voices takes 8 to 13 % of a core more.
 - Done: the registry and everything that counts the lanes, the compiler's armed flags, Drive's lane term and the pan stage in the
   voice, the recorder and the wheels, modes 9 and 0, the mode row, Pan's middle line and marks, the hints; the engine, state and
   UI tests, the Pan fixture, the pictures; the Cubase checklist; the README list.
-- In progress: the first runs on CI, and what they find.
-- Next: look at the pictures, the figures, the summary; the merge after S3.
+- Done too: the first CI runs, every picture looked at, the figures and the summary below.
+- Next: S3 on main, a rebase, a green run, the merge.
 
 ### Where things are
 
@@ -409,6 +409,26 @@ Drive at 4x on all 16 voices takes 8 to 13 % of a core more.
 - `test_envelope` (E10): a Drive line and a Pan line that move are checked beside the others.
 - `VoiceRig`'s raw snapshots arm Drive as the compiler does.
 
+### Figures (CI runs 51524206338 and 51532261475, Windows and Linux the same unless said)
+
+| Figure | Got | Wanted |
+|---|---|---|
+| Pan's gains at 19 places, 4 scripts of ticks, 128 wheel values, against the reference | at most 2.2e-16 away | 1e-12 |
+| Hard left, hard right, 4 engines | the other side is exactly 0 | exactly 0 |
+| A Pan line at the centre, 4 engines | the same bits as no line | the same bits |
+| A stereo sound at three fixed places: its correlation moves by | 9.8e-11 | 0.01 |
+| A jump from side to side, in a note and across a slide: the largest step | 5.89e-3 of the level | 5.89e-3 (5 ms) |
+| A wheel on Pan at 64 (E16) | the same bits as a wheel never touched | the same bits |
+| A take with the wheel at 0, 32, 64, 127 | 0, 0.25, 0.5, 1 | 1e-7 |
+| A flat Drive lane at 0, five characters | the same bits as no lane | the same bits |
+| A Drive line on one note of three: the other two / that note | the same bits / 0.042 away or more | the same bits / over 0.001 |
+| Pan's line at a cut 7 samples into a tick (E10) | goes on from there (the old end is 0.147 away) | 1e-12 |
+| Hard left, Resonance 1, Tone and Drive moving, 120 cases | 0.900 | never over 0.98 |
+| M8's and M8.5's 8 songs, both lanes drawn, saved, loaded, undone | 8 of 8 as they were | 8 |
+| 400 seeded drags in mode 9 and in mode 0 | 0 wrong undo steps, 0 other lanes touched | 0 |
+| The mode row at 1100 / 900 px | 1 / 2 rows, nothing covers anything | the same |
+| 219 older pictures against S3's | only the mode row and the selection row differ; and the two new chips of Copy / Paste, and the menus that hang from moved buttons | the same |
+
 ### For the README (M9)
 
 In Kalan's words, what M8.6 brings:
@@ -425,3 +445,23 @@ In Kalan's words, what M8.6 brings:
   fully open the filter does nothing.
 - **Older projects** sound as they did. A sound preset now sets the Shape knobs too.
 - **Exports.** Put the right locator after the last note's tail.
+
+## M8.6 summary
+
+What was measured, in plain sentences:
+
+- **Older projects.** Four songs saved by M8.5 and four saved by M8 play the same samples as before, to the last bit. A project
+  nobody touches is saved again as the same bytes.
+- **The envelope.** At its defaults it is the old one, over 11 million samples. Play inside a note, inside a divided note or inside a
+  loop gives the level the note would have had, to 1 part in 2,000 or better. A tail ends when its release says so, within 2
+  samples, and it never takes a voice from a playing note: 8 notes a second with a release of 20 s cut nothing.
+- **The filter.** Its three types follow the design to the last bit. At full resonance the peak is 14 to 16 dB. With the Tone line
+  open nothing is heard of it: High-pass is flat within 0.09 dB.
+- **Drive.** At 0 it is not there at all. All five characters match their design to the last bit. Auto Gain keeps the loudness within
+  4 dB from 3 to 36 dB of drive on every starter sound, and within 1.3 dB on noise. Changing any knob under a held note makes no
+  click. At 4x with 16 voices at 96 kHz it takes about an eighth of one processor core more.
+- **Pan.** Hard left is silent on the right, exactly. The centre changes nothing, exactly. A jump from side to side takes 5 ms.
+- **Loudness guard.** The hardest case (hard left, full resonance, Drive moving) stays at 0.90. The output never passes 0.98.
+- **Real time.** The audio part takes no memory from the system while it plays, with every new setting moving.
+- **What only Cubase can tell:** whether an export keeps a long tail, how the drive feels on real sounds, and how high the
+  Audio Performance meter goes at 4x. The checklist asks for these.
