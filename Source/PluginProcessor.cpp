@@ -390,9 +390,11 @@ void StrandLockProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::
 
     // The versions the engine still reads (a releasing voice's old note, a stolen voice's old sample) stay;
     // the 10 Hz collect frees the rest.
-    const auto snapshotsInUse = eng.snapshotEpochsInUse();
+    // (M8.6: every snapshot version by name, so a 20 s tail keeps its own and not every one made meanwhile.)
+    engine::Engine::SnapshotReads reads;
+    eng.snapshotReads (reads);
     for (std::size_t s = 0; s < snapshots.size(); ++s)
-        snapshots[s]->setInUse (snapshotsInUse[s]);
+        snapshots[s]->setReads (reads.epochs[s].data(), reads.count[s]);
     samples.setInUse (eng.minEpochInUse (engine::VersionKind::sample));
 
     // About 30 display frames a second for the waveform strip (the worklet's rule), and the engine's figures for

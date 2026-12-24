@@ -21,7 +21,7 @@
 //   if (samples.acquire())   engine.setSample (samples.current(), samples.currentEpoch());
 //   engine.setInst (ParamBridge::readInst (...)); engine.setBypass (...);
 //   commands, MIDI and transport, each at its sample, with engine.process () for the stretches between;
-//   for each pattern: snapshots[s].setInUse (engine.snapshotEpochsInUse()[s]);
+//   for each pattern s: snapshots[s].setReads (every epoch of engine.snapshotReads() for s);
 //   samples.setInUse (engine.minEpochInUse (VersionKind::sample));
 //   every displayEvery (sr) samples: engine.fillDisplay (displaySlot.beginWrite()); displaySlot.endWrite();
 
@@ -236,6 +236,16 @@ namespace sl::engine
         /** M8.5: the same for each pattern's snapshots (every slot has its own exchange, with its own epochs). */
         std::array<std::uint64_t, kPatternSlots> snapshotEpochsInUse() const noexcept;
 
+        /** M8.6: every snapshot version still read, by pattern, for VersionExchange::setReads: a note that rings out for 20 s keeps
+            its own version and no other. At most one entry per voice and two more; an epoch is named once. */
+        struct SnapshotReads
+        {
+            static constexpr int kMost = kVoicePool + 2;
+            std::array<int, kPatternSlots> count {};
+            std::array<std::array<std::uint64_t, kMost>, kPatternSlots> epochs;   // the first count of each are filled
+        };
+        void snapshotReads (SnapshotReads& out) const noexcept;
+
         //==========================================================================================
         // The plugin's additions (plan 2.3, 2.1 #49), audio thread.
 
@@ -402,7 +412,7 @@ namespace sl::engine
         // Engine.cpp
         Voice& voiceAt (int slot) noexcept { return voicePool[static_cast<std::size_t> (slot)]; }
         const Voice& voiceAt (int slot) const noexcept { return voicePool[static_cast<std::size_t> (slot)]; }
-        void releaseClipVoices() noexcept;
+        void releaseClipVoices (const Clock& was) noexcept;
         void letClipGo() noexcept;                 // M8.5: the clip's voices fade out, each on its own clock
         void playSlot (int slot) noexcept;         // M8.5: the clip scheduler reads this slot (setSnapshot's work)
         void playNothing() noexcept;               // M8.5: the clip scheduler reads no pattern

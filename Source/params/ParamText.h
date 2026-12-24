@@ -25,6 +25,9 @@ namespace sl::params
         std::string fmtMs (double v);
         std::string fmtHeads (double v);
 
+        /** M8.6: the envelope's times (ms in). "0.5 ms", "8 ms", "120 ms", "1.20 s", "12.0 s". */
+        std::string fmtTime (double v);
+
         /** SLSampleUI.macroText (i, m): what macro i (0 Speed .. 7 Formant) at m does. */
         std::string macroText (int i, double m);
 
@@ -39,6 +42,9 @@ namespace sl::params
 
         /** SLSampleUI.parseMs: parseNum, times 1000 when the number is followed by "s" and the text has no "ms". */
         std::optional<double> parseMs (std::string_view t);
+
+        /** M8.6: the envelope's times. A bare number is ms; "1.2 s", "1.2 sec" and "2 seconds" are seconds. */
+        std::optional<double> parseTime (std::string_view t);
 
         /** SLSampleUI.parsePct: parseNum / 100. */
         std::optional<double> parsePct (std::string_view t);

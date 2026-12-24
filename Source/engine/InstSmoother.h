@@ -28,7 +28,7 @@ namespace sl::engine
         enum Field : int
         {
             macro1 = 0, macro7, macro8, ampOffset, vibOffset, toneOffset, formantOffset, hollowOffset, outGain, speed, drift, pitch, cents,
-            toneRes,   // the Shape settings that ramp (M8.6)
+            ampSustain, toneRes,   // the Shape settings that ramp (M8.6)
             bypass,   // the bypass fade: 1 = sound, 0 = bypassed (not an Inst field)
             numFields
         };
@@ -139,6 +139,7 @@ namespace sl::engine
                 case drift:         return &i.drift;
                 case pitch:         return &i.pitch;
                 case cents:         return &i.cents;
+                case ampSustain:    return &i.shape.ampSustain;
                 case toneRes:       return &i.shape.toneRes;
                 default:            return nullptr;
             }

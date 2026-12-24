@@ -58,7 +58,7 @@ namespace sl::engine
             {
                 const int slot = order[static_cast<std::size_t> (i)];
                 const Voice& w = voiceAt (slot);
-                if (pass == 0 && w.st != EnvStage::steal)
+                if (pass == 0 && w.ampEnv.st != EnvStage::steal)
                     continue;
                 if (victim < 0 || w.serial < voiceAt (victim).serial)
                     victim = slot;
@@ -81,18 +81,36 @@ namespace sl::engine
         for (int i = 0; i < numVoices; ++i)
         {
             const Voice& w = voiceAt (order[static_cast<std::size_t> (i)]);
-            if (! w.done && w.st != EnvStage::steal)
+            if (! w.done && w.ampEnv.st != EnvStage::steal)
                 ++count;
         }
+        // M8.6: with a long tail among the released voices the quietest of them goes; without one, the one that started first
+        bool longTail = false;
+        for (int i = 0; i < numVoices && ! longTail; ++i)
+        {
+            const Voice& w = voiceAt (order[static_cast<std::size_t> (i)]);
+            longTail = ! w.done && w.ampEnv.st != EnvStage::steal && w.released && w.longRelease();
+        }
+        auto goesBefore = [longTail] (const Voice& a, const Voice& b) noexcept {
+            if (a.released != b.released)
+                return a.released;
+            if (longTail && a.released)
+            {
+                const double la = a.level * a.ampEnv.env, lb = b.level * b.ampEnv.env;
+                if (la < lb || lb < la)
+                    return la < lb;
+            }
+            return a.serial < b.serial;
+        };
         while (count >= poly)
         {
             Voice* victim = nullptr;
             for (int i = 0; i < numVoices; ++i)
             {
                 Voice& w = voiceAt (order[static_cast<std::size_t> (i)]);
-                if (w.done || w.st == EnvStage::steal)
+                if (w.done || w.ampEnv.st == EnvStage::steal)
                     continue;
-                if (victim == nullptr || (w.released && ! victim->released) || (w.released == victim->released && w.serial < victim->serial))
+                if (victim == nullptr || goesBefore (w, *victim))
                     victim = &w;
             }
             if (victim == nullptr)

@@ -56,10 +56,9 @@ namespace sl::engine
     enum class VoiceKind : std::uint8_t { clip = 0, live = 1 };
 
     // Times the prototype writes inline (sl-engine.js), in seconds.
-    inline constexpr double kAttackSeconds = 0.008;      // aStep = 1 / (0.008 sr)
-    inline constexpr double kReleaseSeconds = 0.06;      // rStep = 1 / (0.06 sr)
+    // (the attack's 8 ms and the release's 60 ms are parameters since M8.6: core::ShapeSettings)
     inline constexpr double kStealSeconds = 0.005;       // sStep = 1 / (0.005 sr)
-    inline constexpr double kChaseFadeSeconds = 0.010;   // a chased voice's fade-in: aStep = 1 / (0.010 sr)
+    inline constexpr double kChaseFadeSeconds = 0.010;   // a chased voice's fade-in
     inline constexpr double kSlewSeconds = 0.02;         // head gains, spread offsets, thinning fades, the Stop gate
     inline constexpr double kTapeXfadeSeconds = 0.005;   // a Tape Scatter jump or Refresh stutter crossfades 5 ms
     inline constexpr double kLimiterCeiling = 0.9;       // the output limiter: instant attack, 80 ms release
@@ -96,6 +95,10 @@ namespace sl::engine
     inline constexpr int kChaseTicksPer32 = 256;     // the rest: this many ticks per 32 output samples
     inline constexpr int kChaseCoarseAfter = 4096;   // ticks further than this before the chase point are coarse:
     inline constexpr int kChaseCoarseEvery = 16;     // tick once per 16, then ffAdvance (16 x 32 = 512 samples)
+
+    // M8.6: a Release above this is a long tail, and the rules for tails apply (docs/shaping/shape-spec.md section 2). At 60 ms and
+    // below every one of them is off, and the engine is M8.5's.
+    inline constexpr double kLongReleaseMs = 60.0;
 
     inline constexpr double kRampMs = 20.0;          // the ramp20ms smoothers (engine/InstSmoother, 2.3)
 

@@ -16,7 +16,7 @@ namespace sl::params
     /** ParameterID { id, kParamVersionHint } for every v1 parameter (GrainLock's convention). */
     inline constexpr int kParamVersionHint = 1;
 
-    inline constexpr int kNumParams = 52;
+    inline constexpr int kNumParams = 56;
 
     /** Indices into the parameter list (the host's parameter order). */
     enum class P : int
@@ -32,6 +32,7 @@ namespace sl::params
         vibRate, vibSync, bendRange, velSens, polyphony, liveLegato,
         rootNote, rootCents,
         bypass,
+        ampAttack, ampDecay, ampSustain, ampRelease,
         toneRes, toneType
     };
 
@@ -134,6 +135,10 @@ namespace sl::params
         { "rootNote",        "Root Note",             Kind::whole,  0.0f, 127.0f,   60.0f,  false, 0.0f,   nullptr, 0 },
         { "rootCents",       "Root Cents",            Kind::real, -100.0f, 100.0f,   0.0f,  false, 0.0f,   nullptr, 0 },
         { "bypass",          "Bypass",                Kind::toggle, 0.0f,   1.0f,    0.0f,  false, 0.0f,   nullptr, 0 },
+        { "ampAttack",       "Attack",                Kind::real,   0.5f, 10000.0f, 8.0f,  false, 0.0f,   nullptr, 0, true },
+        { "ampDecay",        "Decay",                 Kind::real,   1.0f, 10000.0f, 300.0f, false, 0.0f,  nullptr, 0, true },
+        { "ampSustain",      "Sustain",               Kind::real,   0.0f,   1.0f,    1.0f,  false, 0.0f,   nullptr, 0 },
+        { "ampRelease",      "Release",               Kind::real,   1.0f, 20000.0f, 60.0f,  false, 0.0f,   nullptr, 0, true },
         { "toneRes",         "Filter Resonance",      Kind::real,   0.0f,   1.0f,    0.0f,  false, 0.0f,   nullptr, 0 },
         { "toneType",        "Filter Type",           Kind::choice, 0.0f,   2.0f,    0.0f,  false, 0.0f,   kToneTypeChoices, 3 },
     };

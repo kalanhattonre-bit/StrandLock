@@ -16,7 +16,8 @@ function lists(M) {
 // The parameters the prototype knows nothing of (M8.6, PLUGIN-PLAN 4): by id, each with its field of core::ShapeSettings. They
 // stand after bypass and say "pluginOnly": true in the JSON. Nothing here can check their ranges against SLModel;
 // Tests/plugin/test_params.cpp holds them against the plugin's own table.
-const PLUGIN_ONLY = { toneRes: 'shape.toneRes', toneType: 'shape.toneType' };
+const PLUGIN_ONLY = { ampAttack: 'shape.ampAttack', ampDecay: 'shape.ampDecay', ampSustain: 'shape.ampSustain', ampRelease: 'shape.ampRelease',
+  toneRes: 'shape.toneRes', toneType: 'shape.toneType' };
 function getField(o, f) {
   const m = /^(\w+)(?:\[(\d+)\])?(?:\.(\w+))?$/.exec(f);
   if (!m) return undefined;

@@ -88,6 +88,10 @@ namespace sl::core
         it ramps, InstSmoother: presets, kits and the prototype import then take it with them (7.12 decision 18). */
     struct ShapeSettings
     {
+        double ampAttack = 8.0;             // ms, 0.5 .. 10000: read when a note starts
+        double ampDecay = 300.0;            // ms, 1 .. 10000: read when a note starts
+        double ampSustain = 1.0;            // 0 .. 1
+        double ampRelease = 60.0;           // ms, 1 .. 20000: read when a note is let go
         double toneRes = 0.0;               // Resonance of the filter the Tone lane drives, 0 .. 1
         ToneType toneType = ToneType::low;
     };

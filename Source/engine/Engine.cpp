@@ -175,13 +175,18 @@ namespace sl::engine
         }
     }
 
-    void Engine::releaseClipVoices() noexcept
+    void Engine::releaseClipVoices (const Clock& was) noexcept
     {
         // for (const v of this.voices) if (v.kind === 'clip') v.release ();
+        // M8.6: a long tail plays on with the clock as it was, also one that was already ringing out
         for (int i = 0; i < numVoices; ++i)
         {
             Voice& v = voiceAt (order[static_cast<std::size_t> (i)]);
-            if (v.kind == VoiceKind::clip)
+            if (v.kind != VoiceKind::clip)
+                continue;
+            if (! v.done && v.longRelease())
+                v.letGo (was);
+            else
                 v.release();
         }
         dropReleasedChases();
@@ -397,6 +402,7 @@ namespace sl::engine
         noteCount = p.noteCount;
         notesSearchable = p.searchable;
         ctx.slot = static_cast<std::uint8_t> (slot);
+        const Clock before = clock;
         // this.Lb = max (1, fin (bars, 4)) x max (1, fin (beatsPerBar, 4))
         const double bars = snapshot != nullptr ? static_cast<double> (snapshot->bars) : 4;
         const double bpb = snapshot != nullptr ? static_cast<double> (snapshot->beatsPerBar) : 4;
@@ -410,6 +416,13 @@ namespace sl::engine
             Voice& v = voiceAt (order[static_cast<std::size_t> (i)]);
             if (v.kind != VoiceKind::clip || v.done || v.detached)
                 continue;   // (M8.5: a voice let go keeps the version it reads, as a deleted note's does)
+            if (v.released && v.longRelease())
+            {   // M8.6: an edit does not move a long tail to another place of its note. With another clip length it keeps the old one
+                // too, or its Scatter and Refresh beats would jump.
+                if (clock.Lb < before.Lb || clock.Lb > before.Lb || clock.tie != before.tie)
+                    v.letGo (before);
+                continue;
+            }
             // this.byId.get (v.note.id): the last note with that id that the filter keeps
             const core::NoteSnap* nx = nullptr;
             if (snapshot != nullptr && v.snap != nullptr && v.note != nullptr)
@@ -553,13 +566,13 @@ namespace sl::engine
                 return;
 
             case ClockMove::Kind::stopped:
-                releaseClipVoices();   // stopping releases clip voices
+                releaseClipVoices (before);   // stopping releases clip voices
                 pendingChase = false;
                 clearScanState();
                 return;
 
             case ClockMove::Kind::jumped:   // release clip voices and chase at the new place
-                releaseClipVoices();
+                releaseClipVoices (before);
                 pendingChase = true;
                 playStartK = k;
                 clearScanState();
@@ -924,6 +937,24 @@ namespace sl::engine
         return lowest;
     }
 
+    void Engine::snapshotReads (SnapshotReads& out) const noexcept
+    {
+        out.count.fill (0);
+        forEachSnapshotRead ([&out] (int slot, const core::Snapshot*, std::uint64_t epoch) {
+            const auto s = static_cast<std::size_t> (slot);
+            auto& list = out.epochs[s];
+            const auto have = static_cast<std::size_t> (out.count[s]);
+            for (std::size_t i = 0; i < have; ++i)
+                if (list[i] == epoch)
+                    return;
+            if (have < list.size())
+            {
+                list[have] = epoch;
+                ++out.count[s];
+            }
+        });
+    }
+
     void Engine::setRampMs (double ms) noexcept
     {
         rampMs = std::isfinite (ms) && ms > 0.0 ? ms : 0.0;
@@ -944,7 +975,7 @@ namespace sl::engine
 
     void Engine::rechase() noexcept
     {
-        releaseClipVoices();
+        releaseClipVoices (clock);
         pendingChase = clock.playing;
     }
 }

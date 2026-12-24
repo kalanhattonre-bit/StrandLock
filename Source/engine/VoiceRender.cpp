@@ -24,6 +24,8 @@ namespace sl::engine
                     pre = false;
                 else
                     tick (k0 + j, false);
+                if (done)
+                    return;   // M8.6: a long tail with nothing left to hear
             }
             const int run = n - j < kCtrl - ph ? n - j : kCtrl - ph;
             renderRun (outL, outR, o + j, run);
@@ -71,45 +73,18 @@ namespace sl::engine
         if (resets != 0)
             ctx->filterResets += resets;
 
-        double e = env;
-        EnvStage s = st;
         const int p0 = ph;
-        const double gStart = g0, gStep = dg, as = aStep, rs = rStep, ss = sStep;
+        double env[kCtrl];
+        ampEnv.run (env, run, sus0, dSus, p0);
+        if (ampEnv.done)
+            done = true;
+        const double gStart = g0, gStep = dg;
         for (int j = 0; j < run; ++j)
         {
-            if (s == EnvStage::attack)
-            {
-                e += as;
-                if (e >= 1)
-                {
-                    e = 1;
-                    s = EnvStage::sustain;
-                }
-            }
-            else if (s == EnvStage::release)
-            {
-                e -= rs;
-                if (e <= 0)
-                {
-                    e = 0;
-                    done = true;
-                }
-            }
-            else if (s == EnvStage::steal)
-            {
-                e -= ss;
-                if (e <= 0)
-                {
-                    e = 0;
-                    done = true;
-                }
-            }
-            const double g = (gStart + gStep * (p0 + j + 1)) * e;
+            const double g = (gStart + gStep * (p0 + j + 1)) * env[j];
             outL[o + j] = static_cast<float> (outL[o + j] + bL[j] * g);
             outR[o + j] = static_cast<float> (outR[o + j] + bR[j] * g);
         }
-        env = e;
-        st = s;
     }
 
     // Tape: Hermite read at rate (f/root) x speed; Scatter jumps and Refresh stutters crossfade 5 ms.

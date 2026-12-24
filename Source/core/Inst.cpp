@@ -67,6 +67,10 @@ namespace sl::core
         ShapeSettings clampShape (ShapeSettings s) noexcept
         {
             const ShapeSettings d;
+            s.ampAttack = clampFin (s.ampAttack, d.ampAttack, 0.5, 10000.0);
+            s.ampDecay = clampFin (s.ampDecay, d.ampDecay, 1.0, 10000.0);
+            s.ampSustain = clampFin (s.ampSustain, d.ampSustain, 0.0, 1.0);
+            s.ampRelease = clampFin (s.ampRelease, d.ampRelease, 1.0, 20000.0);
             s.toneRes = clampFin (s.toneRes, d.toneRes, 0.0, 1.0);
             s.toneType = validOr (s.toneType, kToneTypeCodes, d.toneType);
             return s;

@@ -161,9 +161,7 @@ namespace sl::engine
                     }
                     else
                     {
-                        if (X.releaseMax > 0 && ! released)
-                            rStep = fadeStep (kReleaseSeconds, X.releaseMax);   // M8.5: a restarted piece cuts this note
-                        release();
+                        release (X.releaseMax);   // M8.5: over 0, a restarted piece cuts this note
                     }
                 }
                 else if (u < U - 1e-6 - reanchorSlack)
@@ -598,19 +596,44 @@ namespace sl::engine
             fmtHz = fHz;
             hollowDb = hdb;
             const double gT = lv[L_AMP] * lv[L_AMP] * 1.3 * velGain;
+            const double sT = I.shape.ampSustain;
             if (first)
             {
                 g0 = g1 = gT;
                 dg = 0;
+                sus0 = sus1 = sT;
+                dSus = 0;
             }
             else
             {
                 g0 = g1;
                 g1 = gT;
                 dg = (g1 - g0) / kCtrl;
+                sus0 = sus1;
+                sus1 = sT;
+                dSus = (sus1 - sus0) / kCtrl;
             }
             level = levelSum * gT;
             first = false;
+
+            // M8.6: a long tail with nothing left to hear is over, so it takes no voice and no grains from the notes that play
+            if (released && vt > 0 && longRelease() && ampEnv.st == EnvStage::release)
+            {
+                // silent, and its lines have ended (while t < 1 the Volume line may rise again; a wheel on Volume always may)
+                const bool wheelOnVolume = ! clip && ((E.wheelTouched[0] && I.mod1.target == L_AMP) || (E.wheelTouched[1] && I.mod2.target == L_AMP));
+                if (! (g0 > 0) && ! (g1 > 0) && t >= 1 && ! wheelOnVolume)
+                {
+                    done = true;
+                }
+                else
+                {   // every head thinned away for good: what its filters still ring fades out in the 5 ms of a steal
+                    bool any = false;
+                    for (const Head& h : heads)
+                        any = any || h.on || (h.want && h.allowed);
+                    if (! any)
+                        ampEnv.steal();
+                }
+            }
         }
     }
 }

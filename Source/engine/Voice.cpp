@@ -73,11 +73,12 @@ namespace sl::engine
         pre = false;
 
         const double sr = context.sr;
-        env = 0;
-        st = EnvStage::attack;
-        aStep = 1 / (kAttackSeconds * sr);
-        rStep = 1 / (kReleaseSeconds * sr);
-        sStep = 1 / (kStealSeconds * sr);
+        const core::ShapeSettings& shape = context.inst->shape;
+        ampEnv.init (sr, shape.ampAttack, shape.ampDecay, 0);   // initClip begins it again for a piece of a divided note
+        envStartU = startBeat;
+        sus0 = 1;
+        sus1 = 1;
+        dSus = 0;
 
         released = false;
         done = false;
@@ -166,8 +167,12 @@ namespace sl::engine
                                       ? &snapshot->notes[static_cast<std::size_t> (noteIndex)]
                                       : &liveNote;
         setNote (X);
-        if (X->attackMax > 0)
-            aStep = fadeStep (kAttackSeconds, X->attackMax);   // M8.5: a restarted piece
+        if (X->attackMax > 0 || X->releaseMax > 0)
+        {   // M8.5: a restarted piece; M8.6: the first piece, when its attack is longer than a piece leaves room for
+            const core::ShapeSettings& shape = context.inst->shape;
+            const double attack = amp::firstPieceAttack (shape.ampAttack, X->l, X->attackMax, X->releaseMax, clock->db, context.sr);
+            ampEnv.init (context.sr, attack, shape.ampDecay, pieceSamples (X->attackMax));
+        }
         seedHeads();
     }
 
@@ -257,8 +262,13 @@ namespace sl::engine
                 h.clearGrains();   // silent past the Region's end (Stop): nothing of the old place is left to fade out
         }
         if (ph > 0)
+        {
             g1 = g0 + dg * ph;
+            sus1 = sus0 + dSus * ph;
+        }
         toneFilter.cut (ph);
+        const core::ShapeSettings& shape = ctx->inst->shape;
+        ampEnv.retake (shape.ampAttack, shape.ampDecay, shape.ampSustain);
         ph = 0;
         posInit = false;
         vibPh = 0;
@@ -312,39 +322,30 @@ namespace sl::engine
         key = p;
     }
 
-    void Voice::release() noexcept
+    void Voice::release (double pieceBeats) noexcept
     {
         if (released)
             return;
         released = true;
-        if (st != EnvStage::steal)
-            st = EnvStage::release;
+        const core::ShapeSettings& shape = ctx->inst->shape;
+        ampEnv.release (shape.ampRelease, pieceSamples (pieceBeats), shape.ampSustain);
     }
 
-    void Voice::letGo() noexcept
+    void Voice::letGo (const Clock& was) noexcept
     {
         if (! detached)
         {
-            ownClock = *clock;
+            ownClock = was;
             clock = &ownClock;
             detached = true;
         }
         release();
     }
 
-    double Voice::fadeStep (double seconds, double beats) const noexcept
-    {
-        const double own = 1 / (seconds * ctx->sr);
-        const double samples = beats > 0 && clock->db > 0 ? beats / clock->db : 0;
-        if (! (samples > 0))
-            return own;
-        return jsMax (own, jsMin (1, 1 / samples));   // a fade is one sample at least
-    }
-
     void Voice::steal() noexcept
     {
         released = true;
-        st = EnvStage::steal;
+        ampEnv.steal();
     }
 
     const core::NoteSnap* Voice::chainNext() const noexcept

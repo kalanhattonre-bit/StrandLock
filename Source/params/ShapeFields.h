@@ -13,6 +13,10 @@ namespace sl::params
     template <class Shape, class Fn>
     constexpr void forEachShapeField (Shape& shape, Fn&& fn)
     {
+        fn (P::ampAttack, shape.ampAttack);
+        fn (P::ampDecay, shape.ampDecay);
+        fn (P::ampSustain, shape.ampSustain);
+        fn (P::ampRelease, shape.ampRelease);
         fn (P::toneRes, shape.toneRes);
         fn (P::toneType, shape.toneType);
     }

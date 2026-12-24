@@ -51,7 +51,7 @@ namespace sl::engine
             h.clearGrains();
         }
 
-        inline int quiet (const Voice& v) noexcept { return v.level * v.env < kQuietLevel ? 1 : 0; }
+        inline int quiet (const Voice& v) noexcept { return v.level * v.ampEnv.env < kQuietLevel ? 1 : 0; }
 
         inline int bySerial (std::uint64_t a, std::uint64_t b) noexcept { return a < b ? -1 : a > b ? 1 : 0; }
     }
@@ -112,7 +112,11 @@ namespace sl::engine
                 return bySerial (voiceAt (b).serial, voiceAt (a).serial);   // (a, b) => b.serial - a.serial
             });
             for (int q = 0; q < n; ++q)
-                for (Head& h : voiceAt (scratch[static_cast<std::size_t> (q)]).heads)
+            {
+                Voice& v = voiceAt (scratch[static_cast<std::size_t> (q)]);
+                if (v.released && v.longRelease())
+                    continue;   // M8.6: a long tail's thinned heads stay away, or an old tail would swell again
+                for (Head& h : v.heads)
                     if (h.want && ! h.allowed && steady + h.est <= soft * 0.9)
                     {
                         h.allowed = true;
@@ -120,6 +124,7 @@ namespace sl::engine
                         if (h.on)
                             fading -= h.grant;
                     }
+            }
         }
 
         if (steady > soft)

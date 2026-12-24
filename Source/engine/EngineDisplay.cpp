@@ -47,7 +47,7 @@ namespace sl::engine
                 d.engine = static_cast<std::uint8_t> (v.engineName);
                 d.motion = static_cast<std::uint8_t> (v.motion);
                 d.released = v.released;
-                d.env = static_cast<float> (v.env);
+                d.env = static_cast<float> (v.ampEnv.env);
                 d.numHeads = 0;
                 for (const Head& h : v.heads)
                 {

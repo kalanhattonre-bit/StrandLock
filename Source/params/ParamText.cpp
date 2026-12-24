@@ -355,6 +355,15 @@ namespace sl::params
             return v >= 1000.0 ? trimZ (jsToFixed (v / 1000.0, 2)) + " s" : jsNumberToString (jsRound (v)) + " ms";
         }
 
+        std::string fmtTime (double v)
+        {
+            if (v < 9.95)
+                return trimZ (jsToFixed (v, 1)) + " ms";
+            if (v < 999.5)
+                return jsNumberToString (jsRound (v)) + " ms";
+            return jsToFixed (v / 1000.0, v < 9995.0 ? 2 : 1) + " s";
+        }
+
         std::string fmtHeads (double v)
         {
             const double r = jsRound (v * 100.0) / 100.0;
@@ -448,6 +457,28 @@ namespace sl::params
             }
             const bool ms = lowerAscii (t).find ("ms") != std::string::npos;
             return secondsUnit && ! ms ? *v * 1000.0 : *v;
+        }
+
+        std::optional<double> parseTime (std::string_view t)
+        {
+            const auto v = parseNum (t);
+            if (! v)
+                return std::nullopt;
+            for (std::size_t i = 0; i < t.size(); ++i)
+            {
+                if (! isDigit (t[i]))
+                    continue;
+                std::size_t j = i + 1;
+                while (j < t.size() && isSpace (t[j]))
+                    ++j;
+                std::size_t end = j;
+                while (end < t.size() && isWordChar (t[end]))
+                    ++end;
+                const std::string unit = lowerAscii (t.substr (j, end - j));
+                if (unit == "s" || unit == "sec" || unit == "secs" || unit == "second" || unit == "seconds")
+                    return *v * 1000.0;
+            }
+            return v;
         }
 
         std::optional<double> parsePct (std::string_view t)
@@ -553,7 +584,11 @@ namespace sl::params
             case P::drift:
             case P::refreshSkip:
             case P::velSens:
+            case P::ampSustain:
             case P::toneRes:    return text::fmtPct (v);
+            case P::ampAttack:
+            case P::ampDecay:
+            case P::ampRelease: return text::fmtTime (v);
             case P::grainVoice: return text::fmtCycles (v);
             case P::grainCloud: return jsNumberToString (jsRound (v)) + " ms";
             case P::grainLock:
@@ -630,7 +665,11 @@ namespace sl::params
             case P::drift:
             case P::refreshSkip:
             case P::velSens:
+            case P::ampSustain:
             case P::toneRes:    return text::parsePct (t);
+            case P::ampAttack:
+            case P::ampDecay:
+            case P::ampRelease: return text::parseTime (t);
             case P::grainCloud:
             case P::refreshMs:
             case P::loopXfade:  return text::parseMs (t);
@@ -681,6 +720,7 @@ namespace sl::params
             case P::drift:
             case P::refreshSkip:
             case P::velSens:
+            case P::ampSustain:
             case P::toneRes:
             case P::grainVoice:
             case P::pitch:      return 0.005;
@@ -691,6 +731,9 @@ namespace sl::params
             case P::loopXfade:  return v >= 1000.0 ? 5.0 : 0.5;
             case P::regionStart:
             case P::regionEnd:  return 5e-6;
+            case P::ampAttack:
+            case P::ampDecay:
+            case P::ampRelease: return v < 9.95 ? 0.05 : v < 999.5 ? 0.5 : v < 9995.0 ? 5.0 : 50.0;
             case P::glideTime:  return core::rateFromBeats (v, 0.01) ? 0.0101 * v : 0.0005;
             case P::rootCents:  return 0.5;
             default:            break;

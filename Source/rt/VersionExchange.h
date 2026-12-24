@@ -25,6 +25,12 @@
 //     current (), currentEpoch ()   the version to give the engine (nullptr / 0 before anything was published).
 //     setInUse (epoch)              the lowest epoch still read; clamped to currentEpoch (), so kNoEpoch
 //                                   ("the engine reads nothing") never lets collect free current or a newer one.
+//     setReads (epochs, count)      M8.6, instead of setInUse where one old version may be read for a long time (a note that
+//                                   rings out for 20 s while notes are dragged): every epoch still read. collect () then
+//                                   frees each version older than current () that is not among them. Never one at or
+//                                   above it: the audio thread may have taken a newer one since it wrote the list. A
+//                                   voice only ever moves to the engine's newest version, so a later list holds nothing
+//                                   but epochs of this one, or newer.
 //
 // Debug poison: with poisoning on (Debug builds, AddressSanitizer builds, STRANDLOCK_RT_POISON, or the
 // constructor's flag), a freed version is destroyed, its bytes are filled with 0xDD and the block is kept in a
@@ -37,6 +43,9 @@
 // Not std::atomic<std::shared_ptr> (it locks on MSVC), and the audio thread never drops the last reference
 // to anything (PLUGIN-PLAN 1.3, risks 7.2).
 
+#include "rt/LatestSlot.h"
+
+#include <array>
 #include <atomic>
 #include <cstddef>
 #include <cstdint>
@@ -107,6 +116,9 @@ namespace sl::rt
         /** How many freed blocks the poison quarantine keeps before they really go back to the heap. */
         static constexpr std::size_t kQuarantine = 64;
 
+        /** The most epochs setReads takes: a pattern's own version, the engine's, and one for each of 64 voices. */
+        static constexpr int kMaxReads = 66;
+
         explicit VersionExchange (bool poisonFreed = kPoisonByDefault)
             : poison (poisonFreed && ! kClassAllocates)
         {
@@ -170,11 +182,17 @@ namespace sl::rt
             return epoch;
         }
 
-        /** Frees every pooled version whose epoch is below the audio thread's last setInUse. Returns how many. */
+        /** Frees every pooled version whose epoch is below the audio thread's last setInUse, and every one its last setReads
+            says nothing reads any more. Returns how many. */
         std::size_t collect()
         {
             const std::lock_guard<std::mutex> hold (lock);
-            return freeBelowLocked (inUseValue.load (std::memory_order_acquire));
+            std::size_t count = freeBelowLocked (inUseValue.load (std::memory_order_acquire));
+            if (readsSlot.takeLatest())
+                readsKnown = true;
+            if (readsKnown)
+                count += freeUnreadLocked (readsSlot.latest());
+            return count;
         }
 
         /** true: the audio thread may run from now on (call it at the end of prepareToPlay, after
@@ -201,6 +219,10 @@ namespace sl::rt
             const std::uint64_t e = currentEpochValue.load (std::memory_order_relaxed);
             inUseValue.store (e, std::memory_order_release);
             freeBelowLocked (e);
+            // the list of what was read is over with it (the audio thread is idle, so both ends of its slot are ours here)
+            (void) readsSlot.takeLatest();
+            readsKnown = false;
+            readsSent = false;
         }
 
         bool isPrepared() const noexcept { return prepared.load (std::memory_order_acquire); }
@@ -289,6 +311,34 @@ namespace sl::rt
             inUseValue.store (e, std::memory_order_release);
         }
 
+        /** After Engine::process, instead of setInUse: the epochs the engine still reads (count of them, in any order, doubles
+            allowed). It sets the lowest as setInUse does. The list is sent only when it differs from the last one. */
+        void setReads (const std::uint64_t* epochs, int count) noexcept
+        {
+            std::uint64_t lowest = kNoEpoch;
+            for (int i = 0; i < count; ++i)
+                if (epochs[i] != 0 && epochs[i] < lowest)
+                    lowest = epochs[i];
+            setInUse (lowest);
+
+            ReadSet now;
+            now.current = currentEpochValue.load (std::memory_order_relaxed);
+            if (count <= kMaxReads)
+            {
+                for (int i = 0; i < count; ++i)
+                    now.epochs[static_cast<std::size_t> (now.count++)] = epochs[i];
+            }
+            else
+            {   // never expected: with more than fit, only versions older than every one of them go
+                now.current = lowest < now.current ? lowest : now.current;
+            }
+            if (readsSent && now.same (lastReads))
+                return;
+            lastReads = now;
+            readsSent = true;
+            readsSlot.write (now);
+        }
+
         /** The last setInUse value (after the clamp). */
         std::uint64_t inUse() const noexcept { return inUseValue.load (std::memory_order_acquire); }
 
@@ -300,6 +350,32 @@ namespace sl::rt
         {
             std::unique_ptr<T> value;
             std::uint64_t epoch = 0;
+        };
+
+        /** What setReads hands over: every version older than current that is not in the list may go. */
+        struct ReadSet
+        {
+            std::uint64_t current = 0;
+            int count = 0;
+            std::array<std::uint64_t, kMaxReads> epochs {};
+
+            bool same (const ReadSet& o) const noexcept
+            {
+                if (current != o.current || count != o.count)
+                    return false;
+                for (std::size_t i = 0; i < static_cast<std::size_t> (count); ++i)
+                    if (epochs[i] != o.epochs[i])
+                        return false;
+                return true;
+            }
+
+            bool has (std::uint64_t epoch) const noexcept
+            {
+                for (std::size_t i = 0; i < static_cast<std::size_t> (count); ++i)
+                    if (epochs[i] == epoch)
+                        return true;
+                return false;
+            }
         };
 
         // A type with its own operator new is deleted normally (the quarantine frees with the global one).
@@ -319,10 +395,21 @@ namespace sl::rt
 
         std::size_t freeBelowLocked (std::uint64_t limit)
         {
+            return freeLocked ([limit] (std::uint64_t epoch) noexcept { return epoch < limit; });
+        }
+
+        std::size_t freeUnreadLocked (const ReadSet& reads)
+        {
+            return freeLocked ([&reads] (std::uint64_t epoch) noexcept { return epoch < reads.current && ! reads.has (epoch); });
+        }
+
+        template <class Goes>
+        std::size_t freeLocked (Goes&& goes)
+        {
             std::size_t count = 0;
             for (std::size_t i = 0; i < pool.size();)
             {
-                if (pool[i]->epoch < limit)
+                if (goes (pool[i]->epoch))
                 {
                     freeValue (std::move (pool[i]->value));
                     pool.erase (pool.begin() + static_cast<std::ptrdiff_t> (i));
@@ -371,6 +458,7 @@ namespace sl::rt
         std::vector<std::unique_ptr<Entry>> pool;   // every version not freed yet, oldest first
         std::vector<T*> quarantine;                 // poisoned blocks, oldest first (poisoning only)
         std::uint64_t published = 0, freed = 0, waitingFreed = 0;
+        bool readsKnown = false;                    // readsSlot has brought a list since the last setPrepared (false)
         const bool poison;
 
         // Shared.
@@ -379,9 +467,12 @@ namespace sl::rt
         std::atomic<bool> prepared { false };
         std::atomic<bool> resend { false };
         std::atomic<std::uint64_t> regressions { 0 };
+        LatestSlot<ReadSet> readsSlot;              // written by setReads, read by collect () under lock
 
         // Audio side (written by the message side only while not prepared, when the audio thread is idle).
         std::atomic<T*> currentPtr { nullptr };
         std::atomic<std::uint64_t> currentEpochValue { 0 };
+        ReadSet lastReads;                          // the last list sent
+        bool readsSent = false;
     };
 }

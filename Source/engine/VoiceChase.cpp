@@ -55,15 +55,33 @@ namespace sl::engine
     void Voice::chaseEnd (std::int64_t kNow) noexcept
     {
         ffAdvance (static_cast<double> (kNow - chaseK));
-        chaseFinishState();
+        chaseFinishState (kNow);
     }
 
-    void Voice::chaseFinishState() noexcept
+    void Voice::chaseEnvelope (std::int64_t kNow) noexcept
+    {
+        const Clock& C = *clock;
+        if (kind != VoiceKind::clip || ! C.ties() || ! resolved().chain.loops)
+        {
+            ampEnv.chase (kNow - C.kOf (envStartU));
+            return;
+        }
+        // A chain that closes on itself begins a new attack at each closing step where the one before is over. The voice began at
+        // the last closing step, in pass m; its envelope may have begun some passes earlier.
+        const amp::ClosingChase c = amp::closingChase (m, ampEnv.attackLength(), C.Lb / C.db);
+        const std::int64_t kE = C.kOf (envStartU - static_cast<double> (c.back) * C.Lb);
+        if (c.again)
+            ampEnv.chaseClosing (kNow - kE, kE - C.kOf (envStartU - static_cast<double> (c.back + c.n) * C.Lb), ctx->inst->shape.ampSustain);
+        else
+            ampEnv.chase (kNow - kE);
+    }
+
+    void Voice::chaseFinishState (std::int64_t kNow) noexcept
     {
         first = true;
         vt = 0;
         ph = 0;
-        aStep = 1 / (kChaseFadeSeconds * ctx->sr);   // chase fade-in 10 ms
+        chaseEnvelope (kNow);   // its level, and the 10 ms fade-in
         for (Head& h : heads)
         {
             h.clearGrains();
@@ -75,7 +93,7 @@ namespace sl::engine
     void Voice::chaseJoin (std::int64_t kNow) noexcept
     {
         const auto into = static_cast<int> (kNow - chaseK);   // 0 .. 31
-        chaseFinishState();
+        chaseFinishState (kNow);
         // the tick at chaseK once more, now with its gains and filters: nothing has moved since, and the phases go back first
         vibPh = vibBefore;
         refPh = refBefore;

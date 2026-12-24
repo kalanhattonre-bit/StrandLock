@@ -18,6 +18,7 @@
 
 #include "core/Inst.h"
 #include "core/Snapshot.h"
+#include "engine/AmpEnvelope.h"
 #include "engine/Biquad.h"
 #include "engine/Clock.h"
 #include "engine/EngineConfig.h"
@@ -67,9 +68,6 @@ namespace sl::engine
         /** The JS setSample's rate rule for this sample at an engine rate. */
         static VoiceSource of (const SampleData* sample, std::uint64_t sampleEpoch, double engineRate) noexcept;
     };
-
-    /** The envelope's stage (JS ST_ATTACK .. ST_STEAL). */
-    enum class EnvStage : std::uint8_t { attack = 1, sustain = 2, release = 3, steal = 4 };
 
     /** How a voice's heads travel this tick: the note's kind, or Tape's Path-as-1x (JS 'tapepath'). */
     enum class TravelPlay : std::uint8_t { speed, path, tapePath };
@@ -122,7 +120,8 @@ namespace sl::engine
         void switchTo (const core::NoteSnap* X, double startBeat) noexcept;
 
         /** M8: a chain that goes round the clip for ever has reached the loop point (ChainSnap::loops; after switchTo, at
-            sample kAbs). The voice keeps its envelope: no new attack, no gap. Its heads take their place again as at the
+            sample kAbs). The voice goes on without a gap; its envelope begins a new attack from the level it has (M8.6: at Sustain
+            100 % that changes nothing). Its heads take their place again as at the
             chain's start, and the vibrato, Refresh and Scatter clocks start again, so every pass sounds the same and a
             chase needs to replay this pass only. The control tick starts again here too, and runs at once. No click: a
             Tape head crossfades 5 ms from the place it leaves (with the Region seam's correlation rule), Lock re-grabs,
@@ -140,16 +139,25 @@ namespace sl::engine
         void setLivePitch (int p, double vel) noexcept;
         void setLivePitch (int p) noexcept;
 
-        void release() noexcept;
+        /** The note ends: the envelope falls over the Release of the moment, or over pieceBeats when that is shorter (M8.5's
+            releaseMax, when the note's own end cuts it; 0 = no limit). */
+        void release (double pieceBeats = 0) noexcept;
         void steal() noexcept;
 
         /** M8.5: the voice's pattern is let go or replaced. It fades out as at a note-off, on a clock of its own: the engine's
             clock goes on with the next pattern, and the last 60 ms of this note must not follow it there. */
-        void letGo() noexcept;
+        void letGo() noexcept { letGo (*clock); }
 
-        /** M8.5 (7.11 decision 7): the envelope step of a fade that takes seconds, or beats when that is shorter (0 = no
-            limit in beats), at the tempo of the moment. */
-        double fadeStep (double seconds, double beats) const noexcept;
+        /** M8.6: the same on the clock as it was, for a jump or a Stop: the engine's clock has moved already, and a long tail plays on
+            from where it was, with its lanes holding. */
+        void letGo (const Clock& was) noexcept;
+
+        /** M8.6: the rules for long tails apply to this voice (shape-spec section 2): its own Release, or the knob's while it is still
+            held, is above 60 ms. */
+        bool longRelease() const noexcept { return (released ? ampEnv.relMs : ctx->inst->shape.ampRelease) > kLongReleaseMs; }
+
+        /** Beats as samples at the tempo of the moment (M8.5's attackMax and releaseMax); 0 = no limit. */
+        double pieceSamples (double beats) const noexcept { return beats > 0 && clock->db > 0 ? beats / clock->db : 0; }
 
         /** The first control tick at the voice's own start sample, then render skips its first tick (the JS
             addVoice: v.tick (k0, false); v.pre = true; the engine plans right after). */
@@ -284,9 +292,9 @@ namespace sl::engine
         bool first = true, posInit = false, pre = false;
         double startPos = std::numeric_limits<double>::quiet_NaN();   // 0..1 of the Region, NaN = none
 
-        double env = 0;
-        EnvStage st = EnvStage::attack;
-        double aStep = 0, rStep = 0, sStep = 0;
+        AmpEnvelope ampEnv;                     // M8.6: attack, decay, Sustain, release, steal and the chase fade
+        double envStartU = 0;                   // the unwrapped beat where the voice began: a chase counts the envelope from it
+        double sus0 = 1, sus1 = 1, dSus = 0;    // Sustain at the tick's start and end, per-sample step
         bool released = false, done = false, bridging = false, sustained = false;
         int key = -1;                           // a live voice's key, -1 = none (JS null)
         double keyBeats = 0;                    // M8 (A4): beats since the key went down, at the tempo of each moment
@@ -331,7 +339,9 @@ namespace sl::engine
         void initCommon (VoiceContext& context, const VoiceSource& source, VoiceKind voiceKind, double startBeat, std::int64_t pass,
                          std::int64_t kStart, std::uint64_t voiceSerial) noexcept;
         void seedHeads() noexcept;
-        void chaseFinishState() noexcept;
+        void chaseFinishState (std::int64_t kNow) noexcept;
+        /** M8.6: the envelope as it is kNow - (its start) samples in, worked out in one step (AmpEnvelope::chase). */
+        void chaseEnvelope (std::int64_t kNow) noexcept;
         /** How alike the sound at two places is over the 5 ms crossfade from one to the other (0..1, as seamRho). */
         double placeRho (const Head& h, double from) const noexcept;
     };
