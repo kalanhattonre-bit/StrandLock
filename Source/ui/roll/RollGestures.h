@@ -188,6 +188,20 @@ namespace sl::ui::roll
 
         void duplicateSelection();
         void deleteSelection();
+
+        /** What deleteChosen took away (T1, plan 7.14 decision 21); refused: only a note's first or last node was chosen,
+            and the gestures' toast has said that those stay. */
+        struct Deleted
+        {
+            int nodes = 0, notes = 0;
+            bool refused = false;
+
+            bool any() const noexcept { return nodes > 0 || notes > 0; }
+        };
+
+        /** Backspace and Delete: the picked nodes, else the selected node, else the selected notes; one undo step. A note's
+            first and last node stay. */
+        Deleted deleteChosen();
         void selectAll();
         void clearSelection();   // Escape: the selection and the picked nodes go
 

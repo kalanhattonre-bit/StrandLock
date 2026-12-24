@@ -510,7 +510,7 @@ namespace sl::ui
         KeyActions keys;
         keys.undo = [this] { roll.undo(); };
         keys.redo = [this] { roll.redo(); };
-        keys.deleteSelection = [this] { roll.deleteSelection(); };
+        keys.deleteSelection = [this] { (void) roll.deleteChosen(); };   // T1: the nodes, else the notes (7.14 decision 21)
         keys.selectAll = [this] { roll.selectAll(); };
         keys.duplicate = [this] { roll.duplicate(); };
         keys.copyLanes = [this] { roll.copyLanes(); };

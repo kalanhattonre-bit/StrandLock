@@ -137,6 +137,9 @@ namespace sl::ui::roll
         void selectAll();
         void duplicate();
         void deleteSelection();
+        /** Backspace and Delete (T1): the picked nodes, else the selected node, else the selected notes. The answer is for
+            the caller's toast. */
+        RollGestures::Deleted deleteChosen();
         void clearSelection();     // Escape
         void clearAll();           // every note goes, one undo step
         void copyLanes();

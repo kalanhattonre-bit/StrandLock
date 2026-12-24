@@ -1457,6 +1457,15 @@ namespace sl::ui::roll
         changed();
     }
 
+    RollGestures::Deleted RollView::deleteChosen()
+    {
+        if (gestures->isDragging())
+            return {};
+        const auto gone = gestures->deleteChosen();
+        changed();
+        return gone;
+    }
+
     void RollView::clearSelection()
     {
         // sl-ui.js Escape: the selection goes (and a menu, though Escape with a menu open only closes the menu:

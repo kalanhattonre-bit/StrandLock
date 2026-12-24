@@ -1367,6 +1367,63 @@ namespace sl::ui::roll
         host.doc.setSelection ({}, std::string());
     }
 
+    RollGestures::Deleted RollGestures::deleteChosen()
+    {
+        sync();
+        Deleted out;
+        if (drag)
+            return out;   // the mouse is still at work on what the key would take away
+        const model::ClipPtr c = clip();
+        const doc::RollState st = roll();
+        const auto lane = st.activeLane();
+
+        // the nodes meant: the picked ones, else the selected one, on notes that are selected
+        std::vector<doc::NodePick> chosen;
+        if (lane && st.pickCount() > 0)
+            chosen = st.picks;
+        else if (lane && st.activeNode && st.activeNode->lane == *lane && st.isSelected (st.activeNode->id))
+            chosen.push_back ({ st.activeNode->id, { st.activeNode->k }, -1 });
+
+        bool named = false;   // a node that is still there was chosen
+        std::map<std::string, model::NodeList> cut;
+        for (const auto& pk : chosen)
+        {
+            const model::Note* n = noteIn (*c, pk.id);
+            if (n == nullptr)
+                continue;
+            const model::NodeList& src = model::noteLane (*n, *lane);
+            const int last = (int) src.size() - 1;
+            model::NodeList keep;
+            for (int k = 0; k <= last; ++k)
+            {
+                named = named || pk.has (k);
+                if (k == 0 || k == last || ! pk.has (k))
+                    keep.push_back (src[(std::size_t) k]);
+            }
+            if (keep.size() == src.size())
+                continue;
+            out.nodes += (int) (src.size() - keep.size());
+            cut[pk.id] = std::move (keep);
+        }
+        if (out.nodes > 0)
+        {
+            host.doc.setActiveNode (std::nullopt);
+            host.doc.setNodePicks ({});
+            setClipLabelled (model::setLaneNodesMany (*c, *lane, cut), out.nodes == 1 ? "Delete node" : "Delete nodes");
+            return out;
+        }
+        if (named)
+        {
+            toast ("The first and last nodes stay. To delete the note, click its line first.");
+            out.refused = true;
+            return out;
+        }
+
+        out.notes = (int) selectionInTimeOrder().size();
+        deleteSelection();
+        return out;
+    }
+
     void RollGestures::selectAll()
     {
         const auto c = clip();
