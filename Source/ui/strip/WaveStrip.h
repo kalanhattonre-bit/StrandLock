@@ -52,6 +52,9 @@ namespace sl::ui
             part picker. */
         void refresh();
 
+        /** The project's editor settings changed under the window (T1): the strip's view as it is there now. */
+        void followUiState();
+
         /** The strip's height for this window, the strip stripWidth wide: heightFor's, plus the rows a file's suggestions
             and part chips take when it has any (M7; more than one when they do not fit on one, fix pass UI7-1). */
         int preferredHeight (int windowHeight, int stripWidth) const noexcept;

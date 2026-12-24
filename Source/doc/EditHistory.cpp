@@ -11,7 +11,7 @@ namespace sl::doc
 
     bool SameDocState::operator() (const DocState& a, const DocState& b) const
     {
-        if (! model::sameBank (a.bank, b.bank))
+        if (a.rest != b.rest || ! model::sameBank (a.bank, b.bank))
             return false;
         for (std::size_t i = 0; i < a.pv.size(); ++i)
             if (! sameBits (a.pv[i], b.pv[i]))
@@ -31,7 +31,7 @@ namespace sl::doc
     }
 
     bool EditHistory::push (std::string label, model::Bank bank, NonParamState np, const std::vector<std::pair<int, float>>& changedParams, int slot,
-                            std::optional<int> undoSlot)
+                            std::optional<int> undoSlot, std::shared_ptr<const ResetRest> rest)
     {
         const auto previous = history.current();
         if (! previous)
@@ -42,6 +42,7 @@ namespace sl::doc
         next.np = std::move (np);
         next.slot = slot;
         next.undoSlot = undoSlot.value_or (slot);
+        next.rest = rest != nullptr ? std::move (rest) : previous->rest;
         next.pv = previous->pv;
         const int bypass = params::index (params::P::bypass);
         for (const auto& [i, v] : changedParams)
@@ -69,6 +70,8 @@ namespace sl::doc
         Step s;
         s.slot = from->undoSlot;
         s.params = differences (from->pv, to->pv);
+        if (from->rest != to->rest)
+            s.undoneReset = from->rest;
         s.state = std::move (*to);
         s.label = label.value_or (std::string());
         return s;
@@ -84,6 +87,8 @@ namespace sl::doc
         Step s;
         s.slot = to->slot;
         s.params = differences (from->pv, to->pv);
+        if (from->rest != to->rest)
+            s.redoneReset = to->rest;
         s.state = std::move (*to);
         s.label = label.value_or (std::string());
         return s;

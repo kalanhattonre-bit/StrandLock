@@ -36,11 +36,7 @@ namespace sl::ui
     CopyPasteTab::CopyPasteTab (const Theme& t, juce::AudioProcessorValueTreeState& s, roll::RollView& r, StrandLockProcessor& p)
         : TabPanel (t, s), roll (r), processor (p)
     {
-        // the lanes Copy takes, as the project kept them (UIST copyMask)
-        auto& g = roll.getGestures();
-        const auto mask = processor.getUiState().copyMask;
-        for (int i = 0; i < core::kNumLanes; ++i)
-            g.copyMask[(std::size_t) i] = state::copiesLane (mask, i);
+        followUiState();
 
         // shell.html: Lanes to copy and a chip per lane in its colour; then Copy, Paste, and what is held
         caption ("Lanes to copy", Caption::Style::label);
@@ -80,6 +76,14 @@ namespace sl::ui
         duplicateButton = &button ("Duplicate", "Duplicate the selected notes (Ctrl+D while Keys is on)", [this] { roll.duplicate(); });
         notesText = &caption ("no notes copied", Caption::Style::label);
         sync();
+    }
+
+    void CopyPasteTab::followUiState()
+    {
+        auto& g = roll.getGestures();
+        const auto mask = processor.getUiState().copyMask;
+        for (int i = 0; i < core::kNumLanes; ++i)
+            g.copyMask[(std::size_t) i] = state::copiesLane (mask, i);
     }
 
     void CopyPasteTab::chipClicked (core::LaneId lane)

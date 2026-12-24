@@ -19,8 +19,11 @@
 #include "model/Bank.h"
 #include "model/History.h"
 #include "params/ParamIds.h"
+#include "state/StateFormat.h"
+#include "state/StateChunks.h"
 
 #include <array>
+#include <memory>
 #include <optional>
 #include <string>
 #include <utility>
@@ -30,6 +33,18 @@ namespace sl::doc
 {
     /** Every parameter's plain value (the state's PARM values), in the frozen order. */
     using ParamValues = std::array<float, params::kNumParams>;
+
+    /** What "Reset everything" (T1, plan 7.14 decision 26) changes beside the document and the parameters, for its Undo: the editor
+        settings in the project (UIST) before and after it, the project's "Keep the sound" switch, and what the project carried
+        that this version does not know (a new instance carries none). */
+    struct ResetRest
+    {
+        state::UiState uiBefore, uiAfter;
+        bool keepInProjectBefore = true;
+        std::vector<state::ParmEntry> parmExtras;
+        state::Bytes parmTrailing;
+        state::KeptLayout kept;
+    };
 
     struct DocState
     {
@@ -41,9 +56,14 @@ namespace sl::doc
         // only for a kit, which brings its own selected slot: Undo goes back to the slot the person was in.
         int slot = 0;
         int undoSlot = 0;
+
+        // The last Reset everything before this state (none: null). The steps after a reset keep it, so the step where it changes
+        // is the reset itself.
+        std::shared_ptr<const ResetRest> rest;
     };
 
-    /** The same bank (sameBank; the steps' slots do not count), the same non-parameter state, and every pv value the same bits. */
+    /** The same bank (sameBank; the steps' slots do not count), the same non-parameter state, the same rest, and every pv value the
+        same bits. */
     struct SameDocState
     {
         bool operator() (const DocState& a, const DocState& b) const;
@@ -61,7 +81,7 @@ namespace sl::doc
             changed (index, new plain value; every other pv value is the previous state's), and the slot it was made in (undoSlot:
             another one for Undo). False (nothing added) when the result is the same state as the current one, or before any reset. */
         bool push (std::string label, model::Bank bank, NonParamState np, const std::vector<std::pair<int, float>>& changedParams, int slot = 0,
-                   std::optional<int> undoSlot = std::nullopt);
+                   std::optional<int> undoSlot = std::nullopt, std::shared_ptr<const ResetRest> rest = nullptr);
 
         /** A step to apply: the state reached, and the parameters to write (those whose pv differs between the
             state left and the state reached), with their values. */
@@ -71,6 +91,7 @@ namespace sl::doc
             std::vector<std::pair<int, float>> params;
             std::string label;   // the action undone or redone
             int slot = 0;        // the slot to select: the one that action was made in
+            std::shared_ptr<const ResetRest> undoneReset, redoneReset;   // set when that action is Reset everything
         };
 
         std::optional<Step> undo();

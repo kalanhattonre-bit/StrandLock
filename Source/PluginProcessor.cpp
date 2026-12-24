@@ -11,9 +11,11 @@
 
 #include <algorithm>
 #include <cmath>
+#include <memory>
 #include <optional>
 #include <set>
 #include <string_view>
+#include <utility>
 
 using namespace sl;
 
@@ -45,6 +47,23 @@ namespace
     model::ClipPtr defaultClip()
     {
         return std::make_shared<const model::Clip> (model::newClip (4.0));
+    }
+
+    /** The editor settings of a new instance: the tool tabs folded (see the constructor), the rest UIST's defaults. */
+    state::UiState newUiState()
+    {
+        state::UiState ui;
+        ui.folded = 1;
+        return ui;
+    }
+
+    /** What stays the person's when Reset everything (T1) or its Undo sets the editor settings. */
+    void keepPersonsUi (state::UiState& ui, const state::UiState& now)
+    {
+        ui.theme = now.theme;
+        ui.uiScalePercent = now.uiScalePercent;
+        ui.logicalWidth = now.logicalWidth;
+        ui.logicalHeight = now.logicalHeight;
     }
 
     /** The prototype's engine names (sl-ui-sample.js ENGINE_NAME). */
@@ -187,7 +206,7 @@ StrandLockProcessor::StrandLockProcessor()
     // A new instance opens with the tool tabs folded, so the roll has the room (plan 7.7 decision 6: the prototype folds
     // them on a first open in a window under 900 px high, and a new window here is 680). A project keeps the fold it
     // was saved with (UIST).
-    uiState.folded = 1;
+    uiState = newUiState();
 
     // Frees the versions the audio thread no longer reads, 10 times a second (plan 1.3).
     startTimerHz (kCollectHz);
@@ -820,8 +839,28 @@ void StrandLockProcessor::writeParams (const std::vector<std::pair<int, float>>&
     }
 }
 
+void StrandLockProcessor::applyRest (const doc::EditHistory::Step& step)
+{
+    // T1: Undo of Reset everything puts back what the reset changed beside the document; Redo takes it away again. The theme,
+    // the window's size and the UI Scale are the person's, as they are now.
+    if (step.undoneReset == nullptr && step.redoneReset == nullptr)
+        return;
+    const auto& rest = step.undoneReset != nullptr ? *step.undoneReset : *step.redoneReset;
+    const bool undo = step.undoneReset != nullptr;
+    keepInProject.store (undo ? rest.keepInProjectBefore : true);
+    const std::lock_guard<std::mutex> hold (stateLock);
+    auto ui = undo ? rest.uiBefore : rest.uiAfter;
+    keepPersonsUi (ui, uiState);
+    uiState = std::move (ui);
+    parmExtras = undo ? rest.parmExtras : std::vector<state::ParmEntry> {};
+    parmTrailing = undo ? rest.parmTrailing : state::Bytes {};
+    kept = undo ? rest.kept : state::KeptLayout {};
+    ++uiStateChanges;
+}
+
 void StrandLockProcessor::applyStep (const doc::EditHistory::Step& step)
 {
+    applyRest (step);
     const auto soundBefore = clipDoc.soundRef();
     const bool soundChanges = ! state::sameSound (soundBefore, step.state.np.sound);
     const auto regionBefore = currentRegion();
@@ -1076,6 +1115,11 @@ std::uint64_t StrandLockProcessor::loadSoundFile (const juce::File& file)
     return sampleManager->loadFile (file, doc::LoadOrigin::user, std::nullopt, keepInProject.load());
 }
 
+std::uint64_t StrandLockProcessor::loadSoundClip (const juce::File& file, host::ClipPiece piece)
+{
+    return sampleManager->loadClip (file, std::move (piece), keepInProject.load());
+}
+
 void StrandLockProcessor::handleAsyncUpdate()
 {
     deliverSoundLoads();
@@ -1106,8 +1150,10 @@ int StrandLockProcessor::deliverSoundLoads()
             waitingKits.push_back (std::move (p));
             continue;
         }
-        const bool recGoesOn = isKit && recTap->isArmed();
-        if (recGoesOn)
+        const bool isReset = isKit && p.request == resetRequest;   // T1: Reset everything, an instrument that is no file
+        const bool recWasOn = isKit && recTap->isArmed();
+        const bool recGoesOn = recWasOn && ! isReset;
+        if (recWasOn)
             setRecArmed (false);   // the keys still down belong to the pattern before
         const int slotBefore = clipDoc.selectedSlot();
         finishRecPass();   // M8 W3: Rec's notes are their own step before the sound (and an import's clip)
@@ -1170,7 +1216,13 @@ int StrandLockProcessor::deliverSoundLoads()
             const auto from = (long long) std::floor ((double) p.view->ref.file.loadedStartFrame / p.view->ref.file.fileSampleRate);
             label += " (from " + std::to_string (from / 60) + ":" + (from % 60 < 10 ? "0" : "") + std::to_string (from % 60) + ")";
         }
-        if (p.preset != nullptr)
+        if (isReset)
+        {
+            label = "Reset everything";
+            p.report.message = "Everything is back to how StrandLock starts. Undo brings it all back.";
+            p.report.toastMs = 5000;
+        }
+        else if (p.preset != nullptr)
         {
             label = (isKit ? "Kit: " : "My preset: ") + p.presetName;
             if (p.report.message.empty())
@@ -1194,7 +1246,9 @@ int StrandLockProcessor::deliverSoundLoads()
         Suggestions next;
         next.soundRequest = p.request;
         next.analysis = p.view->analysis;
-        const std::string presetId = p.preset != nullptr ? (isKit ? "kit:" : "mine:") + p.presetName : with ? with->presetId : std::string();
+        const std::string presetId = isReset ? std::string()
+                                   : p.preset != nullptr ? (isKit ? "kit:" : "mine:") + p.presetName
+                                   : with ? with->presetId : std::string();
         if (! p.view->builtIn && p.preset == nullptr)   // a preset's sound brings its own root, engine and Region
         {
             const auto heard = p.rootHeard;
@@ -1250,6 +1304,23 @@ int StrandLockProcessor::deliverSoundLoads()
                 clipDoc.setSelection ({}, std::string());
                 applyImportedUi (*with->save);
             }
+            std::shared_ptr<doc::ResetRest> rest;
+            if (isReset)
+            {
+                // T1: what is in no document goes back to a new instance's too; the step keeps what was there for its Undo.
+                presetForgotten.store (true);
+                rest = std::make_shared<doc::ResetRest>();
+                rest->keepInProjectBefore = keepInProject.exchange (true);
+                const std::lock_guard<std::mutex> hold (stateLock);
+                rest->uiBefore = uiState;
+                rest->uiAfter = newUiState();
+                keepPersonsUi (rest->uiAfter, uiState);
+                uiState = rest->uiAfter;
+                rest->parmExtras = std::exchange (parmExtras, {});
+                rest->parmTrailing = std::exchange (parmTrailing, {});
+                rest->kept = std::exchange (kept, state::KeptLayout {});
+                ++uiStateChanges;
+            }
             const auto now = clipDoc.state();
             const std::lock_guard<std::mutex> hold (historyLock);
             // The step keeps the clip of the last finished edit, not the document's: a load can finish while a roll
@@ -1257,7 +1328,8 @@ int StrandLockProcessor::deliverSoundLoads()
             // drag's own step comes on its release (fix pass R4T-2).
             const auto last = history.current();
             const bool ownClip = isKit || (with && with->save);   // an import brings its clip, a kit all its patterns
-            history.push (label, last.has_value() && ! ownClip ? last->bank : now.bank, isKit ? clipDoc.nonParam() : np, changed, now.selected, slotBefore);
+            history.push (label, last.has_value() && ! ownClip ? last->bank : now.bank, isKit ? clipDoc.nonParam() : np, changed, now.selected, slotBefore,
+                          std::move (rest));
         }
         if (recGoesOn)
             setRecArmed (true);
@@ -2274,6 +2346,22 @@ doc::EditOutcome StrandLockProcessor::loadClipPresetFile (const juce::File& file
 std::uint64_t StrandLockProcessor::loadKitFile (const juce::File& file)
 {
     return sampleManager->loadPreset (file, keepInProject.load(), state::PresetKind::kit);
+}
+
+std::uint64_t StrandLockProcessor::resetEverything()
+{
+    // What runs ends now, not only when the sound is there.
+    if (recTap->isArmed())
+        setRecArmed (false);
+    if (learning >= 0)
+        learnWheel (learning);
+    setPreview (false);
+    hearStop();
+
+    auto fresh = std::make_shared<state::Kit>();   // every parameter it does not name gets its default (writeSoundPreset)
+    fresh->bank = model::bankOf (firstOpenClip());
+    resetRequest = sampleManager->loadInstrument (std::move (fresh));
+    return resetRequest;
 }
 
 std::vector<std::pair<int, float>> StrandLockProcessor::writeSoundPreset (const state::SoundPreset& preset, bool everyParameter)

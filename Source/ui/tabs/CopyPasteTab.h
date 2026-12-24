@@ -37,6 +37,10 @@ namespace sl::ui
         /** Shows the chips and what is held now (MainView: after every roll event and on the editor's timer). */
         void sync();
 
+        /** The lanes Copy takes, as the project keeps them (UIST copyMask): at the start, and when they changed under the window
+            (T1). */
+        void followUiState();
+
         // For the tests.
         FlatButton& getChip (core::LaneId lane) noexcept { return *chips[(std::size_t) core::laneIndex (lane)]; }
         FlatButton& getCopyButton() noexcept { return *copyButton; }

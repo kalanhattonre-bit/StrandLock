@@ -1040,6 +1040,15 @@ namespace sl::ui::roll
         saveView();
     }
 
+    void RollView::followUiState()
+    {
+        gestures->settings().scope = processor.getUiState().scope == 1 ? model::ShapeScope::across : model::ShapeScope::each;
+        if (firstView)
+            return;   // not laid out yet: the first layout reads them
+        applyFirstView();
+        refresh();
+    }
+
     void RollView::updateScrollBars()
     {
         const auto& geo = getGeometry();

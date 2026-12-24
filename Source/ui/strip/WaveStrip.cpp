@@ -116,9 +116,7 @@ namespace sl::ui
         addChildComponent (picker);
 
         // The view the project was left on (UIST); checked against the sound once it is there.
-        const auto ui = p.getUiState();
-        viewA = std::isfinite (ui.stripViewA) ? ui.stripViewA : 0.0;
-        viewB = std::isfinite (ui.stripViewB) ? ui.stripViewB : 1.0;
+        followUiState();
         setMouseCursor (juce::MouseCursor::NormalCursor);
         fillSoundMenu();
         makeHeader();
@@ -503,6 +501,14 @@ namespace sl::ui
     }
 
     //==============================================================================================
+    void WaveStrip::followUiState()
+    {
+        const auto ui = processor.getUiState();
+        viewA = std::isfinite (ui.stripViewA) ? ui.stripViewA : 0.0;
+        viewB = std::isfinite (ui.stripViewB) ? ui.stripViewB : 1.0;
+        repaint();
+    }
+
     void WaveStrip::saveView()
     {
         auto ui = processor.getUiState();

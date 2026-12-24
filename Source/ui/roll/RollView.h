@@ -179,6 +179,10 @@ namespace sl::ui::roll
 
         /** The Grid in beats (1, 0.5, 0.25, 0.125; 0 = Free), kept in UIST. */
         void setGrid (double beats);
+
+        /** The project's editor settings changed under the window (Reset everything and its Undo, T1): the zoom, the scroll and
+            Each note or Across as they are there now. */
+        void followUiState();
         double getGrid() const noexcept;
 
         //==========================================================================================

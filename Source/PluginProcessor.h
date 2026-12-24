@@ -218,6 +218,10 @@ public:
     std::uint64_t loadStarterSound (sl::sounds::StarterId id, std::int32_t seed = 1);
     std::uint64_t loadSoundFile (const juce::File& file);
 
+    /** A clip dragged out of Cubase (T1, plan 7.14 decision 28): its file, with the Region exactly on the clip's piece, in the one
+        undo step of the load. */
+    std::uint64_t loadSoundClip (const juce::File& file, sl::host::ClipPiece piece);
+
     /** Message thread: applies the user loads that are ready (called by the processor's AsyncUpdater; the tests,
         which run no message loop, call it themselves). Returns how many were published. */
     int deliverSoundLoads();
@@ -410,6 +414,13 @@ public:
         patterns. The worker reads it as a .slsound; then it all goes in together, as one undo step "Kit: <name>". The window
         stays as it is. */
     std::uint64_t loadKitFile (const juce::File& file);
+
+    /** "Reset everything" (T1, plan 7.14 decision 26): everything the project saves goes back to a new StrandLock's: every
+        parameter (bypass is the host's and stays, as with a kit and with Undo), the sound, all 16 patterns, key and scale, the
+        wheels, Play, the live template, and the editor settings but the theme, the window's size and the UI Scale. Rec, Preview
+        and a heard note end first. It goes in when its sound is ready, as a kit does, as one undo step; Undo brings all of it
+        back. */
+    std::uint64_t resetEverything();
 
     /** Which of the sound's audio a preset saved now would hold (plan 3: the project's embedding rules). */
     enum class PresetSound : std::uint8_t
@@ -685,6 +696,8 @@ private:
     bool saveWithSound (sl::state::PresetKind kind, const juce::String& typed, PresetKeep keep);   // a .slsound or a .slkit
     void applyImportedUi (const sl::state::PrototypeSave& save);
     std::vector<LoadExtras> loadExtras;
+    std::uint64_t resetRequest = 0;   // the newest Reset everything (T1): the load that is one
+    void applyRest (const sl::doc::EditHistory::Step& step);   // its Undo and Redo: what is in no document
     std::string presetLoaded;                         // the sound preset loaded last here, and the sound it loaded
     sl::state::SampleRef presetSound;
     std::atomic<bool> presetForgotten { false };      // a state load came since (it may run on another thread)
