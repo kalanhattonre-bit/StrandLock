@@ -2228,6 +2228,8 @@ and the tests that count presets. R5 owns the pattern strip's second row and the
 9. **Kalan's short test.** `docs/CUBASE-CHECKLIST.md` starts with "Before the release: 20 minutes": at most 15 steps out of all
    milestones, the ones that decide something: the three questions above, sound against M8's, save and reopen, export, CPU at his
    buffer, and one pass over Shape. The longer sections stay below it. (M6 step 4 is out of date and goes.)
+   Changed on 2026-12-24: Quick Controls and dragging a slot leave the short test, because neither answer changes what ships; both stay
+   in the longer sections. A step for the 12 new sounds and 6 new clips comes in, because nobody has heard them.
 10. **Small debts.** The light theme's playhead, Tone and Sample lines reach 3:1 against the roll's real rows (R2 finds the figures
     in NOTES-M2, R1 changes the tokens). The slow drag near 4,096 notes, thinned heads, the late chase and a Lock tail that ends at
     the next full Lock note (7.12, 24 g) are written under good to know. The plan's stale places (50 parameters; 8.2's rows of M7 and M8) are set right.
@@ -2254,8 +2256,11 @@ and the tests that count presets. R5 owns the pattern strip's second row and the
     (g) The frozen copy is pinned in the tool's own source: the number of its entries and the SHA-256 of its content. Missing, shortened
     or changed, it fails on every branch. Until the tag it may be renewed on purpose, in a commit that says so; after the tag, never.
     (h) The release job reads the version out of the zip's own `moduleinfo.json`, refuses a commit that is not on main, and takes
-    pluginval only with the SHA-256 written in the workflow.
+    pluginval only with the SHA-256 written in the workflow. A rehearsal may run on a branch: there the main check only says what a tag would get.
     (i) The two private paths leave `prototype-v4/BLUEPRINT.md`. The history is not rewritten.
+    (j) The first text of `jump` and `refreshRate` and the second of `vibSync` become "4 beats" (they said "1 bar", which is wrong in any other time
+    signature, and the host shows the parameter's own text). StrandLock's window goes on saying "1 bar" where a bar has 4 beats.
+    (k) Slower rates (2 and 4 bars) cannot be added to these three lists after the tag. Whether 1.0 should have them is Kalan's question.
 
 **M9's review lenses:** (a) a first user who has only the README and the pictures; (b) the machinery: a tag, a rehearsal, a changed
 parameter, a red Linux job, a wrong version; (c) the presets and the fingerprints, by numbers and by reading the spectra.
