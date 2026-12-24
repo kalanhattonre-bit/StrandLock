@@ -405,5 +405,31 @@ for (const [nm, t] of [['Low-pass', X.LOW], ['Band-pass', X.BAND], ['High-pass',
   note('one note hard left: peak before the limiter in the middle -> at the side (the limiter\'s deepest cut)', t.join(', '));
   row('the 0.98 guard', out <= 0.98, `highest output ${out.toFixed(3)} with Resonance 1 in every type, Tone sweeping, hard left (before the limiter up to ${pre.toFixed(2)})`);
 }
+{ // Play inside a short attack: the level is 1 at once, and the decay starts where the played note's does
+  const sr = 48000, buf = new Float64Array(32); let far = 0, tag = '', bad = 0, cnt = 0;
+  const later = (b, sus, y, k0) => { let d = 0; for (let k = 0; k < 9600; k += 32) { b.run(buf, 32, sus, 0, 0); for (let j = 0; j < 32; ++j) if (k + j >= 528) d = Math.max(d, Math.abs(buf[j] - y[k0 + k + j])); } return d; };
+  for (const att of [0.5, 3, 8, 10]) for (const [dec, sus] of [[40, 0], [100, 0.3], [300, 0.3]]) {
+    const p = { attack: att, decay: dec }, a = new X.AmpEnvelope(), y = new Float64Array(14400), na = X.attackSamples(X.fadeStep(att, sr, 0)); a.init(sr, p, 0);
+    for (let k = 0; k < y.length; k += 32) { a.run(buf, 32, sus, 0, 0); y.set(buf, k); }
+    for (let age = 0; age < na; age += 5) { const b = new X.AmpEnvelope(); b.init(sr, p, 0); b.chase(age, null); const d = later(b, sus, y, age); if (d > far) { far = d; tag = `Attack ${att}, Decay ${dec}, Sustain ${sus}, ${(age / 48).toFixed(1)} ms in`; } }
+  }
+  for (const bpm of [120, 127.3]) for (const [att, dec, sus] of [[8, 300, 0.3], [10, 40, 0]]) {   // the same just after a closing step
+    const pass = 240 / bpm * sr, n = Math.floor(pass * 3.3), p = { attack: att, decay: dec }, at = (m) => Math.round(m * pass), a = new X.AmpEnvelope(), y = new Float64Array(n), na = X.attackSamples(X.fadeStep(att, sr, 0)); a.init(sr, p, 0);
+    for (let k = 0, m = 1; k < n;) { let len = Math.min(32, n - k); const e = at(m); if (e === k) { a.retake(p, sus); ++m; continue; } if (e > k && e < k + len) len = e - k; a.run(buf, len, sus, 0, 0); y.set(buf.subarray(0, len), k); k += len; }
+    for (const off of [1, 96, 240, 380]) { const q = X.closingChase(3, na, pass), kE = at(3 - q.back), b = new X.AmpEnvelope(); b.init(sr, p, 0); b.chase(at(3) + off - kE, q.again ? { len: kE - at(3 - q.back - q.N), s: sus } : null);
+      const d = later(b, sus, y, at(3) + off); if (d > far) { far = d; tag = `${bpm} bpm, Attack ${att}, Decay ${dec}, ${(off / 48).toFixed(1)} ms after a closing step`; } }
+  }
+  for (const att of [0.5, 8, 10]) for (let age = 0; age < 600; age += 7) { const b = new X.AmpEnvelope(); b.init(sr, { attack: att, decay: 300 }, 0); b.chase(age, null); let f = 0; for (let k = 0; k < 1024; k += 32) { b.run(buf, 32, 1, 0, 0); for (let j = 0; j < 32; ++j) { f = Math.min(1, f + 1 / (0.010 * sr)); ++cnt; if (buf[j] !== f) ++bad; } } }
+  row('Play inside an attack of 10 ms or less', far < 1e-3 && bad === 0, `from 11 ms on the chased and the played note are at most ${far.toExponential(1)} apart (${tag}; the decay from the play point gives 2.5e-1); at Sustain 1 ${bad} of ${cnt} samples differ from today's fade`);
+}
+{ // a voice's two filter cores are used again: start () sets every field, so they play what new ones would
+  const sr = 48000, n = 24000, play = (how) => { const out = new Float64Array(n), buf = new Float64Array(32), pool = [new X.ToneCore(), new X.ToneCore()]; let i = 0, now = pool[0]; now.start(0, sr, 0.5, 0);
+    for (let k = 0, t = 0; k < n; k += 32, ++t) { const type = t < 200 ? 0 : t < 400 ? 2 : 0, res = t < 200 ? 0 : 1, v = t < 401 ? 0.5 : 1;   // Tone goes to the top one tick after the low-pass is back
+      if (type !== now.type) { now = how === 'new' ? new X.ToneCore() : pool[i ^= 1]; const was = now.landed; now.start(type, sr, v, res); if (how === 'stale') now.landed = was; } else now.tick(v, res);
+      for (let j = 0; j < 32; ++j) buf[j] = 0.5 * Math.sin(2 * Math.PI * 220 * (k + j) / sr); now.run(buf, 0, 32, 0); out.set(buf, k); }
+    return out; };
+  const far = (x, y) => { let d = 0; for (let k = 0; k < n; ++k) d = Math.max(d, Math.abs(x[k] - y[k])); return d; }, fresh = play('new'), again = far(play('again'), fresh), stale = far(play('stale'), fresh);
+  row('a filter core used again', again === 0 && stale > 1e-2, `the largest difference from new cores is ${again} (0 wanted); with landed left from the last use it is ${stale.toExponential(1)}`);
+}
 console.log(fails ? `\n${fails} FAILED` : '\nall criteria met');
 process.exit(fails ? 1 : 0);

@@ -2093,8 +2093,8 @@ builders make to that file.
    already ringing out. `getTailLengthSeconds` is 0 up to
    60 ms and Release above it. Old snapshots are freed by the set of versions in use, so a 20 s tail does not keep every
    version made while notes are dragged.
-9. **Play inside a note.** An attack of 10 ms or less counts as finished, as today; a longer one is worked out for the
-   note's age in one step, with no extra ticks. A chain that closes on itself starts a new attack at each loop point,
+9. **Play inside a note.** An attack of 10 ms or less counts as finished, as today (its decay still starts where the
+   attack would have ended); a longer one is worked out for the note's age in one step, with no extra ticks. A chain that closes on itself starts a new attack at each loop point,
    from the level it has and over the attack's own time, and then decays, so every pass from the second on sounds the
    same; at Sustain 100 % that changes nothing.
 10. **Divided pieces.** 7.11 decision 7 holds: a restarted piece's attack and the release of the piece it cuts are each
@@ -2103,12 +2103,15 @@ builders make to that file.
 11. **When Drive runs.** A note is driven when the total is over 0 at its start, or when any note of its slide chain has a
     Drive lane above 0. Otherwise the stage is not called at all. If the knob rises under a sounding note the stage comes
     in over 4 ms, and after 20 ms at 0 it goes out again over 4 ms. A note with a Drive lane passes the stage even where
-    the lane is 0: the same level, with peaks up to about 1.5 dB higher and 2.6 to 3.8 samples later.
+    the lane is 0: the same level, with peaks up to about 2 dB higher and 2.6 to 3.8 samples later.
 12. **How hard a sound is driven** depends on its own level inside the Region, taken as `sum x^2 / (1.2533 x sum |x|)` from
     two running-sum tables. It equals the RMS on noise, and silence or a long decay does not move it, so a hit, a loop and
     a pad are driven alike. (With the plain RMS a single hit lost 13 dB. The review found it.)
-13. **How Drive feels.** Gentle below 6 dB, clear at 12, heavy at 24, full at 36; the lane can add 24 more. A note cleans
-    up as it fades, as on a guitar amp. Auto Gain comes from fixed tables, so it never pumps. Aliasing is held down by
+13. **How Drive feels.** Gentle below 6 dB, clear at 12, heavy at 24, full at 36; the lane can add 24 more. The driven
+    sound comes in over the first 12 dB, so a struck note keeps its attack at the low end of the knob; further up the
+    attack gives way, as on an amp, least on Harmonic. A note cleans up as it fades, as on a guitar amp. With Auto Gain
+    Tape turns bright sounds (hi-hats, noise) down by up to 4 dB and dark ones up by 1 to 2, as tape does. The checklist
+    asks Kalan to sweep Drive from 0 to 12 dB on a pluck, and Fold with its lane. Auto Gain comes from fixed tables, so it never pumps. Aliasing is held down by
     half-band oversampling and averaged curves (first-order antiderivatives); the arithmetic is plain double, the same on
     every machine.
 14. **The filter.** Q goes from 0.7071 to 11.3, and the level drops a little with it, so loudness stays about the same.

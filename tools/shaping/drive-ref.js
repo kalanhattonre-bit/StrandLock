@@ -10,40 +10,45 @@ const MAX_DB = 60;
 
 /* ---- constants ---- */
 const REF_FLOOR = 0.001;               // -60 dBFS: the quietest Region the drive is measured against
-const FADE_IN_DB = 3;                  // the effect is fully there from 3 dB of total drive
+const GAUSS = 1.2533141373155003;      // sqrt (pi / 2): RMS over mean |x| of Gaussian noise, so there the level reference is the RMS
+const FADE_IN_DB = 12;                 // the driven part comes in over the first 12 dB, so a struck note keeps its attack at the low end of the knob
 const SLEW_DB_PER_S = 3000;            // total drive and the Region reference move at most this fast (2 dB a tick at 48 kHz)
 const SLEW_SECONDS = 0.010;            // Mix, Harmonics and Auto Gain cross their whole range in this time
-const FADE_SECONDS = 0.004;            // the crossfade when Character or Quality changes, or drive starts inside a note
+const FADE_SECONDS = 0.004;            // the crossfade when Character or Quality changes, or drive starts or ends inside a note
+const IDLE_SECONDS = 0.020;            // total drive 0 for this long on a note that is not armed: the stage goes out
 const DC_HZ = 20;                      // the corner of the high-pass on the even part (Tape, Harmonic)
-const SLOW_HZ = 5;                     // the corner of the high-pass on what the curve gives (a lopsided sound clips lopsidedly)
+const SLOW_HZ = 10;                    // the corner of the high-pass on what the curve gives (a lopsided sound clips lopsidedly)
 const TAPE_F1 = 3000, TAPE_F2 = 6000;  // the emphasis: +6 dB above, before the curve; undone after it
 const TAPE_EVEN = 0.25;                // how lopsided Tape is
 //                 Soft  Tape  Harm  Hard  Fold
-const K =        [ 0.35, 0.35, 0,    0.25, 0.70 ];   // the curve's input for a signal at the Region's RMS, at 0 dB
-const SLOPE =    [ 0.80, 0.80, 0,    1.00, 0.42 ];   // dB into the curve per dB of total drive
-const FOLD_KNEE_DB = 36, FOLD_SLOPE2 = 0.10;         // Fold: gentler above 36 dB
+const K =        [ 0.31, 0.31, 0,    0.38, 0.62 ];   // the curve's input for a signal at the level reference, at 0 dB
+const SLOPE =    [ 0.80, 0.80, 0,    0.80, 0.35 ];   // dB into the curve per dB of total drive
+const HARM_REF = 1.5957691216057308;                 // sqrt (8 / pi): a sine's peak over its level reference
+const HARM_REF2 = 2.5464790894703255;                // 8 / pi
+const FOLD_KNEE_DB = 24, FOLD_SLOPE2 = 0.07;         // Fold: gentler above 24 dB, so a plain square never reaches the point where folding cancels it
 
 /* half-band filters: elliptic, two all-pass branches (coefficients 0, 2, 4.. in branch A, 1, 3, 5.. in branch B) */
 const HB_OUTER = [ 0.057517185398527154, 0.2059330315051795, 0.3922044347000687, 0.5693387832524198, 0.713911428354714, 0.8229583565036125, 0.9042701536745227, 0.9694581539359977 ]/*OUTER*/;
 const HB_INNER = [ 0.07022405925320405, 0.2850862804444172, 0.6845413589235864 ]/*INNER*/;
 
-/* Auto Gain tables, one entry per 3 dB of total drive, 0..60: Q = the curve's RMS, RHO = its correlation with the dry
-   signal. Soft and Hard: averages over a Gaussian signal at the Region's RMS. Tape and Fold: measured on pink noise from 20 Hz at 48 kHz, 4x
-   (Tape filters inside the curve; Fold makes much above the audible band, which 2x and 4x take out and Off folds back). Tape's
-   RMS is entered 0.7 dB higher, towards the starter sounds, whose highs are weaker than pink noise's; Fold's half way (in dB)
-   between that measure and the curve alone, so Off and 4x sit either side of the dry level. Harmonic uses the constants below. */
+/* Auto Gain tables, one entry per 3 dB of total drive, 0..60: q = the curve's RMS, rho = its correlation with the dry signal, for a
+   signal whose level reference is 1. Soft and Hard: averages over a Gaussian signal, q entered 0.3 dB higher. Tape and Fold: measured on
+   pink noise from 20 Hz at 48 kHz, 4x (Tape filters inside the curve; Fold makes much above the audible band, which 2x and 4x take out and
+   Off folds back, so Fold's is half way in dB between that measure and the curve alone). Tape's q is entered 0.7 dB higher at 0 dB, rising
+   to 1.1 dB from 36 dB on, Fold's 0.4 dB. The lifts put noise a little under the dry level and hits, plucks and decays a little over it.
+   Harmonic uses the constants below. */
 const AG_STEP = 3;
 const AG = {
-  0: { q:   [ 0.3052, 0.3751, 0.4502, 0.5269, 0.6014, 0.6705, 0.7322, 0.7854, 0.8301, 0.8667, 0.8962, 0.9197, 0.9381, 0.9525, 0.9636, 0.9722, 0.9788, 0.9839, 0.9877, 0.9907, 0.9929 ],
-       rho: [ 0.9956, 0.9911, 0.9838, 0.9733, 0.9597, 0.9437, 0.9263, 0.9085, 0.8914, 0.8755, 0.8614, 0.8492, 0.8389, 0.8304, 0.8234, 0.8179, 0.8134, 0.8099, 0.8071, 0.8050, 0.8033 ] },
-  1: { q:   [ 0.3090, 0.3711, 0.4338, 0.4938, 0.5479, 0.5943, 0.6325, 0.6626, 0.6857, 0.7029, 0.7154, 0.7242, 0.7304, 0.7347, 0.7375, 0.7395, 0.7408, 0.7416, 0.7422, 0.7425, 0.7427 ],
-       rho: [ 0.9893, 0.9845, 0.9782, 0.9704, 0.9616, 0.9524, 0.9434, 0.9350, 0.9276, 0.9214, 0.9163, 0.9124, 0.9093, 0.9071, 0.9055, 0.9044, 0.9036, 0.9030, 0.9026, 0.9024, 0.9022 ] },
-  3: { q:   [ 0.2500, 0.3516, 0.4788, 0.6079, 0.7171, 0.7999, 0.8595, 0.9015, 0.9309, 0.9515, 0.9658, 0.9759, 0.9830, 0.9880, 0.9915, 0.9940, 0.9958, 0.9970, 0.9979, 0.9985, 0.9989 ],
-       rho: [ 1.0000, 0.9996, 0.9949, 0.9784, 0.9508, 0.9194, 0.8905, 0.8666, 0.8481, 0.8342, 0.8239, 0.8165, 0.8111, 0.8073, 0.8046, 0.8026, 0.8013, 0.8003, 0.7996, 0.7991, 0.7987 ] },
-  4: { q:   [ 0.5578, 0.6029, 0.6409, 0.6696, 0.6876, 0.6959, 0.6969, 0.6935, 0.6874, 0.6784, 0.6665, 0.6524, 0.6356, 0.6313, 0.6269, 0.6225, 0.6181, 0.6137, 0.6094, 0.6050, 0.6005 ],
-       rho: [ 0.9788, 0.9644, 0.9395, 0.8979, 0.8312, 0.7314, 0.5962, 0.4355, 0.2737, 0.1405, 0.0552, 0.0164, 0.0060, 0.0052, 0.0044, 0.0036, 0.0026, 0.0015, 0.0005, -0.0003, -0.0008 ] }
+  0: { q:   [ 0.2867, 0.3556, 0.4314, 0.5106, 0.5892, 0.6635, 0.7310, 0.7900, 0.8400, 0.8815, 0.9151, 0.9420, 0.9633, 0.9799, 0.9928, 1.0028, 1.0105, 1.0163, 1.0208, 1.0242, 1.0269 ],
+       rho: [ 0.9968, 0.9934, 0.9874, 0.9783, 0.9661, 0.9510, 0.9340, 0.9163, 0.8988, 0.8823, 0.8674, 0.8544, 0.8432, 0.8339, 0.8263, 0.8202, 0.8152, 0.8113, 0.8083, 0.8059, 0.8040 ] },
+  1: { q:   [ 0.2826, 0.3447, 0.4096, 0.4736, 0.5334, 0.5866, 0.6318, 0.6690, 0.6986, 0.7217, 0.7395, 0.7533, 0.7638, 0.7692, 0.7728, 0.7753, 0.7770, 0.7781, 0.7788, 0.7793, 0.7796 ],
+       rho: [ 0.9911, 0.9870, 0.9814, 0.9743, 0.9659, 0.9568, 0.9477, 0.9389, 0.9311, 0.9244, 0.9188, 0.9144, 0.9109, 0.9084, 0.9065, 0.9051, 0.9042, 0.9035, 0.9030, 0.9027, 0.9025 ] },
+  3: { q:   [ 0.3903, 0.4973, 0.6053, 0.7017, 0.7808, 0.8429, 0.8903, 0.9262, 0.9531, 0.9733, 0.9885, 0.9999, 1.0085, 1.0150, 1.0199, 1.0236, 1.0264, 1.0285, 1.0301, 1.0313, 1.0323 ],
+       rho: [ 0.9993, 0.9948, 0.9825, 0.9624, 0.9378, 0.9129, 0.8902, 0.8707, 0.8547, 0.8418, 0.8317, 0.8238, 0.8177, 0.8130, 0.8094, 0.8066, 0.8045, 0.8029, 0.8017, 0.8008, 0.8001 ] },
+  4: { q:   [ 0.5411, 0.5837, 0.6235, 0.6586, 0.6873, 0.7086, 0.7222, 0.7289, 0.7303, 0.7301, 0.7298, 0.7293, 0.7288, 0.7282, 0.7274, 0.7266, 0.7257, 0.7248, 0.7237, 0.7226, 0.7214 ],
+       rho: [ 0.9869, 0.9796, 0.9679, 0.9495, 0.9211, 0.8781, 0.8155, 0.7290, 0.6176, 0.5926, 0.5670, 0.5406, 0.5138, 0.4865, 0.4589, 0.4311, 0.4033, 0.3756, 0.3482, 0.3212, 0.2948 ] }
 }/*AG*/;
-const H_VE = 0.67365/*VE*/, H_VO = 0.80359/*VO*/, H_CO = 0.14967/*CO*/;   // Gaussian averages for Harmonic (n of RMS sqrt(1/2))
+const H_VE = 0.64830/*VE*/, H_VO = 0.84775/*VO*/, H_CO = 0.20086/*CO*/;   // Gaussian averages for Harmonic (n of RMS 1 / HARM_REF)
 
 /* 2^x without the C library: a power series on -0.5..0.5 (error < 1e-13) and an exact power of two */
 const P2 = [1, 0.6931471805599453, 0.24022650695910072, 0.05550410866482158, 0.009618129107628477, 0.0013333558146428443,
@@ -92,12 +97,12 @@ function coefs(ch, t, out) {
   if (ch === HARMONIC) {
     const a = 0.125 * pow2(t.d * 0.1);                  // the amount: doubles every 10 dB
     const we = Math.sqrt(1 - t.harm), wo = Math.sqrt(t.harm);
-    const q2 = 1 + 2 * (2 * a * wo * H_CO + a * a * (we * we * H_VE + wo * wo * H_VO));   // (wet RMS / dry RMS) squared
-    const q = Math.sqrt(q2), rho = (1 + 2 * a * wo * H_CO) / q;
+    const q2 = 1 + HARM_REF2 * (2 * a * wo * H_CO + a * a * (we * we * H_VE + wo * wo * H_VO));   // (wet RMS / dry RMS) squared
+    const q = Math.sqrt(q2), rho = (1 + HARM_REF2 * a * wo * H_CO) / q;
     const gOff = 1 / (1 + 0.25 * a), g = gOff + t.auto * (1 / q - gOff);
     const nOn = 1 / Math.sqrt((1 - p) * (1 - p) + p * p + 2 * p * (1 - p) * rho);
     const N = 1 + t.auto * (nOn - 1);
-    const r = ref * 1.4142135623730951;                 // a sine at the Region's RMS has peak 1
+    const r = ref * HARM_REF;                           // a sine at the level reference has peak 1
     out.gi = 1 / r;
     out.cx = N * ((1 - p) + p * g);
     out.cw = 0;
@@ -271,8 +276,11 @@ class Core {                                            // one Character at one 
 
 function towards(v, to, step) { return to > v + step ? v + step : to < v - step ? v - step : to; }
 
-/* tick: { ph: samples of this 32-sample tick already done (0 = a new tick), db0, db1: total drive in dB at its start and
-   end, armed: the note's Drive lane is above 0 anywhere, character, harmonics, mix, autoGain, quality, ref: Region RMS } */
+const F_NONE = 0, F_FROM_DRY = 1, F_CORE = 2, F_TO_DRY = 3;   // what a running crossfade goes from and to
+
+/* tick: { ph: samples of this 32-sample tick already done (0 = a new tick), db: total drive in dB (Drive knob + 24 x the lane)
+   as the voice reads it at this tick, armed: some note of the slide chain has a Drive lane above 0 anywhere, character, harmonics, mix, autoGain,
+   quality, ref: levelRef of the Region } */
 class DriveStage {
   constructor(sr) {
     this.sr = sr;
@@ -281,86 +289,125 @@ class DriveStage {
     this.stepDb = SLEW_DB_PER_S * CTRL / sr;
     this.stepRef = dbGain(this.stepDb);
     this.stepUnit = CTRL / (sr * SLEW_SECONDS);
-    this.fadeTicks = Math.max(1, Math.floor(FADE_SECONDS * sr / CTRL + 0.5));
+    this.fadeLen = Math.max(1, Math.floor(FADE_SECONDS * sr / CTRL + 0.5)) * CTRL;    // in samples, whole ticks
+    this.idleTicks = Math.max(1, Math.floor(IDLE_SECONDS * sr / CTRL + 0.5));
     this.resets = 0;
     this.reset();
   }
   reset() {                                             // a new voice, or a voice after a chase
-    this.first = true; this.on = false; this.cur = 0; this.fade = 0; this.fromDry = false;
-    this.t = { d: 0, ref: 1, mix: 1, harm: 0.5, auto: 1 };
+    this.first = true; this.on = false; this.cur = 0; this.fadeLeft = 0; this.kind = F_NONE; this.idle = 0;
+    this.t = { d: 0, ref: 1, mix: 1, harm: 0.5, auto: 1 };      // the tracked values at the end of the tick
+    this.t0 = { d: 0, ref: 1, mix: 1, harm: 0.5, auto: 1 };     // and at its start (only retake reads them)
+  }
+  startOn(ch, q, ref, mix, harm, auto, d) {
+    const t = this.t;
+    t.d = d; t.ref = ref; t.mix = mix; t.harm = harm; t.auto = auto;
+    this.on = true; this.cur = 0; this.idle = 0; this.cores[0].begin(this.sr, ch, q);
   }
   beginTick(T) {
     const num = (v, a, b, d) => v >= a && v <= b ? v : v < a ? a : v > b ? b : d;    // d for NaN
-    const d1 = num(T.db1, 0, MAX_DB, 0), ref = num(T.ref, REF_FLOOR, 1e6, REF_FLOOR), mix = num(T.mix, 0, 1, 1),
+    let d1 = num(T.db, 0, MAX_DB, 0);
+    const ref = num(T.ref, REF_FLOOR, 1e6, REF_FLOOR), mix = num(T.mix, 0, 1, 1),
       harm = num(T.harmonics, 0, 1, 0.5), auto = T.autoGain ? 1 : 0, ch = T.character, q = T.quality, t = this.t;
-    if (this.fade > 0) this.fade--;                     // fade: ticks still to go, this one included
+    if (this.fadeLeft === 0 && this.kind !== F_NONE) {  // a crossfade has ended since the last tick
+      if (this.kind === F_TO_DRY) this.on = false;      // from here on the plain sound again
+      this.kind = F_NONE;
+    }
     let start = false;
     if (this.first) {
-      t.d = num(T.db0, 0, MAX_DB, 0); t.ref = ref; t.mix = mix; t.harm = harm; t.auto = auto;
       this.first = false;
-      if (t.d > 0 || d1 > 0 || T.armed) { this.on = true; this.cores[0].begin(this.sr, ch, q); this.cur = 0; start = true; }
-    } else if (!this.on && (d1 > 0 || T.armed)) {       // drive starts inside the note: fade over from the plain sound
-      this.on = true; t.d = 0; t.ref = ref; t.mix = mix; t.harm = harm; t.auto = auto;
-      this.cur = 0; this.cores[0].begin(this.sr, ch, q); this.fade = this.fadeTicks; this.fromDry = true; start = true;
-    } else if (this.on && this.fade === 0) {
-      const c = this.cores[this.cur];
-      if (c.ch !== ch || c.q !== q) {                   // the other core starts empty and fades in; one change at a time
-        this.cur ^= 1; this.cores[this.cur].begin(this.sr, ch, q); this.fade = this.fadeTicks; this.fromDry = false; start = true;
+      if (d1 > 0 || T.armed) { this.startOn(ch, q, ref, mix, harm, auto, d1); start = true; }    // no crossfade: at once
+    } else if (!this.on) {
+      if (d1 > 0 || T.armed) {                          // drive starts inside the note: fade over from the plain sound
+        this.startOn(ch, q, ref, mix, harm, auto, 0); start = true;
+        this.fadeLeft = this.fadeLen; this.kind = F_FROM_DRY;
+      }
+    } else {
+      this.idle = t.d === 0 && d1 === 0 && !T.armed ? this.idle + 1 : 0;
+      if (this.kind === F_NONE) {                       // one crossfade at a time: anything newer waits for its end
+        const c = this.cores[this.cur];
+        if (this.idle > this.idleTicks) { this.fadeLeft = this.fadeLen; this.kind = F_TO_DRY; }
+        else if (c.ch !== ch || c.q !== q) {            // the other core starts empty and fades in
+          this.cur ^= 1; this.cores[this.cur].begin(this.sr, ch, q); start = true;
+          this.fadeLeft = this.fadeLen; this.kind = F_CORE;
+        }
       }
     }
     if (!this.on) return;
-    const old = this.fade > 0 && !this.fromDry ? this.cores[this.cur ^ 1] : null, c = this.cores[this.cur];
+    if (this.kind === F_TO_DRY) d1 = 0;                 // on its way out: a drive that comes back starts anew after it
+    const c = this.cores[this.cur], old = this.kind === F_CORE ? this.cores[this.cur ^ 1] : null;
     if (start) coefs(c.ch, t, c.c1);
     for (const k of old ? [c, old] : [c]) { const s = k.c0; k.c0 = k.c1; k.c1 = s; }
+    Object.assign(this.t0, t);
     t.d = towards(t.d, d1, this.stepDb);
     t.ref = ref > t.ref * this.stepRef ? t.ref * this.stepRef : ref < t.ref / this.stepRef ? t.ref / this.stepRef : ref;
     t.mix = towards(t.mix, mix, this.stepUnit);
     t.harm = towards(t.harm, harm, this.stepUnit);
     t.auto = towards(t.auto, auto, this.stepUnit);
-    coefs(c.ch, t, c.c1);                               // C++: skip when nothing tracked moved (c1 = c0)
+    coefs(c.ch, t, c.c1);                               // C++ may skip this: see the spec, section 3
     if (old) coefs(old.ch, t, old.c1);
+  }
+  /* The voice takes its place again after ph samples of this tick (Voice::retakePlace): the tick ends here. Its end values
+     become what they have got to, so the next tick goes on from there. Sound, states and crossfades go on. */
+  retake(ph) {
+    if (!this.on || !(ph > 0 && ph < CTRL)) return;
+    const w = ph / CTRL, to = (a, b, keys) => { for (const k of keys) b[k] = a[k] + (b[k] - a[k]) * w; };
+    to(this.t0, this.t, ['d', 'ref', 'mix', 'harm', 'auto']);
+    for (const k of this.kind === F_CORE ? this.cores : [this.cores[this.cur]]) to(k.c0, k.c1, ['gi', 'cx', 'cw', 'ce', 'co']);
   }
   process(bufL, bufR, n, T) {
     if (T.ph === 0) this.beginTick(T);
-    if (!this.on) return;                               // total drive 0 from the note's start: nothing is touched
-    const c = this.cores[this.cur];
+    if (!this.on || (this.kind === F_TO_DRY && this.fadeLeft === 0)) return;    // the plain sound: nothing is touched
+    const c = this.cores[this.cur], len = this.fadeLen, at = len - this.fadeLeft, fading = this.fadeLeft > 0;
     for (const [buf, old, neu, L] of [[bufL, this.tL, this.oL, true], [bufR, this.tR, this.oR, false]]) {
       const P = L ? c.L : c.R;
-      if (this.fade > 0) {
+      if (fading) {
         const o = this.cores[this.cur ^ 1];
-        if (this.fromDry) for (let j = 0; j < n; ++j) old[j] = buf[j];
-        else o.run(L ? o.L : o.R, buf, old, n, T.ph);
+        if (this.kind === F_CORE) o.run(L ? o.L : o.R, buf, old, n, T.ph);
+        else for (let j = 0; j < n; ++j) old[j] = buf[j];               // the plain sound
         c.run(P, buf, neu, n, T.ph);
-        const len = this.fadeTicks * CTRL, at = (this.fadeTicks - this.fade) * CTRL + T.ph + 1;
-        for (let j = 0; j < n; ++j) buf[j] = old[j] + (neu[j] - old[j]) * ((at + j) / len);
+        const a = this.kind === F_TO_DRY ? neu : old, b = this.kind === F_TO_DRY ? old : neu;
+        for (let j = 0; j < n; ++j) { const w = at + j + 1; buf[j] = w >= len ? b[j] : a[j] + (b[j] - a[j]) * (w / len); }
       } else c.run(P, buf, buf, n, T.ph);
       let bad = !P.ok();                                // as Biquad::run: a broken sample or state never spreads
       for (let j = 0; j < n; ++j) if (!(buf[j] > -1e9 && buf[j] < 1e9)) { buf[j] = 0; bad = true; }
       if (bad) { P.reset(); this.resets++; }
     }
+    if (fading) this.fadeLeft = this.fadeLeft > n ? this.fadeLeft - n : 0;
   }
 }
 
-/* The Region's RMS, for D6 (message side builds the table, the audio thread asks): the running sum of (L^2 + R^2) / 2 at
-   every 256th frame. A Region edge between two table points is read on the straight line between them, so dragging the
-   Region moves the figure smoothly. rs, len in frames (RegionState::rs, L). */
-const EN_STEP = 256;
-function energyTable(L, R) {
-  const n = L.length, m = Math.ceil(n / EN_STEP), sum = new Float64Array(m + 1);
-  let s = 0;
-  for (let i = 0; i < n; ++i) { s += 0.5 * (L[i] * L[i] + R[i] * R[i]); if (i % EN_STEP === EN_STEP - 1 || i === n - 1) sum[Math.floor(i / EN_STEP) + 1] = s; }
-  return { n, sum };
+/* The level reference (plan 7.12 decision 12): sum x^2 / (GAUSS x sum |x|) over the Region. Silence adds to neither sum and a
+   decay hardly moves it. The message side builds two running sums, (L^2 + R^2) / 2 and (|L| + |R|) / 2, kept at every 256th
+   frame; the audio thread reads four points. A Region edge between two points is read on the straight line between them, so
+   dragging the Region moves the figure smoothly. */
+const LV_STEP = 256;
+const LV_SILENT = 1e-4;                                 // a sum of |x| under this is no sound (three 16-bit steps in all)
+function levelTables(L, R) {                            // mono: R = L
+  const n = L.length, m = Math.ceil(n / LV_STEP), sq = new Float64Array(m + 1), ab = new Float64Array(m + 1);
+  let s = 0, a = 0;
+  for (let i = 0; i < n; ++i) {
+    let l = L[i], r = R[i];
+    if (!(l > -1e6 && l < 1e6)) l = 0;                  // NaN and infinity count as silence
+    if (!(r > -1e6 && r < 1e6)) r = 0;
+    s += 0.5 * (l * l + r * r);
+    a += 0.5 * (Math.abs(l) + Math.abs(r));
+    if (i % LV_STEP === LV_STEP - 1 || i === n - 1) { const k = Math.floor(i / LV_STEP) + 1; sq[k] = s; ab[k] = a; }
+  }
+  return { n, sq, ab };
 }
-function regionRms(tab, rs, len) {
-  const at = x => {
+function levelRef(tab, rs, len) {                       // rs, len in frames: RegionState::rs, L
+  const m = tab.sq.length - 1;
+  if (m < 1) return 0;
+  const at = (sum, x) => {
     x = x < 0 ? 0 : x > tab.n ? tab.n : x;
-    const i = Math.min(Math.floor(x / EN_STEP), tab.sum.length - 2), a = i * EN_STEP, b = Math.min(a + EN_STEP, tab.n);
-    return tab.sum[i] + (tab.sum[i + 1] - tab.sum[i]) * ((x - a) / (b - a));
+    const i = Math.min(Math.floor(x / LV_STEP), m - 1), a = i * LV_STEP, b = Math.min(a + LV_STEP, tab.n);
+    return sum[i] + (sum[i + 1] - sum[i]) * ((x - a) / (b - a));
   };
-  const e = (at(rs + len) - at(rs)) / len;
-  return e > 0 ? Math.sqrt(e) : 0;
+  const e = at(tab.sq, rs + len) - at(tab.sq, rs), a = at(tab.ab, rs + len) - at(tab.ab, rs);
+  return a > LV_SILENT ? e / (GAUSS * a) : 0;           // 0: the stage puts its floor in
 }
 
-const api = { create: sr => new DriveStage(sr), energyTable, regionRms, SOFT, TAPE, HARMONIC, HARD, FOLD, Q_OFF, Q_2X, Q_4X, CTRL,
-  internals: { HB_OUTER, HB_INNER, AG, K, SLOPE, curveDb, coefs, sinT, pow2, dbGain, hardMean, hardOf, shape, H: { VE: H_VE, VO: H_VO, CO: H_CO }, AG_STEP, MAX_DB, TAPE_EVEN } };
+const api = { create: sr => new DriveStage(sr), levelTables, levelRef, SOFT, TAPE, HARMONIC, HARD, FOLD, Q_OFF, Q_2X, Q_4X, CTRL,
+  internals: { HB_OUTER, HB_INNER, AG, K, SLOPE, GAUSS, HARM_REF, LV_STEP, FOLD_KNEE_DB, FOLD_SLOPE2, curveDb, coefs, sinT, pow2, dbGain, hardMean, hardOf, shape, H: { VE: H_VE, VO: H_VO, CO: H_CO }, AG_STEP, MAX_DB, TAPE_EVEN } };
 if (typeof module !== 'undefined') module.exports = api;

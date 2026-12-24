@@ -121,6 +121,11 @@ class AmpEnvelope {
       this.st = ATTACK; this.e = Math.min(1, from + age * this.aStep); this.aLeft = na - age;
       return;
     }
+    if (age < na) {                                    // an attack of 10 ms or less: the level is 1 at once, as today, but the decay
+      this.st = ATTACK; this.e = 1; this.aStep = 0;    // begins only where that attack ends, as in the played note
+      this.aLeft = na - age; this.again = true; this.y = 1;
+      return;
+    }
     this.aLeft = 0;
     const n = Math.max(0, age - na);
     this.y = fallAt(this.dec, n);
@@ -246,6 +251,7 @@ class ToneCore {
     this.c = setLow([], sr, toneHz(LOW, v));
     this.p0 = svfSet([], type, sr, v, res); this.p1 = this.p0.slice();
     this.biquad = isPlain(type, v, res);   // today's filter plays; else the state-variable one
+    this.hz = toneHz(type, v); this.landed = false;   // every field: a voice uses its two cores again and again
   }
   /** Voice::retakePlace in the middle of a tick (ph > 0), before its new tick (): the line ends where it has got to. Not for the
       plain form: it does not glide, and its settings belong to c. */
