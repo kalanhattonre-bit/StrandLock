@@ -11,6 +11,7 @@
 
 #include <array>
 #include <chrono>
+#include <initializer_list>
 #include <map>
 #include <string>
 
@@ -364,7 +365,7 @@ SL_TEST ("drive", driveHarmonics)
         tremolo[at (i)] *= 1 + 0.5 * std::sin (2 * kPi * 3 * i / sr);
     }
     double dc = -999;
-    for (const Signal* s : { &x, &pulse, &sa, &tremolo })
+    for (const Signal* s : std::initializer_list<const Signal*> { &x, &pulse, &sa, &tremolo })
     {
         const double ref = levelRef (*s), dry = mean (*s, 24000, 72000);
         for (int ch = 0; ch < 5; ++ch)
