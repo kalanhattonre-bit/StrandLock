@@ -984,7 +984,7 @@ ceiling 0.9, clamp 0.98). Deleted in M2.
 
 | Test | Pass criterion |
 |---|---|
-| parameters match `docs/parameters.json` | 50 parameters in order; every id, name, type, min, max, default, choice list and step equal (floats within 1e-6; every float continuous); `isAutomatable` true for all |
+| parameters match `docs/parameters.json` | every parameter in order (50 at M0, 62 since M8.6); every id, name, type, min, max, default, choice list and step equal (floats within 1e-6; every float continuous); `isAutomatable` true for all |
 | defaults = `defaultInst()` | `ParamBridge::readInst(defaults)` equals `core::defaultInst()` field by field after float rounding: each parameter-backed field equals `(double)(float)` of the `defaultInst()` value (velSens 0.7 reads 0.699999988, 1.6 #12); the 2.2 state fields exactly |
 | ranges and text | `convertFrom0to1(convertTo0to1(v))` within 1e-5 x range at 101 points per parameter; text is idempotent for every parameter: `getText(getValueForText(getText(v))) == getText(v)` at the same points; and for the parameters whose readout is one-to-one (all but macro1-8 and the five offsets, whose readouts round coarsely or saturate: `ampOffset` prints "+3.9 dB" for every value from 0.2 to 1, `macroText(6)` steps 0.1 octave of 8.3) `getValueForText(getText(v))` is within the readout's printed resolution |
 | state container | the M0 state tests of section 3 (round trip with opaque CLIP bytes, truncation, corruption, the unknown chunk (a), the unreadable blobs (e)) |
@@ -1107,7 +1107,7 @@ with ribbons, Build mode (double-click to create, drag to move with grid and sca
 dead zone, glide diamonds, Shift+click = Slide into, right-click menu), lane modes 2-7 with the lock rule, node editing
 (Y6: drag, double-click to add or delete, segment bend diamonds, live readout in real units, pitch nodes snap to
 semitones unless Shift), Freehand (RDP 0.012), the Keys toggle (C2), Undo/Redo buttons, the inspector (T6), the hint
-bar, and a note-layer image cache.
+bar, and a note-layer image cache. (The prototype's Bars box, 1 to 32, was left out of this list by mistake. It came with M9: 7.13 decision 11.)
 
 **Files.** `ui/roll/RollView`, `RollGeometry`, `RollPainter`, `NoteLayerCache`, `RollGestures` (pure gesture state
 machine, testable without a mouse), `PianoStrip`, `Ruler`, `Inspector`, `ui/KeyRouter`, `ui/HintBar` (texts from
@@ -1420,12 +1420,15 @@ list changes). Tag only when Kalan says so. Order, ownership and decisions: 7.13
 **Files.** `Tests/Fingerprints.h`, `Tests/FingerprintScript.h` (its `SL_FINGERPRINT` writers replace the placeholder,
 7.1), `README.md` (with the prototype-save steps of section 3), `docs/parameters-v1.json`, `tools/check-params.js`,
 `.github/workflows/build.yml` (one step: `node tools/check-params.js` in the Linux job; the fingerprint and state-fixture
-uploads switch to `if-no-files-found: error`), `Tests/fixtures/state/v1-*.bin` (from the CI artifact, section 3).
+uploads switch to `if-no-files-found: error`), `Tests/fixtures/state/v1_0_*.bin` (from the CI artifact, section 3 and 7.13 decision 6).
 
 | Test | Pass criterion |
 |---|---|
 | fingerprints | every sound preset x C1/C3/C5 x 2 s: the table matches within 0.1 % (GrainLock's rule) |
 | frozen parameters | `check-params.js` and the M0 parameter test pass against `parameters-v1.json` |
+| states of 1.0 | the six `v1_0_*.bin` files load, compare equal, save again byte for byte and play the committed hashes, on both platforms (7.13 decision 6) |
+| the Bars box | 1 to 32; one undo step that changes only the pattern's bars; notes past a shorter end are kept, silent and not selected by Select all, and come back; playing goes on (7.13 decision 11) |
+| release rehearsal | one green rehearsal on the candidate's head; the VST3 inside its zip says 1.0.0 |
 | everything | all tests green on Windows and Linux, Debug-CRT 3 minutes 0 allocations, Release 10 minutes 0 allocations, pluginval strictness 10 |
 
 ### PROMPT section 14, folded in
@@ -2151,6 +2154,15 @@ builders make to that file.
     budget, so a Lock tail ends at the next such note, whatever its Release. (h) Drive's measurements are a test group of their
     own (`drive`), outside the sanitizer run; the core itself runs under the sanitizers. Its function tables compare zeros
     without their sign. (i) drive-spec section 9's limiter rule (never over 0.98 with Drive on) is tested by S3, in the engine.
+25. **What the review changed (2026-12-24).** 13 findings, none high; all taken. (a) With a Release over 60 ms a voice keeps its
+    place in the note from the first tick after it is let go: at Stop, a jump, a pattern change, an edit that takes the note away,
+    or key-up, every lane and a slide's glide stand still in the tail. The heads, Scatter, a Refresh on the beat, wheels, macros
+    and automation go on. (The build had let the lines run on, against this section's own words.) At 60 ms or less nothing
+    changes. A tail stopped in a silent stretch ends at once, unless a wheel is on Volume. (b) The host is told the longer of the
+    Release knob and the longest long Release still ringing. (c) For a wheel on Pan the Mod wheels slider's middle shows 0.50 and
+    sends 64, and the step on each side of it snaps to it. (d) M8.6's two lanes cost 124 bytes a note, so a clip of M8.5 within
+    508 KB of the 32 MiB cap is refused. Accepted, because M8.5 was never released; from 1.0.0 on the rule in 8.2 #30 holds. (e) The
+    filter's fixture covers 176.4 and 192 kHz as well.
 
 ---
 
@@ -2162,15 +2174,16 @@ parameters.
 
 **Order.** R1 (the release machinery) and R2 (the README and Kalan's short test) start while M8.6's S3 and S4 are built. R3 (the
 factory presets) starts when S4 is on main, because the new presets use the envelope, Drive, the filter and the two new lanes. R4
-(the release candidate) starts when M8.6's fix pass and R1 to R3 are on main. Then review and a fix pass. Branches `m9-machinery`,
-`m9-readme`, `m9-presets`, `m9-candidate`, `m9-fixes`; each part fast-forwards main when CI is green and writes its section in
+(the release candidate) starts when M8.6's fix pass, R1 to R3 and R5 are on main. R5 (the Bars box, decision 11) was added on
+2026-12-24, after R2 had found that nothing in the window can change a pattern's length. Then review and a fix pass. Branches
+`m9-machinery`, `m9-readme`, `m9-presets`, `m9-bars`, `m9-candidate`, `m9-fixes`; each part fast-forwards main when CI is green and writes its section in
 `docs/NOTES-M9.md` with a Progress list.
 
 **Ownership.** R1 owns `.github/workflows/build.yml`, `tools/check-params.js`, `CMakeLists.txt` and `Source/core/Version.h` (the
 version and the build's kind), the build label in `ui/MainView.cpp`, `ui/DiagnosticsPage.cpp` and `diag/DiagModel.cpp`,
 `Tests/FingerprintScript.h`, `Tests/plugin/test_release_states.cpp` and its writers, `tools/README-release.md`. R2 owns `README.md`,
 `docs/images/`, `docs/CUBASE-CHECKLIST.md`'s new first section and `docs/release-notes/v1.0.0.md`. R3 owns `Source/model/Presets.*`
-and the tests that count presets. R4 owns `Tests/Fingerprints.h`, `Tests/fixtures/state/v1_0_*`, `docs/parameters-v1.json`.
+and the tests that count presets. R5 owns the pattern strip's second row and the Bars edit. R4 owns `Tests/Fingerprints.h`, `Tests/fixtures/state/v1_0_*`, `docs/parameters-v1.json`.
 
 **The architect's decisions.**
 1. **The version is 1.0.0**, the tag `v1.0.0`. CMake's `STRANDLOCK_RELEASE` is on only in a build of a tag. The header shows
@@ -2216,7 +2229,15 @@ and the tests that count presets. R4 owns `Tests/Fingerprints.h`, `Tests/fixture
    buffer, and one pass over Shape. The longer sections stay below it. (M6 step 4 is out of date and goes.)
 10. **Small debts.** The light theme's playhead, Tone and Sample lines reach 3:1 against the roll's real rows (R2 finds the figures
     in NOTES-M2, R1 changes the tokens). The slow drag near 4,096 notes, thinned heads, the late chase and a Lock tail that ends at
-    the next full Lock note (7.12, 24 g) are written under good to know. The plan's stale places (50 parameters; 8.2's rows of M7) are the architect's.
+    the next full Lock note (7.12, 24 g) are written under good to know. The plan's stale places (50 parameters; 8.2's rows of M7 and M8) are set right.
+11. **The Bars box (added 2026-12-24).** The prototype's box for the length of a pattern, 1 to 32 bars, at the right end of the
+    pattern strip's second row, for the pattern on screen: a menu, no typing. One undo step ("Bars") that changes only the bars.
+    Playing goes on (the prototype stops), because the song belongs to Cubase. Notes past a new, earlier end stay in the pattern,
+    silent and out of sight; a toast counts them, Select all leaves them alone, and they come back when the pattern is made longer.
+    An empty pattern can be given a length too, and still counts as empty. A clip from an old save can be up to 64 bars long; the box
+    then shows its number. "Past the end" is one rule in one place (`model::pastTheEnd`): such a note is not drawn, not hit, not
+    selected, not touched by a recipe, and (a change of sound, 8.2 #44) no note before it slides or shortens its fade because of it.
+    Clear all still clears everything.
 
 **M9's review lenses:** (a) a first user who has only the README and the pictures; (b) the machinery: a tag, a rehearsal, a changed
 parameter, a red Linux job, a wrong version; (c) the presets and the fingerprints, by numbers and by reading the spectra.
@@ -2237,7 +2258,7 @@ parameter, a red Linux job, a wrong version; (c) the presets and the fingerprint
 | 8 | Playhead in the accent colour | `#FF7A00` | v4 shell.html; risks 11 (accent was confusable with selection and vibrato) |
 | 9 | Keyboard focus while the mouse is over the roll | Keys toggle; never Space; every action on screen | C2; risks 9.1 (Cubase takes 1-8, Ctrl+Z) |
 | 10 | Start offset and Sustain loop | Region start/end, At the end (Loop/Hold/Stop), crossfade; per-note Start | S1 |
-| 11 | Parameter list 8.3 | 50 parameters, macros first (D8), offsets kept (A3), PROMPT ids kept where the meaning survived (`sustainLoop`, `startOffset` retired, not reused; `scaleKey`, `scaleType`, `scaleLock`, `mod1Target`, `mod2Target` moved to state, #27) | D8, A3, Z3, task rules |
+| 11 | Parameter list 8.3 | 50 parameters at M0 (62 with M8.6's, 7.12), macros first (D8), offsets kept (A3), PROMPT ids kept where the meaning survived (`sustainLoop`, `startOffset` retired, not reused; `scaleKey`, `scaleType`, `scaleLock`, `mod1Target`, `mod2Target` moved to state, #27) | D8, A3, Z3, task rules |
 | 12 | `glideTime` as 1/32 .. 1/2 | continuous beats 0..16 | a choice list could not grow after release (risks 6.1) |
 | 13 | Link with glide 0 = no glide | glide 0 = instant pitch jump that still plays on one voice | v4 (critique verdict) |
 | 14 | Glide target not specified | from the source's real end to the target's real start (p + first/last pitch node) | v4 model (NOTES-model A.6) |
@@ -2275,8 +2296,8 @@ parameter, a red Linux job, a wrong version; (c) the presets and the fingerprint
 | 11 | Notes are cut at the clip end | F3: they hold on into the next pass (`tieAcrossLoop`, on by default), slides into the next pass allowed | Kalan's pick F3 | off = prototype |
 | 12 | No Vibrato Sync | `vibSync` parameter | PROMPT 8.3 id; A1 one rate picker | Free = prototype |
 | 13 | `beatsPerBar` always 4 | clip setting, default 4 | 3/4 and 6/8 songs | 4 = prototype |
-| 14 | Float32 samples always | int16 above 3 minutes (M7) | RAM for long songs (risks 3.1) | parity cases use float |
-| 15 | No anti-aliasing | none in v1 either; measured in M3 | the prototype is the contract; open question 6 | identical |
+| 14 | Float32 samples always | int16 above 3 minutes, rounded half away from zero (M7) | RAM for long songs (risks 3.1) | parity cases use float |
+| 15 | No anti-aliasing | octave levels: fast reads use filtered copies of the sound, an octave apart (M7) | Kalan on question 6: "Fix it in v1" | a test-only switch turns them off for the parity cases |
 | 16 | Live wheels act on live voices only | same | prototype; open question 4 | identical |
 | 17 | Sample saved in browser storage | embedding, library, Locate | C4 | n/a |
 | 18 | Engine `normInst` clamps wider than the model's (speed +-16, grainLock 64, Refresh 10 s, crossfade 1 s, vibRate 50, outGain +24) | parameter ranges follow the model's `normalizeInst`; the engine keeps its clamps for safety | the UI never produces the wider values | identical for UI-made values |
@@ -2291,10 +2312,21 @@ parameter, a red Linux job, a wrong version; (c) the presets and the fingerprint
 | 27 | Ids of any length | an imported id over 255 UTF-8 bytes is renamed by `normalizeNote`'s missing-id rule (section 3) | the CLIP format's `str8` | only pathological imported saves |
 | 28 | `normalizeInst` keeps a fractional root or bend range | rootNote and bendRange are int parameters and round it | parameter types; the prototype UI only makes whole values | identical for UI-made values |
 | 29 | `scanStarts` walks every note each segment | binary search on the start-sorted notes (1.2) | CPU with large clips (about 11 % of a core at 4096 notes, 96 kHz) | identical |
-| 30 | Only Chop caps the note count | every edit capped at 4096 notes and 32 MiB encoded, refused with a toast (section 3) | StrandLock must never save a project it cannot load | identical below the caps |
+| 30 | Only Chop caps the note count | every edit capped at 4096 notes and 32 MiB encoded, refused with a toast (section 3). From 1.0.0 on, a version that adds something to every note raises what its loaders accept by as much, never what the editor may make, and proves it with the largest clip of the last release | StrandLock must never save a project it cannot load, and a new version must open every project of the old one | identical below the caps |
 | 31 | The rate "1bar" is 4 beats | the same, and the UI reads it "4 beats" when beatsPerBar is not 4 (2.1) | 3/4 and 6/8 songs | identical |
 | 32 | `plan()`'s fixed wait list size | 512 (head, voice) pairs (1.2) | 64 voices x 8 heads | identical |
 | 33 | A tick that rounding puts on the loop point can count as the old pass or the new one, so Scatter can jump twice there, depending on where Play began | a tick within 1e-9 beat of the loop end is beat 0 (M8.5's fix pass) | the same song from every Play position | identical except at such a tick |
+| 34 | YIN reads a constant (DC) as MIDI 90; below about 120 Hz sample rate the part finder runs past its spectrum | a lag whose running sum is still 0 scores 1, so DC gives "no clear pitch"; guards for input no real file gives: nothing below 1 kHz, no pitch from a lag of one frame, no tempo that is not finite (M7) | no chip should offer a pitch that is not there | `PitchOptions::prototypeDc` for the tests; other frames identical |
+| 35 | After a load a short file's root is set at once | it is offered as a chip ("Use A1 as the root"); a song's first Region belongs to the load's own undo step (M7) | suggestions never apply themselves | the figures are the same |
+| 36 | The raw audition stops its source 40 ms after the mouse is let go | 30 ms; it is added after the output stage at 0.7, as in the prototype, and never takes the live template (M7, M8) | one fade | n/a |
+| 37 | Recorded curves are thinned against straight lines | the same, and played points that end up more than 0.012 off are put back (M8) | a smooth segment bows away from its line | within 0.012 of what was played |
+| 38 | Rec writes 0 for a wheel that has not moved in the note, and only the bend when a wheel is on Pitch | the lane's default until the wheel moves; wheel and bend add up (M8) | the key played it that way | closer to what was heard |
+| 39 | A key hit just before the loop end and let go before it is lost while the Grid is on | it goes to beat 0 (M8) | no key played should vanish | differs only there |
+| 40 | A recorded bend past 12 semitones becomes 12 | the same, and a toast says so once a pass (M8) | the user should know | identical |
+| 41 | No live template | a chosen note's lanes shape the keys; its Travel kind comes along, a new legato key starts the curves again, and Rec writes the curve that was played (M8, 7.10) | A4 | n/a |
+| 42 | No chain goes round the loop (#11) | a chain that closes on itself takes its place again at each loop point: no new attack, and Tape crossfades 5 ms (M8's fix pass) | the same song from every Play position | F3 only |
+| 43 | A note longer than the loop is cut (#11) | it plays one loop and slides at that loop's end (M8's fix pass) | F3 | F3 only |
+| 44 | The last notes before the clip's end slide toward notes past it, and a hidden piece can cut a fade short, though those notes never play | notes past the end have no effect at all (M9, 7.13 decision 11) | what cannot be seen or heard should not change the sound | differs only in clips that hold such notes |
 
 ### 8.3 From the research (critique / risks), and why
 
