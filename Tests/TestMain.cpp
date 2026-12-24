@@ -323,9 +323,8 @@ namespace
 
         if (list.empty())
         {
-            // PLUGIN-PLAN 7.1: until M9 the upload still gets a file.
-            const std::string text = "no sound fingerprints before M9\n";
-            return writeBytes (dir.getChildFile ("placeholder.txt"), text.data(), text.size()) ? 0 : 1;
+            std::printf ("FAILED: no SL_FINGERPRINT is registered\n");
+            return 1;
         }
 
         bool ok = true;
@@ -353,8 +352,8 @@ namespace
 
         if (list.empty())
         {
-            std::printf ("No SL_STATE_FIXTURE is registered yet: nothing to write.\n");
-            return 0;
+            std::printf ("FAILED: no SL_STATE_FIXTURE is registered\n");
+            return 1;
         }
 
         bool ok = true;

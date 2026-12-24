@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.22)
 
-project(StrandLock VERSION 0.1.0 LANGUAGES C CXX)
+project(StrandLock VERSION 1.0.0 LANGUAGES C CXX)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -9,6 +9,9 @@ set(CMAKE_CXX_EXTENSIONS OFF)
 option(STRANDLOCK_BUILD_PLUGIN "Build the StrandLock VST3 plugin" ON)
 option(STRANDLOCK_BUILD_TESTS  "Build the offline StrandLock test runner" ON)
 option(STRANDLOCK_SANITIZE     "Build StrandCore and the test runner with AddressSanitizer and UBSan (GCC or Clang)" OFF)
+
+# On only when CI builds a v* tag (.github/workflows/build.yml): the window then says "1.0.0" and not "Test build 1.0.0".
+option(STRANDLOCK_RELEASE     "This is the build of a release tag" OFF)
 
 if(STRANDLOCK_SANITIZE AND MSVC)
     message(FATAL_ERROR "STRANDLOCK_SANITIZE is for the GCC/Clang test build (the Linux job)")
@@ -20,6 +23,18 @@ string(REGEX MATCH "\"([0-9]+\\.[0-9]+\\.[0-9]+)\"" _strand_version_match "${_st
 if(NOT CMAKE_MATCH_1 STREQUAL PROJECT_VERSION)
     message(FATAL_ERROR "Source/core/Version.h has kPluginVersion \"${CMAKE_MATCH_1}\" but CMakeLists.txt says ${PROJECT_VERSION}")
 endif()
+
+# The build's kind and commit, for the diagnostics page and the copied report (PLUGIN-PLAN 7.13 decision 1). Only
+# Version.cpp gets them, so a new commit does not compile everything again.
+if("$ENV{GITHUB_SHA}" MATCHES "^[0-9a-f]+$")
+    string(SUBSTRING "$ENV{GITHUB_SHA}" 0 7 STRANDLOCK_COMMIT)
+else()
+    set(STRANDLOCK_COMMIT "local")
+endif()
+set_property(SOURCE Source/core/Version.cpp APPEND PROPERTY COMPILE_DEFINITIONS
+    STRANDLOCK_RELEASE=$<BOOL:${STRANDLOCK_RELEASE}>
+    STRANDLOCK_COMMIT="${STRANDLOCK_COMMIT}")
+message(STATUS "StrandLock ${PROJECT_VERSION}, release build: ${STRANDLOCK_RELEASE}, commit ${STRANDLOCK_COMMIT}")
 
 # Static MSVC runtime: the plugin then needs no Visual C++ redistributable.
 if(MSVC)

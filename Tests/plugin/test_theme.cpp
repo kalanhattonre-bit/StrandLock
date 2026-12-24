@@ -2,9 +2,9 @@
 // Tests/fixtures/ui/theme.json with the same values, the accents are the plan's, and the lane lines and the
 // playhead keep at least 2.5:1 contrast against the roll in both themes. From M2 (7.4 decision 2) three light
 // tokens are StrandLock's own: the Tone and Sample lane colours and the playhead, darkened in the prototype's
-// hue; the test checks those instead of equality. Since the M3 fix pass (7.5 decision 1) the reference is what is
-// drawn under them, the darker roll row #eef0f5 and the strip #e8ebf6 (M2 used white, which the roll never
-// draws): at least 3:1 against both, and no darker than needed (under 3.1:1 against the strip, the darker one).
+// hue; the test checks those instead of equality. Since M9 (7.13 decision 10) the reference is everything that is
+// drawn under them, the four kinds of roll row and the strip: at least 3:1 against each, and no darker than needed
+// (under 3.1:1 against a row out of the scale, the darkest one).
 
 #include <juce_gui_basics/juce_gui_basics.h>
 
@@ -223,27 +223,36 @@ SL_TEST ("theme", themeLaneContrast)
                && std::abs (ui::contrastRatio (protoHead, light[Tok::roll]) - 2.61) < 0.005,
            "the plan's figures for the prototype's palette: light Tone 2.77, dark Pitch 11.86, light playhead 2.61");
 
-    // Decision 2 (Kalan's answer 9.1) and 7.5 decision 1 (M2 review R2-4): in the light theme the Tone and Sample
-    // lane colours and the playhead are darkened, in the same hue, to at least 3:1 against what is drawn under them,
-    // the darker roll row (row-black #eef0f5) and the strip (strip-bg #e8ebf6); the prototype's were 2.2 to 2.6
-    // there. The strip is the darker of the two, so "no darker than needed" is under 3.1:1 against the strip.
-    const auto rowBlack = light[Tok::rowBlack], strip = light[Tok::stripBg];
-    check (rowBlack == juce::Colour (0xffeef0f5) && strip == juce::Colour (0xffe8ebf6)
-               && ui::relativeLuminance (strip) < ui::relativeLuminance (rowBlack),
-           "light: the references are the roll row #EEF0F5 and the strip #E8EBF6 (the darker one)");
+    // Decision 2 (Kalan's answer 9.1), and 7.13 decision 10: in the light theme the Tone and Sample lane colours and the
+    // playhead are darkened, in the same hue, to at least 3:1 against everything RollPainter and the strip draw under them:
+    // the four kinds of row and the strip. Up to M8.6 the rows out of the scale and the root's rows were not measured, and
+    // there the three were 2.87 to 2.93. "No darker than needed" is under 3.1:1 against the darkest one.
+    const Tok surfaces[] = { Tok::row, Tok::rowBlack, Tok::rowOut, Tok::rowRoot, Tok::stripBg };
+    const auto darkest = light[Tok::rowOut];
+    int darker = 0, solid = 0;
+    for (const Tok under : surfaces)
+    {
+        darker += ui::relativeLuminance (light[under]) < ui::relativeLuminance (darkest) ? 1 : 0;
+        solid += light[under].isOpaque() ? 1 : 0;
+    }
+    check (darker == 0 && solid == 5, fmt ("light: of the five surfaces a row out of the scale (#%s) is the darkest (%d darker), and all five are solid (%d)",
+                                           darkest.toDisplayString (false).toRawUTF8(), darker, solid));
     for (const Tok t : ui::kDarkenedLight)
     {
         const auto ours = light[t], proto = fixtureColour (doc, true, t);
-        const double onRow = ui::contrastRatio (ours, rowBlack), onStrip = ui::contrastRatio (ours, strip);
-        const double beforeRow = ui::contrastRatio (proto, rowBlack), beforeStrip = ui::contrastRatio (proto, strip);
+        double least = 100.0, before = 100.0;
+        for (const Tok under : surfaces)
+        {
+            least = std::min (least, ui::contrastRatio (ours, light[under]));
+            before = std::min (before, ui::contrastRatio (proto, light[under]));
+        }
         const double hueShift = std::abs (hueOf (ours) - hueOf (proto));
         const auto* name = ui::kTokens[static_cast<std::size_t> (t)].name;
-        check (onRow >= 3.0 && onStrip >= 3.0 && beforeRow < 3.0 && beforeStrip < 3.0,
-               fmt ("light %s: %s is %.3f:1 against the roll row and %.3f:1 against the strip (the prototype's %s was %.3f and %.3f)", name,
-                    ours.toDisplayString (false).toRawUTF8(), onRow, onStrip, proto.toDisplayString (false).toRawUTF8(), beforeRow,
-                    beforeStrip));
-        check (hueShift < 0.5 && ui::relativeLuminance (ours) < ui::relativeLuminance (proto) && onStrip < 3.1,
-               fmt ("light %s: the same hue (%.2f and %.2f degrees), darker, and no darker than needed (%.3f:1 against the strip, under 3.1)",
-                    name, hueOf (ours), hueOf (proto), onStrip));
+        check (least >= 3.0 && before < 3.0,
+               fmt ("light %s: #%s is at least %.3f:1 against every row of the roll and the strip (the prototype's #%s: %.3f)", name,
+                    ours.toDisplayString (false).toRawUTF8(), least, proto.toDisplayString (false).toRawUTF8(), before));
+        check (hueShift < 0.5 && ui::relativeLuminance (ours) < ui::relativeLuminance (proto) && least < 3.1,
+               fmt ("light %s: the same hue (%.2f and %.2f degrees), darker, and no darker than needed (%.3f:1, under 3.1)",
+                    name, hueOf (ours), hueOf (proto), least));
     }
 }

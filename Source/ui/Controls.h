@@ -372,13 +372,16 @@ namespace sl::ui
             label,    // .lbl: 10.5 px dim capitals
             sub,      // .sls-sub and the empty-pane notes: 12 px dim
             text,     // 12 px in the text colour
-            strong    // 12 px bold in the text colour
+            strong,   // 12 px bold in the text colour
+            fine      // 10 px dim (M9: the build's name under the wordmark in a narrow window)
         };
 
         Caption (const Theme&, const juce::String& text, Style style);
 
         void setText (const juce::String& newText);
         const juce::String& getText() const noexcept { return text; }
+
+        void setStyle (Style newStyle);
 
         int preferredWidth() const;
         juce::Font getFont() const;

@@ -648,7 +648,7 @@ SL_TEST ("ui", editorDropsAndDiagnostics)
     juce::String copied;
     page.copyText = [&copied] (const juce::String& text) { copied = text; };
     page.getCopyButton().onClick();
-    check (copied.startsWith (juce::String ("StrandLock ") + core::kPluginVersion + " diagnostics report")
+    check (copied.startsWith (juce::String ("StrandLock diagnostics report: ") + juce::String (core::buildNameWithCommit()))
                && copied.contains ("Blocks: 94") && copied.contains ("Dropped file: " + wavFile.getFullPathName()),
            fmt ("Copy report puts the report on the clipboard (%d characters)", copied.length()));
 

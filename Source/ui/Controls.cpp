@@ -969,6 +969,15 @@ namespace sl::ui
         }
     }
 
+    void Caption::setStyle (Style newStyle)
+    {
+        if (newStyle != style)
+        {
+            style = newStyle;
+            repaint();
+        }
+    }
+
     juce::Font Caption::getFont() const
     {
         switch (style)
@@ -977,6 +986,7 @@ namespace sl::ui
             case Style::sub:    return Theme::px (12.0f);
             case Style::text:   return Theme::px (12.0f);
             case Style::strong: return Theme::px (12.0f, true);
+            case Style::fine:   return Theme::px (10.0f);
         }
         return Theme::px (12.0f);
     }
@@ -989,7 +999,7 @@ namespace sl::ui
 
     void Caption::paint (juce::Graphics& g)
     {
-        g.setColour (style == Style::label || style == Style::sub ? theme (Tok::dim) : theme (Tok::txt));
+        g.setColour (style == Style::label || style == Style::sub || style == Style::fine ? theme (Tok::dim) : theme (Tok::txt));
         g.setFont (getFont());
         g.drawFittedText (style == Style::label ? text.toUpperCase() : text, getLocalBounds(),
                           juce::Justification::centredLeft, juce::jmax (1, getHeight() / 15), 0.9f);

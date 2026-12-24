@@ -239,7 +239,7 @@ namespace sl::ui
           tempoLabel (t, "Tempo (host)", Caption::Style::label),
           gridLabel (t, "Grid", Caption::Style::label),
           scaleLabel (t, "UI Scale", Caption::Style::label),
-          status (t, juce::String ("Test build ") + core::kPluginVersion, Caption::Style::sub),
+          status (t, juce::String (core::buildName()), Caption::Style::sub),
           buildButton (t, "Build"),
           nodesButton (t, "Nodes", FlatButton::Icon::nodes),
           selInfo (t, "No notes selected", Caption::Style::sub),
@@ -1252,7 +1252,7 @@ namespace sl::ui
                                     .withTrimmedTop (kTopMargin).withTrimmedBottom (kTopMargin);
         card = area;
 
-        // Top bar: logo, wordmark | Rec, Undo, Redo | theme, Keys | tempo | Grid | UI Scale ......... status
+        // Top bar: logo, wordmark | Rec, Undo, Redo | theme, Keys | tempo | Grid | UI Scale ......... status (in a narrow window under the wordmark)
         topBarArea = area.removeFromTop (kTopBarHeight);
         {
             topBarSeparators.clear();
@@ -1288,10 +1288,20 @@ namespace sl::ui
             separator();
             place (scaleLabel, scaleLabel.preferredWidth(), 18);
             place (uiScaleBox, 84);
-            // the build's name at the right end, when there is room for it
+            // The build's name at the right end. A narrow window has no room there: then it stands small under the wordmark,
+            // so a picture of the window always tells which build it is (PLUGIN-PLAN 7.13 decision 1).
+            status.setStyle (Caption::Style::sub);
             const int sw = status.preferredWidth();
-            status.setVisible (x + sw <= r.getRight());
-            status.setBounds (r.getRight() - sw, cy - 9, sw, 18);
+            if (x + sw <= r.getRight())
+            {
+                status.setBounds (r.getRight() - sw, cy - 9, sw, 18);
+            }
+            else
+            {
+                status.setStyle (Caption::Style::fine);
+                wordmarkArea.translate (0, -6);
+                status.setBounds (wordmarkArea.getX(), cy + 4, wordmarkArea.getWidth(), 13);
+            }
         }
 
         bannerArea = {};

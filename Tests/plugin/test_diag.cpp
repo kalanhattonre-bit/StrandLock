@@ -393,7 +393,7 @@ SL_TEST ("diag", messageThreadAndReport)
     const auto& info = proc.getHostInfo();
     struct Want { const char* what; juce::String text; };
     const Want wants[] = {
-        { "the plugin version", juce::String ("StrandLock ") + core::kPluginVersion + " diagnostics report" },
+        { "the build and its commit", juce::String ("StrandLock diagnostics report: ") + juce::String (core::buildNameWithCommit()) },
         { "the host", "Host: " + info.summary() },
         { "the sample rate and block size", "Sample rate: 48000 Hz; block size given at prepare: 4096" },
         { "the display scale", "Display scale: Windows 150 %, StrandLock UI 125 %" },

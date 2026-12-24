@@ -10,6 +10,7 @@
 #include "state/StateChunks.h"
 #include "state/StateFormat.h"
 
+#include <cmath>
 #include <cstring>
 #include <string>
 #include <vector>
@@ -22,9 +23,28 @@ namespace sl::test::states
         return state::Bytes (d, d + m.getSize());
     }
 
+    /** What documentDifference looks at. */
+    struct Compare
+    {
+        bool window = true;         // the window's settings too (a kit and a preset leave them alone)
+        bool samePlace = true;      // false: the sound's file lay somewhere else, or was heard on another platform (M9: files that
+                                    // CI's Windows run saved, compared on Linux), so its path and the last bits of its pitch may differ
+    };
+
+    /** b's sound record with a's path, and a's pitch where the two are the same but for rounding. */
+    inline state::SampleRef withPlaceOf (const state::SampleRef& a, state::SampleRef b)
+    {
+        b.file.path = a.file.path;
+        if (std::abs (a.file.cache.midi - b.file.cache.midi) < 1.0e-6)
+            b.file.cache.midi = a.file.cache.midi;
+        if (std::abs (a.file.cache.cents - b.file.cache.cents) < 1.0e-4)
+            b.file.cache.cents = a.file.cache.cents;
+        return b;
+    }
+
     /** What two processors hold is the same: every parameter's bits, the bank and the selected slot, the INST state, the sound's
         record, the window's settings. Empty when it is, else the first thing that differs. */
-    inline std::string documentDifference (StrandLockProcessor& a, StrandLockProcessor& b)
+    inline std::string documentDifference (StrandLockProcessor& a, StrandLockProcessor& b, Compare how = {})
     {
         for (int i = 0; i < params::kNumParams; ++i)
         {
@@ -37,9 +57,9 @@ namespace sl::test::states
             return "the patterns";
         if (state::encodeInst (a.getInstState()) != state::encodeInst (b.getInstState()))
             return "INST";
-        if (state::encodeSmpl (a.getSampleRef()) != state::encodeSmpl (b.getSampleRef()))
+        if (state::encodeSmpl (a.getSampleRef()) != state::encodeSmpl (how.samePlace ? b.getSampleRef() : withPlaceOf (a.getSampleRef(), b.getSampleRef())))
             return "SMPL";
-        if (state::encodeUist (a.getUiState()) != state::encodeUist (b.getUiState()))
+        if (how.window && state::encodeUist (a.getUiState()) != state::encodeUist (b.getUiState()))
             return "UIST";
         return {};
     }

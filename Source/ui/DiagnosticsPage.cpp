@@ -71,8 +71,8 @@ namespace sl::ui
         {
             Card c { "This computer", {} };
             const auto& host = processor.getHostInfo();
-            // PLUGIN-PLAN 7.5: since M3 part L every engine plays itself, so the page no longer has a stand-in line.
-            c.rows.push_back ({ "StrandLock", juce::String (core::kPluginVersion) + " (test build: Tape, Voice, Cloud and Lock engines)" });
+            // PLUGIN-PLAN 7.13 decision 1: a test build or a release, and the commit it was made from.
+            c.rows.push_back ({ "StrandLock", juce::String (core::buildNameWithCommit()) });
             c.rows.push_back ({ "Host", host.summary() });
             c.rows.push_back ({ "Voices", juce::String (s.voices) + " now, most " + juce::String (s.maxVoices) });
             c.rows.push_back ({ "Engine health", juce::String ((juce::int64) s.steals) + " steals, " + juce::String ((juce::int64) s.cuts) + " cuts, "

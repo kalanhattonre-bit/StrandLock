@@ -532,7 +532,7 @@ namespace sl::diag
         const Snapshot s = snapshot();
         juce::StringArray lines;
 
-        lines.add (juce::String ("StrandLock ") + core::kPluginVersion + " diagnostics report");
+        lines.add (juce::String ("StrandLock diagnostics report: ") + juce::String (core::buildNameWithCommit()));
         lines.add ("Host: " + hostInfo.summary() + (hostInfo.path.isNotEmpty() ? " at " + hostInfo.path : juce::String()));
         lines.add ("Engine: " + juce::String (s.voices) + " voices now (most " + juce::String (s.maxVoices) + "); steals " + juce::String ((juce::int64) s.steals)
                    + ", cuts " + juce::String ((juce::int64) s.cuts) + ", non-finite samples " + juce::String ((juce::int64) s.nonFinite)

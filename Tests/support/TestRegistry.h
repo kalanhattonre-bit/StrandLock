@@ -9,9 +9,8 @@
 //   SL_SNAPSHOT (editorDark) { return image; }            (a juce::Image)
 //       --snapshot DIR writes it as DIR/editorDark.png.
 //
-//   SL_FINGERPRINT (strandDemo) { return text; }          (a std::string)
-//       --write-fingerprint DIR writes it as DIR/strandDemo.txt (until M9 registers one, the runner
-//       writes DIR/placeholder.txt so the upload always has a file).
+//   SL_FINGERPRINT (Fingerprints_h) { return text; }      (a std::string)
+//       --write-fingerprint DIR writes it as DIR/Fingerprints_h.txt.
 //
 //   SL_STATE_FIXTURE (v1_0_defaults) { return block; }    (a juce::MemoryBlock)
 //       --write-state-fixtures DIR writes it as DIR/v1_0_defaults.bin.
