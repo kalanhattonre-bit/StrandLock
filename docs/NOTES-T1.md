@@ -60,10 +60,54 @@ and what the next one must know.
 
 ### Progress
 
-- Done (first build running): the keys (KeyboardHandover, KeyRouter, the editor), Reset everything (button, question, processor,
-  undo), the trigger notes' words, the reader of Cubase's drops and the load of a clip's piece.
-- In progress: tests for each of them.
-- Next: pictures, README and release notes, rebase, merge.
+- Done: the keys (KeyboardHandover, KeyRouter, the editor), Reset everything (button, question, processor, undo), the trigger notes' words, the
+  reader of Cubase's drops and the load of a clip's piece, their tests, README and release notes.
+- In progress: a green CI run.
+- Next: look at the pictures, rebase, merge.
+
+### The keys (decisions 21 to 24)
+
+- `host/KeyboardHandover` is the only file that calls Windows about the keyboard. It remembers the window of Cubase that had the keyboard last (one for all
+  StrandLock windows, looked up 30 times a second) and gives the keyboard back to it. On Linux it does nothing.
+- **What counts as Cubase's window:** not a StrandLock window, and not a frame around one. The frame gets the keyboard for a moment whenever Windows
+  brings it to the front; remembered, it would keep the keyboard for good.
+- **Never behind Cubase:** the keyboard goes to the window that had it only when that window is the same top window, or owns StrandLock's frame, or StrandLock's
+  is always on top and the other is not. Else, or when that window is gone, hidden or disabled, the frame around StrandLock gets it.
+- **Backspace must not slip past.** Windows sends the key and then its character, and JUCE runs `keyPressed` on the character. In a host that does not use the
+  hook of JUCE's wrapper the key itself would be on its way to Cubase before StrandLock has answered. So `keyStateChanged` says "ours" for Backspace, Delete, the armed
+  Ctrl+Z, and Escape while a question is open.
+- **Ctrl+Z after a deletion** is StrandLock's only when something was really deleted.
+- **An open list, Keys off:** the arrows, Return and Escape work in the list. Backspace and Delete do nothing. Every other key closes the list and goes to
+  Cubase, with the keyboard. (JUCE keeps every key while a list is open, so the editor posts that one itself.)
+- **An open question (MessagePanel):** Escape closes it with Keys on and off. Return does not say yes. Space plays Cubase.
+- **A window that Cubase closes while it has the keyboard** gives it back to the window that had it.
+
+### Reset everything (25, 26)
+
+- It is a kit that is no file: `SampleManager::loadInstrument` with a fresh `state::Kit`, taken up by `deliverSoundLoads` like any kit. What the project saves
+  beside the document (UIST, keep in project, unknown parameters and chunks) is not in a kit: the undo step carries it (`doc::ResetRest`).
+- **Bypass stays.** It is the host's, as with kits, Undo and opening a project; no project of ours holds it.
+- At 900 px the button says "Reset all" and the row's buttons stand 3 px closer. While Clear all asks for its second click there is no room for it at 900 px:
+  it is away for those 2.5 seconds.
+
+### Drops from Cubase (27 to 30)
+
+- `host/CubaseDrop` reads the text; it opens no file. `pieceOfFile` turns start and end into frames when the file's length and rate are known
+  (`SampleManager::decodeReader`). The Region's edges are moved by the last bit where the engine's rounding would take one frame more.
+- A clip whose start and end are missing or do not fit loads its whole file, and the toast then leaves out "The Region is the part you dragged."
+- **Nobody has seen a real text from Cubase 11.** When Kalan sends a report, put its text into `Tests/plugin/test_cubase_drop.cpp` first. The report holds
+  the last 16 drops, each up to 100,000 characters.
+- The values 0 to 63 apart are read as seconds; so a piece of 100 whole seconds, given in seconds, would be read as 100 samples. The plan accepts that; no
+  text we know gives seconds.
+
+### Earlier tests that changed
+
+Each pinned something 7.14 changes on purpose.
+
+- `keysOffPassEverything` is now `keysOffPassAllButDelete`; `keysShortcutsOnlyWithKeysOn`, `keysDriveTheRoll`, `rollLiveKeys`: Backspace and Delete stay here with Keys off.
+- `editorKeysSwitch`: the editor takes the keyboard on a click with Keys off too.
+- the Divide badge's test: Backspace is the badge's with Keys off.
+- `patternStripLabels`: the box says "C-2 (lowest C)".
 
 ## Fix
 
