@@ -329,7 +329,8 @@ Branch `m9-bars`, from R1 on main (ae83997). The prototype has the box (Bars, `s
 
 - Done: BARS on the pattern strip; `StrandLockProcessor::setPatternBars`; notes past the end out of sight, silent and out of reach.
 - Done: `Tests/ui/test_pattern_length.cpp` (eight tests, eight pictures `m9_bars_*`); README, release notes, short test, M3's step 1, R2's note.
-- Open: the merge. If you read this on main, it is done and R5 has nothing open.
+- Done: rebased onto the M8.6 fix pass (81e8e64); the pictures of the strip and the open menu looked at, dark and light.
+- Open: the merge, once CI is green on the rebased head. If you read this on main, it is done and R5 has nothing open.
 
 ### What it does
 
