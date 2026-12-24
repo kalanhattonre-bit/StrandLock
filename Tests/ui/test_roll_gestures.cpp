@@ -35,6 +35,7 @@
 #include "ui/roll/RollGestures.h"
 
 #include <cmath>
+#include <cstddef>
 #include <map>
 #include <memory>
 #include <optional>
@@ -430,6 +431,21 @@ namespace
         return true;
     }
 
+    /** Where 7.14 (T1) changes a gesture of the prototype on purpose: the case runs as the prototype up to this step (its number in the
+        fixture) and is not the same there. Every other case is the prototype's from its first step to its last. */
+    struct ChangedCase
+    {
+        const char* name;
+        int step;
+        const char* why;
+    };
+
+    const std::vector<ChangedCase>& changedByT1()
+    {
+        static const std::vector<ChangedCase> list;
+        return list;
+    }
+
     //==============================================================================================
     model::Clip strandDemo()
     {
@@ -468,17 +484,37 @@ SL_TEST ("ui", rollGesturesMatchPrototype)
     const auto& initInst = doc["insts"]["init"];
     const auto& cases = doc["cases"];
     modelfx::FileTally tally ("roll/gestures.json", cases.size());
-    int stepsRun = 0;
+    int stepsRun = 0, changedOnes = 0;
     for (std::size_t i = 0; i < cases.size(); ++i)
     {
         std::string why;
         bool exact = true;
-        if (runCase (cases[i], clips, initInst, stepsRun, exact, why))
+        const std::string name = cases[i]["name"].asString();
+        const ChangedCase* changed = nullptr;
+        for (const auto& c : changedByT1())
+            if (name == c.name)
+                changed = &c;
+        const int before = stepsRun;
+        const bool same = runCase (cases[i], clips, initInst, stepsRun, exact, why);
+        const int at = stepsRun - before;   // the steps that were the prototype's
+        if (changed != nullptr && ! same && at == changed->step)
+        {
+            ++changedOnes;
             tally.pass (exact);
+            note (name + ": as the prototype for " + std::to_string (at) + " steps, then not: " + changed->why);
+        }
+        else if (same && changed == nullptr)
+        {
+            tally.pass (exact);
+        }
         else
-            tally.fail (cases[i]["name"].asString() + ": " + why);
+        {
+            note ("differs: " + name + " | " + std::to_string (at) + " | " + why);
+            tally.fail (name + ": " + (same ? "the same as the prototype again: take it off the list" : why));
+        }
     }
     tally.finish();
+    check (changedOnes == (int) changedByT1().size(), fmt ("%d cases stop being the prototype's where plan 7.14 says so (%d in the list)", changedOnes, (int) changedByT1().size()));
     note (fmt ("%d steps replayed", stepsRun));
     check (stepsRun > 500, fmt ("the replay ran the steps of every case (%d, more than 500)", stepsRun));
 }

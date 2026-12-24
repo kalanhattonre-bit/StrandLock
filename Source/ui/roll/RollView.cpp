@@ -1725,6 +1725,11 @@ namespace sl::ui::roll
 
     void RollView::timerCallback()
     {
+        tick (juce::Time::getMillisecondCounterHiRes());
+    }
+
+    void RollView::tick (double nowMs)
+    {
         // a drag: Ctrl without a move of the mouse, and a note that rests where it was not heard yet
         if (gestures->isDragging())
         {
@@ -1738,7 +1743,7 @@ namespace sl::ui::roll
             stopTimer();
             return;
         }
-        if (juce::Time::getMillisecondCounterHiRes() - restedAt < kTipMs)
+        if (nowMs - restedAt < kTipMs)
             return;
         const auto p = getGeometry().toRoll ((double) pointer->x, (double) pointer->y);
         tipAt = *pointer;

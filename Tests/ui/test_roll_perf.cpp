@@ -316,3 +316,71 @@ SL_TEST ("ui", rollMoveRepaintsThreeNotes)
     check (n.moved && ! n.change.all && n.change.rects.size() <= 3,
            fmt ("with the native renderer too the move marks %d notes' bounds", (int) n.change.rects.size()));
 }
+
+//==================================================================================================
+SL_TEST ("ui", rollHoverCost)
+{
+    section ("Roll drawing cost (T1): the pointer over a clip of 4,096 notes stays inside the 50 ms of a full repaint, and only small areas are drawn again");
+
+    // the dense clip eight times over, one after the other
+    const model::Clip one = denseClip();
+    model::Clip many = model::newClip (32.0);
+    for (int k = 0; k < 8; ++k)
+        for (const auto& n : one.notes)
+        {
+            model::Note m = *n;
+            m.s += (double) (k * kSteps);
+            m.id += "-" + std::to_string (k);
+            m.glideTo.clear();
+            many.notes.push_back (std::make_shared<const model::Note> (std::move (m)));
+        }
+
+    Rig rig;
+    auto& view = *rig.view;
+    rig.proc.getDocument().replace (std::make_shared<const model::Clip> (std::move (many)));
+    rig.proc.getDocument().setMode (3.0);
+    view.refresh();
+    const juce::SoftwareImageType software;
+    auto picture = shot (view, software);
+    (void) view.takeRepaintLog();
+
+    std::vector<double> looked, drawn, areas;
+    int spots = 0;
+    const auto canvas = view.getCanvasArea();
+    std::string before;
+    for (int i = 0; i < 300; ++i)
+    {
+        // across the roll in steps of 3 px, a row lower every time it comes round
+        const juce::Point<float> at ((float) (40 + (i * 3) % (canvas.getWidth() - 80)), (float) (120 + (i / 60) * 37 + i % 7));
+        const double t0 = juce::Time::getMillisecondCounterHiRes();
+        view.hoverAt (at, {});
+        const double t1 = juce::Time::getMillisecondCounterHiRes();
+        const auto asked = view.takeRepaintLog();
+        if (! asked.isEmpty())
+        {
+            juce::Graphics g (picture);
+            g.reduceClipRegion (asked);
+            view.paintEntireComponent (g, true);
+        }
+        const double t2 = juce::Time::getMillisecondCounterHiRes();
+        looked.push_back (t1 - t0);
+        drawn.push_back (t2 - t0);
+        areas.push_back (areaOf (asked));
+        const auto& id = view.getPaintState().hover.id;
+        spots += ! id.empty() && id != before ? 1 : 0;
+        before = id;
+    }
+    const double worstArea = *std::max_element (areas.begin(), areas.end()), whole = (double) canvas.getWidth() * (double) canvas.getHeight();
+    note (fmt ("%d notes; one move of the pointer: found in %.2f ms (median; worst %.2f), found and drawn in %.2f ms (median; worst %.2f); target 50 ms",
+               (int) rig.proc.getDocument().current()->notes.size(), median (looked), *std::max_element (looked.begin(), looked.end()),
+               median (drawn), *std::max_element (drawn.begin(), drawn.end())));
+    check (rig.proc.getDocument().current()->notes.size() == 4096 && spots >= 30, fmt ("the pointer came over %d other notes in 300 moves over 4,096 notes", spots));
+    check (median (drawn) < 50.0, fmt ("a move of the pointer costs %.2f ms with its drawing (under the 50 ms of a full repaint)", median (drawn)));
+    check (worstArea > 0.0 && worstArea < 0.08 * whole, fmt ("at most %.1f %% of the roll is drawn again for one move (under 8 %%)", 100.0 * worstArea / whole));
+
+    // what was drawn piece by piece is the picture a full repaint gives
+    view.invalidateAll();
+    const auto diff = compare (picture, shot (view, software));
+    check (diff.differing == 0, fmt ("after the 300 moves the picture is the full repaint's: %d pixels differ (largest %d; %s)", diff.differing, diff.largest,
+                                     diff.samples.toRawUTF8()));
+}

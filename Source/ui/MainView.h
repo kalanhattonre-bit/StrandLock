@@ -217,6 +217,7 @@ namespace sl::ui
         FlatButton& getNodesButton() noexcept { return nodesButton; }
         roll::Inspector& getInspector() noexcept { return inspector; }
         HintBar& getHintBar() noexcept { return hintBar; }
+        bool isBuildPulsing() const noexcept { return buildPulse.isPulsing(); }   // T1
         FlatButton& getModeButton (int modeNumber) noexcept;
         FlatButton& getLaneArrow (int modeNumber) noexcept;   // the menu arrow beside lane mode 2 .. 10's button
         FlatButton& getSubChip (int index) noexcept { return *subChips[(std::size_t) juce::jlimit (0, 3, index)]; }

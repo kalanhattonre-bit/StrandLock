@@ -136,6 +136,10 @@ namespace sl::ui::roll
         /** The mouse moved with no button down, or left the roll; Shift or Ctrl changed while it rested. */
         void hoverAt (juce::Point<float> at, juce::ModifierKeys mods);
         void hoverLeft();
+
+        /** What the timer does (nowMs: juce::Time::getMillisecondCounterHiRes): the gestures' tick while a button is down; else the
+            tip once the pointer has rested 600 ms on an end, a node or a curve. */
+        void tick (double nowMs);
         void hoverMods (juce::ModifierKeys mods)
         {
             if (pointer)
