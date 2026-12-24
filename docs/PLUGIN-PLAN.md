@@ -2217,7 +2217,8 @@ and the tests that count presets. R5 owns the pattern strip's second row and the
    lane, Divide with Random pan, slides with Drive, a Tone line with Resonance, and a pattern that suits a trigger note.
    Every sound preset at C1, C3 and C5: finite, no click (the sample-step rule of the engine tests), a peak before the limiter
    of at most 1.5, loudness within 6 dB of `init`'s at C3, silence after its Release, and at least 3 dB away from every other
-   preset in some third-octave band. A clip preset stays inside its bars, changes no parameter and survives save and load.
+   preset in some third-octave band (pairs made only of the prototype's presets are printed, not required: they are fixed, and at C5
+   two of them are 2.1 dB apart). Loudness is K-weighted, over the loudest 100 ms. A clip preset stays inside its bars, changes no parameter and survives save and load.
 8. **README** in GrainLock's shape and tone, for a musician who is no developer: what it is, download, install, first sound in five
    minutes, the window, a table of every mode with every gesture and key, the lanes, Shape, sounds and engines, Divide, patterns
    and trigger notes, kits and presets, mod wheels and MIDI Learn, recording, Quick Controls, prototype saves, good to know
@@ -2238,6 +2239,23 @@ and the tests that count presets. R5 owns the pattern strip's second row and the
     then shows its number. "Past the end" is one rule in one place (`model::pastTheEnd`): such a note is not drawn, not hit, not
     selected, not touched by a recipe, and (a change of sound, 8.2 #44) no note before it slides or shortens its fade because of it.
     Clear all still clears everything.
+12. **Rulings on M9's review (2026-12-24)**, for the fix pass.
+    (a) *Old church organ* must sound at the key that is played. On Tape, Speed is the pitch, so a factory preset on Tape keeps Speed 1
+    (the prototype's own are untouched). The organ gets an engine where Speed is not the pitch (Voice or Cloud), or Speed 1; its heads
+    an octave above and below stay. New check for the 12 new presets at C1, C3 and C5: the third-octave band of the played note is
+    within 12 dB of the strongest one; presets made from the beat, and any other exception, are named in the test with the reason.
+    (b) *Broken tape*: Drift on Tape is a fixed mistuning of each head, so at most 0.08 there (35 cents). What wanders is a slow vibrato, if a
+    sound preset can carry one; if it cannot, the preset gets a name and a description of what it does.
+    (c) The 3 dB of decision 7 are checked at all three notes, for every pair with a new preset in it.
+    (d) *Glass pluck*: the High-pass moves up until the body is audibly thinner at C3 (measured), or the notes say what it really does.
+    (e) The Release check gets a lower bound and lets each plucked preset go early; the click control names the presets it misses;
+    the 6 new clips are played on the 12 new sounds (finite, at most 0.98, no filter restart).
+    (f) A rehearsal switches on every gate that a tag switches on: `check-params.js --release` and `isCandidate ()`.
+    (g) The frozen copy is pinned in the tool's own source: the number of its entries and the SHA-256 of its content. Missing, shortened
+    or changed, it fails on every branch. Until the tag it may be renewed on purpose, in a commit that says so; after the tag, never.
+    (h) The release job reads the version out of the zip's own `moduleinfo.json`, refuses a commit that is not on main, and takes
+    pluginval only with the SHA-256 written in the workflow.
+    (i) The two private paths leave `prototype-v4/BLUEPRINT.md`. The history is not rewritten.
 
 **M9's review lenses:** (a) a first user who has only the README and the pictures; (b) the machinery: a tag, a rehearsal, a changed
 parameter, a red Linux job, a wrong version; (c) the presets and the fingerprints, by numbers and by reading the spectra.
