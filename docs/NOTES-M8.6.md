@@ -171,3 +171,92 @@ A sample costs the same at 48 kHz, so the share there is half. The goal was a th
 - Compare a chase with Drive on from 0.3 s after Play, not from the first sample (-32 dB apart after 5 ms, -193 after 0.3 s).
 - Check the limiter with Drive in the engine (spec, section 9): the output never over 0.98, and at total 0 about 0.9 dB of cut on Saw.
 - `DriveRig.h` has the signals and the measurements, for tests of the whole voice.
+
+## S2: The amp envelope and long tails
+
+### Progress
+
+- Done: `engine/AmpEnvelope` in the voice, the chase in closed form, the closing step, the pieces of a divided note.
+- Done: the long-tail rules, and old snapshots freed by the set of versions in use.
+- Done: Attack, Decay, Sustain and Release (`ampAttack` 50, `ampDecay` 51, `ampSustain` 52, `ampRelease` 53; `toneRes` 54,
+  `toneType` 55), and the Envelope group with its picture.
+- Done: the fixture, the tests, the pictures looked at (dark and light; default, long, short, the longest times; 900 and 1100 wide).
+- The merge: this goes to main by fast-forward once its own run is green. If you read this on main, that is done, and S2 has
+  nothing open. Next: S3 and S4.
+
+### Where things are
+
+- `engine/AmpEnvelope`: the curves (`amp::makeFall`, `fallAt`, `bend`), and the class the voice holds as `ampEnv`. A port of
+  `AmpEnvelope` in tools/shaping/shape-ref.js. `Voice::env` is `ampEnv.env` now.
+- `Voice`: `release (pieceBeats)`, `letGo (was)`, `longRelease ()`, `sus0`, `sus1`, `dSus` (Sustain's line across the tick).
+  `VoiceChase.cpp`: `chaseEnvelope`. `EngineConfig.h`: `kLongReleaseMs`, the 60 ms that switch every long-tail rule.
+- `Engine::snapshotReads` and `VersionExchange::setReads`: the versions in use, a list for each pattern slot, once a block.
+- `params/ParamText`: `text::fmtTime` and `text::parseTime` ("0.5 ms", "1.20 s", "2 sec").
+- `ui/tabs/EnvelopePicture`; `rules::KnobId::attack` to `release`; `KnobFormat`, `KnobQuant` and `KnobParse` have `time`.
+- Tests: `Tests/engine/test_envelope.cpp`, `test_tails.cpp`; `Tests/fixtures/shaping/envelope.json` (made by
+  tools/fixtures/shaping.js); one more in each of `test_filter_types`, `test_triggers`, `test_rt`, `test_alloc_engine` and
+  `test_plugin_type`; `shapeTabEnvelopeGroup` in `test_shape_tab.cpp`.
+
+### Decisions
+
+- **A tail whose heads were all thinned away fades out in 5 ms.** The spec ends it at once. The filters may still ring at that
+  moment, so an end at once could click. The spec's 30 ms (E8) hold: it takes 13.3 ms in all.
+- **A key's tail lives on when a wheel holds its Volume at 0.** The wheel may come up again. A clip's tail follows no wheel, so
+  the spec's rule holds there as written.
+- **A long tail also keeps its own clock when the clip's length or the tie changes.** `playSlot` skips a released long tail, but the
+  clock it reads belongs to the clip. A clip made one bar longer would move the tail's place at the loop. So it takes the clock as
+  it was, as a jump does.
+- **`setReads` still says the lowest version in use** (`inUse ()`), as `setInUse` did. The checks that read it mean what they did.
+- **A Lock tail can be over very soon.** One Lock note of 8 heads and 12 waves uses the whole grain budget. The next such note
+  takes all of it, so the tail before it is gone, whatever its Release (E13: 239 cuts in 240 notes). The budget did the same to a
+  60 ms tail in M8.5.
+- **Above 10 s a drag moves by 50 ms while the readout shows tenths of a second**, as the UI spec has both. "12.05 s" reads
+  "12.1 s" there.
+- **The Envelope group stands first**, and Drive's place is marked after it, as in the UI spec.
+- **shape-ref.js** exports `effMs` too, for the fixture. Nothing else in the reference changed. No error was found in the spec.
+
+### Earlier checks that changed
+
+- `test_voice`: two lines read `v.ampEnv.env`, which was `v.env`. The numbers they check are the same.
+- `test_params`: 56 parameters. Four more fields, eight more typed values, and the times' texts.
+- `test_presets`: a Sound preset sets six settings beyond the prototype's (it was two).
+- `test_editor`, `test_controls`: four more knobs, four more parameters on the Shape tab and the editor's timer.
+- `test_plugin_type`: the tail is still exactly 0 at the defaults. New: it is the Release above 60 ms.
+
+### Figures (CI, Windows and Linux the same unless said)
+
+| Figure | Got | Wanted |
+|---|---|---|
+| M8.5's four states, and every case of engine/renders.json | the same bits | the same bits |
+| The defaults against M8.5's own loop, 4 rates, 11,052,000 samples | 0 differ | exact |
+| Closing steps at Sustain 100 %, 16,577,280 samples | 0 differ | exact |
+| 341 rows of values and 12 scripts of calls against the reference | the same bits (Linux) | 1e-12 / 1e-9 |
+| Attack 100 ms; Release 2 s at 1.9 s, and its end | 4800 samples; -54.3 dB, 96000 samples | +- 1; 0.1 dB, +- 2 |
+| Sustain 100 % to 20 % in 20 ms, the largest step | 8.33e-4 | 1 % |
+| Chase: a note / a closing chain / inside an attack up to 10 ms | 3.0e-6 / 9.2e-5 / 4.2e-4 | 1e-5 / 1e-4 / 1e-3 |
+| Passes 2 to 5 of a closing chain, by itself / in the engine (E9) | 6.5e-6 / 0 apart | 1e-5 / 1e-4 |
+| Play inside a later pass, in the engine (E9) | 0 away | 2e-4 |
+| The lines at a closing step 7 samples into a tick (E10) | 0 away | 1e-12 |
+| Jump, stop, Play again, triggers, five edits under a tail (E1 to E5) | 0 samples differ | exact |
+| A key that keeps the song's clock (control of E1) | 0.203 away | over 0.01 |
+| Lock heads of a tail under a new note (E7) | 8, then 2, never more (held: back to 5) | the same |
+| Tail with no heads left / silent at its end (E8) | 13.3 ms / 32 samples | 30 ms / 64 samples |
+| Release 2 s after a stop (E1, E11) | 2.0000 s | 1.99 to 2.002 s |
+| 7 pieces of a divided note with Attack 500 ms (E12) | 0 apart, full at 750 samples, 2 voices | 1e-6, 2 voices |
+| 8 notes a second, Release 20 s, Voice (E13) | 16 voices, 0 cuts, load 42 of 192 | 0 cuts |
+| Versions kept under a 20 s tail, one edit a block (E14) | 2 (M8.5's rule: 376) | at most 3 |
+| 20 s tails, 32 voices, triggers, 750 edits: allocations | 0 | 0 |
+| A filter core used again against a new one | 0 of 138,240 samples differ | exact |
+
+### Hand-off for S3 and S4
+
+- `Voice::retakePlace`: the order is `toneFilter.cut (ph)`, Sustain's cut, `ampEnv.retake (...)`, then `ph = 0` and the new tick.
+  Drive's `retake (ph)` and Pan's `cut (ph)` go beside the first two. `envelopeRetakeLines` in `test_envelope.cpp` is the spec's
+  test E10; add Drive's and Pan's lines to it.
+- The envelope is multiplied in at the end of `Voice::renderRun`, from the local `env` buffer. Drive goes before it, Pan after it.
+- The end of a tail is decided at the end of `VoiceTick.cpp`. A stage with a memory of its own must be quiet by then, or it is cut
+  in the 5 ms of a steal.
+- Drive's controls go in the constructor of `ShapeTab.cpp` where the comment says, with a `separator ()` after them. The group
+  starts 383 px after the envelope picture. `shapeTabEnvelopeGroup` checks where Filter Type stands; it moves with Drive.
+- `test_presets` counts the settings after bypass (`shape == 6`). Change it with each new parameter.
+- `EnvelopePicture::shapeOf` is static and free of the editor, for tests.
