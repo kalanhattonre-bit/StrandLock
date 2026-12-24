@@ -199,8 +199,8 @@ SL_TEST ("ui", inspectorLaneTextRoundTrips)
     }
     note (fmt ("%d of %d readouts read back to themselves%s%s", same, ran, firstBad.empty() ? "" : "; first other: ", firstBad.c_str()));
     // One readout cannot come back, in the prototype too (measured in node with SLPanels): Tone at 0.49 reads "1.0 kHz",
-    // which types back as 1000 Hz. So the prototype's count is 1009 of 1010.
-    check (same == 1009, fmt ("1009 of the 1010 readouts read back to themselves, as in the prototype (%d)", same));
+    // which types back as 1000 Hz. So the prototype's count is 1009 of 1010; Drive and Pan (M8.6) bring 202 more.
+    check (ran == 1212 && same == 1211, fmt ("1211 of the 1212 readouts read back to themselves, all but the prototype's one (%d)", same));
 }
 
 SL_TEST ("ui", inspectorPositionsCountTheClipsBars)

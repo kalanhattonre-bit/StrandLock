@@ -780,7 +780,7 @@ namespace
     void fillTooDetailed (StrandLockProcessor& p)
     {
         auto heavy = model::newClip (64);
-        for (int i = 0; i < 15; ++i)
+        for (int i = 0; i < 12; ++i)
             heavy.notes.push_back (std::make_shared<const model::Note> (model::mkNote (48 + i, i, 4096, "h" + std::to_string (i))));
         for (int lane = 0; lane < core::kNumLanes; ++lane)
             heavy = model::setGen (heavy, model::Ids::all(), static_cast<core::LaneId> (lane), model::makeGen (model::GenKind::pattern, model::GenPatch {}));

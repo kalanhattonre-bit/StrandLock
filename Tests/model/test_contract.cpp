@@ -630,7 +630,7 @@ SL_TEST ("contract", instClamps)
     odd.glideMode = static_cast<core::GlideMode> (3);
     odd.vibSync = 21;
     odd.scale = 8;
-    odd.mod1.target = 10;
+    odd.mod1.target = static_cast<std::int8_t> (core::kNumLanes);
     odd.mod2.target = -5;
     const auto fixed = core::clampForEngine (odd);
     check (fixed.engine == core::Engine::voice && fixed.jump == core::RateId::r1_16 && fixed.refresh.rate == core::RateId::r1_16

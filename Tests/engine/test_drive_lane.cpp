@@ -84,6 +84,7 @@ namespace
     {
         auto e = std::make_unique<engine::Engine>();
         e->prepare (kSr);
+        e->setRampMs (0);   // the knob is where it is from the first sample on, as a line is
         e->setInst (inst);
         e->setSample (&sound, 1);
         e->setSnapshot (&snap, 1);
@@ -211,6 +212,7 @@ SL_TEST ("engine", driveLaneLive)
     {
         auto e = std::make_unique<engine::Engine>();
         e->prepare (kSr);
+        e->setRampMs (0);
         e->setInst (I);
         e->setSample (sound.get(), 1);
         if (snap != nullptr)

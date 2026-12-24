@@ -204,7 +204,8 @@ SL_TEST ("ui", modWheelsTab)
     check (r.view().getOpenTab() == MainView::modsTab && tab.isVisible() && ! tab.getSlider (0).getBounds().isEmpty()
                && tab.getTargetBox (0).getNumItems() == 13 && tab.getTargetBox (1).getNumItems() == 13
                && tab.getTargetBox (0).getText() == "Vibrato" && tab.getTargetBox (1).getText() == "Tone"
-               && tab.getTargetBox (0).getItemText (10) == "Sample: Refresh" && tab.getLearnButton (0).getButtonText() == "Learn CC 1"
+               && tab.getTargetBox (0).getItemText (core::kNumLanes) == "Sample: Refresh" && tab.getTargetBox (0).getItemText (7) == "Drive"
+               && tab.getTargetBox (0).getItemText (8) == "Pan" && tab.getLearnButton (0).getButtonText() == "Learn CC 1"
                && tab.getLearnButton (1).getButtonText() == "Learn CC 2" && tab.getSlider (0).getValueText() == "at rest",
            "13 targets each (off and the 12 lanes), Mod 1 on Vibrato and CC 1, Mod 2 on Tone and CC 2, both at rest");
 
@@ -223,17 +224,18 @@ SL_TEST ("ui", modWheelsTab)
     // every target of both wheels, one step each, and Undo
     int steps = 0, stored = 0;
     for (int w = 0; w < 2; ++w)
-        for (int i = 0; i < 11; ++i)
+        for (int i = 0; i <= core::kNumLanes; ++i)
         {
+            const int lane = i == 0 ? -1 : core::laneIndex (core::kLaneListOrder[i - 1]);
             const auto before = r.proc.historySize();
             const auto inst = r.proc.readInst();
             const int was = w == 0 ? inst.mod1.target : inst.mod2.target;
             tab.getTargetBox (w).setSelectedItemIndex (i, juce::sendNotificationSync);
             const auto now = r.proc.readInst();
-            stored += (w == 0 ? now.mod1.target : now.mod2.target) == i - 1 ? 1 : 0;
-            steps += (int) (r.proc.historySize() - before) == (was == i - 1 ? 0 : 1) && r.label() == (w == 0 ? "Mod 1 target" : "Mod 2 target") ? 1 : 0;
+            stored += (w == 0 ? now.mod1.target : now.mod2.target) == lane ? 1 : 0;
+            steps += (int) (r.proc.historySize() - before) == (was == lane ? 0 : 1) && r.label() == (w == 0 ? "Mod 1 target" : "Mod 2 target") ? 1 : 0;
         }
-    check (stored == 22 && steps == 22, fmt ("%d of 22 picks reach the audio thread's instrument, %d are one undo step \"Mod 1 target\" or \"Mod 2 target\"", stored, steps));
+    check (stored == 26 && steps == 26, fmt ("%d of 26 picks reach the audio thread's instrument, %d are one undo step \"Mod 1 target\" or \"Mod 2 target\"", stored, steps));
     r.proc.undo();
     r.editor->refreshNow();
     check (tab.getTargetBox (1).getText() == "Sample: Grain", "Undo: the menu follows (" + tab.getTargetBox (1).getText().toStdString() + ")");

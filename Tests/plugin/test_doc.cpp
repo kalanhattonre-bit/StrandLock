@@ -183,14 +183,14 @@ SL_TEST ("doc", snapshotPublisherNewestOnly)
 
     // The memory budget: the resolution steps down until the tables fit, and a clip that fits nowhere plays empty.
     doc::SnapshotSizer sizer;
-    const auto coarse = everyLaneMoving (100, 1000);   // about 1 GB at res 256, 244 MB at res 64
+    const auto coarse = everyLaneMoving (80, 1000);   // about 1 GB at res 256, 234 MB at res 64
     std::size_t bytes = 0;
     const int res = sizer.resolutionFor (coarse, &bytes);
-    check (res == 64 && bytes <= doc::kSnapshotBudgetBytes && bytes == (std::size_t) 100 * 10 * 64001 * 4 && sizer.bytesAt (coarse, 128) > doc::kSnapshotBudgetBytes,
-           fmt ("100 notes of 1000 beats with every lane moving compile at res %d (%.0f MB; at 128 they would need %.0f MB)", res,
+    check (res == 64 && bytes <= doc::kSnapshotBudgetBytes && bytes == (std::size_t) 80 * core::kNumLanes * 64001 * 4 && sizer.bytesAt (coarse, 128) > doc::kSnapshotBudgetBytes,
+           fmt ("80 notes of 1000 beats with every lane moving compile at res %d (%.0f MB; at 128 they would need %.0f MB)", res,
                 (double) bytes / 1048576.0, (double) sizer.bytesAt (coarse, 128) / 1048576.0));
     const auto flat = clipOf (4096, 64);
-    check (sizer.resolutionFor (flat) == 256 && sizer.bytesAt (flat, 256) == (std::size_t) 4096 * 10 * 2 * 4,
+    check (sizer.resolutionFor (flat) == 256 && sizer.bytesAt (flat, 256) == (std::size_t) 4096 * core::kNumLanes * 2 * 4,
            "4096 long notes with flat lanes fit at res 256: every flat table is 2 floats");
     pub.submit (std::make_shared<const model::Clip> (everyLaneMoving (300, 4096)), 53);
     pub.waitForVersion (53, 10000);
@@ -543,7 +543,7 @@ SL_TEST ("doc", snapshotsShareTheirBudget)
 
     // too much even at the coarsest: 16 x 17 MB at res 8
     for (auto& c : bank.clips)
-        c = std::make_shared<const model::Clip> (everyLaneMoving (13, 4096));
+        c = std::make_shared<const model::Clip> (everyLaneMoving (11, 4096));
     const auto over = play (true, 9, 6);
     int silent = 0;
     for (const int res : over.slotRes)

@@ -185,8 +185,7 @@ SL_TEST ("state", lanesThroughTheTools)
     // one step: done, saved and loaded, undone, done again, undone
     const auto oneStep = [&] (const char* what, const model::EditResult& r, const std::function<bool()>& right)
     {
-        const auto steps = p.historySize();
-        const bool in = p.editClip (what, r).accepted && right() && p.historySize() == steps + 1;
+        const bool in = p.editClip (what, r).accepted && right() && p.undoLabel().value_or ("") == what;
         const bool kept = roundTrip();
         const bool out = p.undo() && model::sameClip (*p.getDocument().current(), *start);
         const bool redone = p.redo() && right() && p.undo();

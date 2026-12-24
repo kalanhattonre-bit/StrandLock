@@ -420,9 +420,9 @@ SL_TEST ("ui", copyPasteLanesStretch)
                 kept += sameLane (*n, *was, lane) ? 1 : 0;
         }
         const auto direct = model::pasteLanes (clip, { "t0" }, model::copyLanes (src, g.copyMask));
-        check (r.lastToast().value_or ("") == "Pasted onto 1 note" && chosen == 2 && kept == 8 && heldText == "holding: Pitch, Tone"
+        check (r.lastToast().value_or ("") == "Pasted onto 1 note" && chosen == 2 && kept == 10 && heldText == "holding: Pitch, Tone"
                    && model::encodeClip (*r.doc.current()) == model::encodeClip (direct),
-               fmt ("with only Pitch and Tone chosen (\"%s\"): those 2 lanes are the source's, the other 8 the note's own (%d), the bytes of the "
+               fmt ("with only Pitch and Tone chosen (\"%s\"): those 2 lanes are the source's, the other 10 the note's own (%d), the bytes of the "
                     "direct call", heldText.toRawUTF8(), kept));
     }
 
@@ -836,7 +836,7 @@ SL_TEST ("ui", copyPasteTabInTheEditor)
     auto mask = allLanes();
     mask[(std::size_t) core::laneIndex (LaneId::pitch)] = false;
     const auto direct = model::pasteLanes (clip, { "t0", "t2" }, model::copyLanes (*clip.notes[0], mask));
-    check (heldText == "holding: 9 lanes" && e.bytes() == model::encodeClip (direct) && e.proc.undoLabel().value_or ("") == "Paste lanes",
+    check (heldText == "holding: 11 lanes" && e.bytes() == model::encodeClip (direct) && e.proc.undoLabel().value_or ("") == "Paste lanes",
            fmt ("Copy (\"%s\") and Paste onto 2 notes: the bytes of the direct call with Pitch left out, one undo step \"%s\"",
                 heldText.toRawUTF8(), e.proc.undoLabel().value_or ("").c_str()));
 

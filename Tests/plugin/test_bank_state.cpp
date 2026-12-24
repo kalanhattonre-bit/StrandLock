@@ -655,7 +655,7 @@ SL_TEST ("state", bankBigTruncation)
     const auto parsed = state::parseContainer (big.data(), big.size());
     const bool last = ! parsed.chunks.empty() && parsed.chunks.back().tag == state::kTagClps;
     const std::size_t clpsAt = last ? (std::size_t) (parsed.chunks.back().raw - big.data()) : 0;
-    check (last && big.size() > 1900000 && big.size() < 2600000, fmt ("the state is %.2f MB, its CLPS from byte %d", (double) big.size() / 1048576.0, (int) clpsAt));
+    check (last && big.size() > 1900000 && big.size() < 2900000, fmt ("the state is %.2f MB, its CLPS from byte %d", (double) big.size() / 1048576.0, (int) clpsAt));
     if (! last)
         return;
 
@@ -908,7 +908,7 @@ SL_TEST ("state", bankByteCap)
     };
     StrandLockProcessor p;
     p.waitForSounds();
-    const auto first = p.editClip ("Heavy", heavy (560, "h"));
+    const auto first = p.editClip ("Heavy", heavy (468, "h"));
     const auto one = p.getDocument().encodedBytes();
     check (first.accepted && one > 17u * 1024u * 1024u && one < 20u * 1024u * 1024u, fmt ("a pattern of %.1f MB", (double) one / 1048576.0));
     p.takeSoundReports();

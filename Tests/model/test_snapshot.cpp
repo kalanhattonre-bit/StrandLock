@@ -352,7 +352,7 @@ SL_TEST ("model", snapshotDeterminismAndSpeed)
                 same += own->lanes[lane] == s1->tables[k]->lanes[lane] && own->fullLength[lane] == s1->tables[k]->fullLength[lane] ? 1 : 0;
             }
         }
-        check (total == 260 && same == total, fmt ("each table equals compileTables of its note alone, value for value (%d of %d)", same, total));
+        check (total == 26 * core::kNumLanes && same == total, fmt ("each table equals compileTables of its note alone, value for value (%d of %d)", same, total));
     }
 
     // the cache: an edit of one note recompiles that note only

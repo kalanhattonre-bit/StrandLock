@@ -318,7 +318,7 @@ SL_TEST ("ui", drivePanReadouts)
         if (! ok)
             note (fmt ("\"%s\" gives %.4f (%s), not %.4f", t.text, got.v, got.text.c_str(), t.v));
     }
-    const bool refused = ! ui::roll::laneValueFromText (LaneId::pan, "loud", ctx).ok && ! ui::roll::laneValueFromText (LaneId::pan, "5 dB", ctx).ok
+    const bool refused = ! ui::roll::laneValueFromText (LaneId::pan, "loud", ctx).ok && ! ui::roll::laneValueFromText (LaneId::pan, "5 rows", ctx).ok
                       && ! ui::roll::laneValueFromText (LaneId::drive, "much", ctx).ok;
     check (taken == 18 && refused, fmt ("%d of 18 typed values; words that mean nothing are refused", taken));
 }

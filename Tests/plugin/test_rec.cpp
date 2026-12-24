@@ -800,7 +800,7 @@ SL_TEST ("rec", midiLearnAndLetGo)
 
 SL_TEST ("state", instKeepsTheWheels)
 {
-    section ("INST keeps the mod wheels: each of the 10 targets and off, and the CCs, through a save and a load");
+    section ("INST keeps the mod wheels: each of the 12 targets and off, and the CCs, through a save and a load");
 
     int same = 0, bytes = 0;
     for (int lane = -1; lane < core::kNumLanes; ++lane)
@@ -809,7 +809,7 @@ SL_TEST ("state", instKeepsTheWheels)
         a.waitForSounds();
         b.waitForSounds();
         a.setWheelTarget (0, lane);
-        a.setWheelTarget (1, core::kNumLanes - 2 - lane);   // 9 .. -1: the other way round
+        a.setWheelTarget (1, core::kNumLanes - 2 - lane);   // 11 .. -1: the other way round
         auto s = a.getInstState();
         s.mod1Cc = (std::uint8_t) (20 + lane + 1);
         s.mod2Cc = (std::uint8_t) (127 - lane - 1);
@@ -825,5 +825,5 @@ SL_TEST ("state", instKeepsTheWheels)
                         && inst.mod1.cc == s.mod1Cc && inst.mod2.cc == s.mod2Cc ? 1 : 0;
         bytes += saved == again ? 1 : 0;
     }
-    check (same == 11 && bytes == 11, fmt ("%d of 11 pairs of targets and CCs come back, in the document and for the audio thread; %d saves are the same bytes again", same, bytes));
+    check (same == 13 && bytes == 13, fmt ("%d of 13 pairs of targets and CCs come back, in the document and for the audio thread; %d saves are the same bytes again", same, bytes));
 }

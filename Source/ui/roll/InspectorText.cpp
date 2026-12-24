@@ -723,16 +723,19 @@ namespace sl::ui::roll
             case core::LaneId::pan:
             {
                 // "l 40", "40 l", "left 40", "-40"; "r 40", "right", "+40"; "c", "centre", "middle", "0". clean () made it lower case
-                const auto word = std::find_if (s.begin(), s.end(), [] (char ch) { return ch >= 'a' && ch <= 'z'; });
-                const char side = word != s.end() ? *word : ' ';
+                std::string word;
+                for (const char ch : s)
+                    if (ch >= 'a' && ch <= 'z')
+                        word += ch;
+                const char side = word == "l" || word == "left" ? 'l' : word == "r" || word == "right" ? 'r' : ' ';
                 if (! has)
                 {
-                    if (side == 'c' || side == 'm') { v = 0.5; break; }
-                    if (side != 'l' && side != 'r') return err ("Type a side, for example L 40, R 40 or C");
+                    if (word == "c" || word == "centre" || word == "center" || word == "middle") { v = 0.5; break; }
+                    if (side == ' ') return err ("Type a side, for example L 40, R 40 or C");
                     v = side == 'l' ? 0.0 : 1.0;
                     break;
                 }
-                if (side != ' ' && side != 'l' && side != 'r') return err ("Type a side, for example L 40, R 40 or C");
+                if (side == ' ' && ! word.empty()) return err ("Type a side, for example L 40, R 40 or C");
                 v = 0.5 + (side == 'l' ? -std::abs (x) : side == 'r' ? std::abs (x) : x) / 200;
                 break;
             }
