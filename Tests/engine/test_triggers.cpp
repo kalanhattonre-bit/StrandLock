@@ -308,6 +308,33 @@ SL_TEST ("engine", triggersStartOnTheirSample)
         }
 }
 
+SL_TEST ("engine", triggersLeaveLongTails)
+{
+    section ("M8.6 (E4) through the keyboard: a pattern let go by its own note-off, or by another pattern whose key comes first, rings on the same for its 2 s Release");
+
+    model::Note falling = model::mkNote (72, 0, 8, "a");
+    falling.lane (core::LaneId::pitch) = model::NodeList { model::mkNode (0, 0.9, model::NodeShape::linear), model::mkNode (1, 0.1, model::NodeShape::linear) };
+    auto inst = tapeInst();
+    inst.outGain = -12;
+    inst.shape.ampRelease = 2000;
+    const std::int64_t t1 = 5003, t2 = 5003 + 61234;
+    const auto play = [&] (bool another, std::int64_t off) {
+        auto b = std::make_unique<Band> (inst, toneSample());
+        b->pattern (0, clipOf (2, { std::make_shared<const model::Note> (falling) }));
+        b->pattern (9, clipOf (1, {}));
+        b->on (t1, 0);
+        if (another)
+            b->on (t2, 9);
+        b->off (off, 0);
+        b->play (t2 + 100000);
+        return b;
+    };
+    const auto own = play (false, t2), other = play (true, t2 + 700), later = play (false, t2 + 700);
+    const double d = difference (*own, 0, *other, 0, t2 + 100000), late = difference (*own, 0, *later, 0, t2 + 100000);
+    check (same (d) && late > 0.001 && ! silent (*own, t2 + 90000, t2 + 91000) && silent (*own, t2 + 96100, t2 + 100000),
+           fmt ("the two tails are %g apart; a note-off 700 samples later would be %.4f away", d, late));
+}
+
 SL_TEST ("engine", aSecondTriggerReplacesTheFirst)
 {
     section ("One pattern at a time: a new trigger lets the old pattern go as its note-off would, and plays as it would alone; the old note-off then does nothing");

@@ -399,7 +399,7 @@ SL_TEST ("ui", shapeTabEnvelopeGroup)
                 const double v = std::clamp (rules::knobQuant (spec, rules::fromNorm (spec.range, i / 170.0), fine), spec.range.min, spec.range.max);
                 const auto back = rules::knobParse (spec, rules::knobText (spec, v));
                 const bool pct = id == rules::KnobId::sustain;
-                const double within = pct && fine ? 0.0051 : v >= 9995.0 && fine ? 50.1 : 1e-9;   // the readout's own step is coarser there
+                const double within = pct && fine ? 0.0051 : v >= 9995.0 ? 50.1 : 1e-9;   // the readout's own step is coarser there
                 ++points;
                 same += back.has_value() && std::abs (rules::typedValue (spec, *back) - v) <= within ? 1 : 0;
             }
