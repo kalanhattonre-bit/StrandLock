@@ -1,6 +1,6 @@
 # M8.6 Drive stage: the builder's spec
 
-Reference: `drive-ref.js` (port it line by line). Proof: `node drive-check.js` (56 checks, all pass, about 8.5 minutes; `node drive-check.js alias gain` runs single parts).
+Reference: `drive-ref.js` (port it line by line). Proof: `node drive-check.js` (59 checks, all pass, about 9 minutes; `node drive-check.js alias gain` runs single parts).
 All arithmetic is double, with only + - * /, sqrt, floor, min/max and compares. No std::tanh, exp, log, sin or pow anywhere, so Windows and Linux give the same bits (the repo already builds with /fp:precise and -ffp-contract=off).
 
 ## 1. Where it sits, and who calls what
