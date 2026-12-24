@@ -7,7 +7,10 @@
 //   lines, the whole-clip offset, the Tone macro and a mod wheel that has moved each count;
 // - a drag, a typed value, a double-click and a pick are one host gesture and one undo step each, by their names; a text that is
 //   not a number changes nothing; every readout, typed back, gives the same value;
-// - the hint reaches the hint line. And pictures, dark and light, at 1100 x 680 and 900 x 560.
+// - the hint reaches the hint line.
+// Part S2: the Envelope group: its picture and four knobs before the Filter on the same row; Decay is dim while Sustain is at 100%;
+//   the times read and type as the UI spec writes them; the picture's falls are the engine's own curve, and it redraws only when
+//   one of its four values changed. And pictures, dark and light, at 1100 x 680 and 900 x 560.
 
 #include <juce_audio_processors/juce_audio_processors.h>
 
@@ -15,6 +18,7 @@
 #include "PluginProcessor.h"
 #include "core/Inst.h"
 #include "core/Lanes.h"
+#include "engine/AmpEnvelope.h"
 #include "model/Clip.h"
 #include "params/ParamBridge.h"
 #include "params/ParamIds.h"
@@ -28,6 +32,7 @@
 #include "ui/roll/RollView.h"
 #include "ui/tabs/ShapeTab.h"
 
+#include <algorithm>
 #include <array>
 #include <cmath>
 #include <cstdint>
@@ -339,6 +344,108 @@ SL_TEST ("ui", shapeTabGestures)
     check (same == 101, fmt ("%d of 101 readouts typed back give the same value", same));
 }
 
+SL_TEST ("ui", shapeTabEnvelopeGroup)
+{
+    section ("The Shape tab's Envelope group: the picture and four knobs, before the Filter on one row");
+
+    ShapeRig r;
+    auto& tab = r.tab();
+    auto& pic = tab.getEnvelopePicture();
+    const ui::SampleKnob* knobs[] = { &tab.getAttack(), &tab.getDecay(), &tab.getSustain(), &tab.getRelease() };
+    const int wantX[] = { 88, 158, 228, 298 };
+    bool placed = pic.getWidth() == 82 && pic.getHeight() == 72;
+    for (int i = 0; i < 4; ++i)
+        placed = placed && knobs[i]->getX() - pic.getX() == wantX[i] && knobs[i]->getWidth() == 64 && knobs[i]->getY() == pic.getY();
+    check (placed && tab.getFilterStack().getX() - pic.getX() == 383 && tab.getFilterStack().getY() == pic.getY(),
+           fmt ("the picture (%d wide), the knobs at %d, %d, %d, %d and Filter Type at %d, all on one row", pic.getWidth(), knobs[0]->getX() - pic.getX(),
+                knobs[1]->getX() - pic.getX(), knobs[2]->getX() - pic.getX(), knobs[3]->getX() - pic.getX(), tab.getFilterStack().getX() - pic.getX()));
+    check (knobs[0]->readout() == "8 ms" && knobs[1]->readout() == "300 ms" && knobs[2]->readout() == "100%" && knobs[3]->readout() == "60 ms",
+           fmt ("a new instance reads %s, %s, %s, %s", knobs[0]->readout().toRawUTF8(), knobs[1]->readout().toRawUTF8(), knobs[2]->readout().toRawUTF8(),
+                knobs[3]->readout().toRawUTF8()));
+
+    // Decay is dim exactly while Sustain reads 100 %
+    const juce::String why ("Decay falls to the Sustain level, and Sustain is at 100%. Turn Sustain down to hear it.");
+    auto& decay = tab.getDecay();
+    const bool dimAtFirst = decay.isFaded() && decay.hintText().endsWith (why) && decay.titleText().startsWith ("Does nothing now: " + why);
+    tab.getSustain().type ("99");
+    const bool litBelow = ! decay.isFaded() && ! decay.hintText().contains (why);
+    tab.getSustain().type ("100");
+    check (dimAtFirst && litBelow && decay.isFaded() && ! tab.getAttack().isFaded() && ! tab.getSustain().isFaded() && ! tab.getRelease().isFaded(),
+           "Decay is dim at Sustain 100% and says why, and lit at 99%; the other three never dim");
+
+    // typing, dragging, undo
+    auto& release = tab.getRelease();
+    GestureWatch w (r.proc.getParam (params::P::ampRelease));
+    const int before = (int) tab.getSteps().size();
+    release.type ("1.2 sec");
+    check (std::abs (r.plain (params::P::ampRelease) - 1200.0f) < 0.01f && release.readout() == "1.20 s" && w.begins == 1 && w.ends == 1
+               && (int) tab.getSteps().size() == before + 1 && r.undoName() == "Release",
+           fmt ("typed \"1.2 sec\": %s, one step \"%s\"", release.readout().toRawUTF8(), r.undoName().c_str()));
+    r.view().getRoll().undo();
+    r.editor->refreshNow();
+    check (juce::exactlyEqual (r.plain (params::P::ampRelease), 60.0f) && release.readout() == "60 ms", "Undo: exactly 60 ms again");
+    release.type ("2 s");
+    release.doubleClick();
+    check (juce::exactlyEqual (r.plain (params::P::ampRelease), 60.0f), "a double-click: exactly 60 ms, today's release");
+
+    // every place a drag can land, read and typed back, is the same value; Shift too
+    int points = 0, same = 0;
+    for (const auto id : { rules::KnobId::attack, rules::KnobId::decay, rules::KnobId::sustain, rules::KnobId::release })
+    {
+        const auto spec = rules::knobSpec (id);
+        for (const bool fine : { false, true })
+            for (int i = 0; i <= 170; ++i)
+            {
+                const double v = std::clamp (rules::knobQuant (spec, rules::fromNorm (spec.range, i / 170.0), fine), spec.range.min, spec.range.max);
+                const auto back = rules::knobParse (spec, rules::knobText (spec, v));
+                const bool pct = id == rules::KnobId::sustain;
+                const double within = pct && fine ? 0.0051 : v >= 9995.0 && fine ? 50.1 : 1e-9;   // the readout's own step is coarser there
+                ++points;
+                same += back.has_value() && std::abs (rules::typedValue (spec, *back) - v) <= within ? 1 : 0;
+            }
+    }
+    check (points == 4 * 2 * 171 && same == points, fmt ("%d of %d places a drag lands on read and type back as themselves", same, points));
+
+    // the picture: its parts, its falls against the engine's curve, and when it redraws
+    core::ShapeSettings s;
+    s.ampAttack = 120.0;
+    s.ampDecay = 450.0;
+    s.ampSustain = 0.5;
+    s.ampRelease = 1200.0;
+    const auto shape = ui::EnvelopePicture::shapeOf (s);
+    const auto fall = engine::amp::makeFall (1.0 / 1200.0, 1200.0);
+    double worst = 0.0;
+    int checked = 0;
+    for (const auto& p : shape.points)
+        if (p.x > shape.noteEnd() + 1e-9)
+        {
+            worst = std::max (worst, std::abs (p.y - 0.5 * engine::amp::fallAt (fall, (p.x - shape.noteEnd()) / shape.release * 1200.0)));
+            ++checked;
+        }
+    const auto widest = [] {
+        core::ShapeSettings x;
+        x.ampAttack = 10000.0;
+        x.ampDecay = 10000.0;
+        x.ampSustain = 0.2;
+        x.ampRelease = 20000.0;
+        return ui::EnvelopePicture::shapeOf (x);
+    }();
+    const auto plain = ui::EnvelopePicture::shapeOf (core::ShapeSettings {});
+    check (checked == 24 && worst < 1e-12 && widest.hold >= 8.0 - 1e-9 && plain.decay <= 0.0 && plain.hold > 50.0 && plain.points.size() == 27,
+           fmt ("the picture's Release is the engine's curve (%d points, %.1e off); the hold is %.1f px at the longest times and %.1f at the defaults", checked, worst,
+                widest.hold, plain.hold));
+    const int drawn = pic.getRedraws();
+    r.proc.editClip ("Tone", clipWithTone (0.5));
+    r.editor->refreshNow();
+    params::setPlainValue (r.proc.getParam (params::P::pitch), params::index (params::P::pitch), 3.0f);
+    r.editor->refreshNow();
+    const int afterOthers = pic.getRedraws();
+    params::setPlainValue (r.proc.getParam (params::P::ampSustain), params::index (params::P::ampSustain), 0.5f);
+    r.editor->refreshNow();
+    check (afterOthers == drawn && pic.getRedraws() == drawn + 1 && std::abs (pic.getValues().ampSustain - 0.5) < 1e-6,
+           fmt ("the picture redraws for its own values only (%d, then %d)", afterOthers - drawn, pic.getRedraws() - drawn));
+}
+
 //==================================================================================================
 // Pictures for review: the Filter group as a new instance shows it (dim), in use, with its reason in the hint line, and in the
 // smallest window.
@@ -369,3 +476,29 @@ SL_SNAPSHOT (m86_shape_s1_used_light)          { return shapeShot (ui::ThemeId::
 SL_SNAPSHOT (m86_shape_s1_hint_dark)           { return shapeShot (ui::ThemeId::dark, 1100, 680, false, true); }
 SL_SNAPSHOT (m86_shape_s1_narrow_dark)         { return shapeShot (ui::ThemeId::dark, 900, 560, true); }
 SL_SNAPSHOT (m86_shape_s1_narrow_light)        { return shapeShot (ui::ThemeId::light, 900, 560, false); }
+
+// Part S2: the Envelope group in use: a long envelope (a slow attack, a fall to half, a 1.2 s tail) and a short, plucked one.
+namespace
+{
+    juce::Image envelopeShot (ui::ThemeId theme, int width, int height, const std::array<float, 4>& adsr, bool hint = false, int scale = 100)
+    {
+        ShapeRig r (theme, width, height, scale);
+        const params::P ids[] = { params::P::ampAttack, params::P::ampDecay, params::P::ampSustain, params::P::ampRelease };
+        for (std::size_t i = 0; i < adsr.size(); ++i)
+            params::setPlainValue (r.proc.getParam (ids[i]), params::index (ids[i]), adsr[i]);
+        r.proc.editClip ("Start", clipWithTone (0.55));
+        r.editor->refreshNow();
+        if (hint)
+            r.tab().onHint (r.tab().getAttack().hintText());
+        return r.picture();
+    }
+
+    constexpr std::array<float, 4> kLongAdsr { 120.0f, 450.0f, 0.5f, 1200.0f }, kShortAdsr { 0.5f, 90.0f, 0.0f, 30.0f }, kLongest { 10000.0f, 10000.0f, 0.2f, 20000.0f };
+}
+
+SL_SNAPSHOT (m86_envelope_long_dark)           { return envelopeShot (ui::ThemeId::dark, 1100, 680, kLongAdsr); }
+SL_SNAPSHOT (m86_envelope_long_light)          { return envelopeShot (ui::ThemeId::light, 1100, 680, kLongAdsr); }
+SL_SNAPSHOT (m86_envelope_long_dark_200)       { return envelopeShot (ui::ThemeId::dark, 1100, 680, kLongAdsr, false, 200); }
+SL_SNAPSHOT (m86_envelope_short_dark)          { return envelopeShot (ui::ThemeId::dark, 1100, 680, kShortAdsr, true); }
+SL_SNAPSHOT (m86_envelope_short_light)         { return envelopeShot (ui::ThemeId::light, 1100, 680, kShortAdsr); }
+SL_SNAPSHOT (m86_envelope_longest_narrow_light) { return envelopeShot (ui::ThemeId::light, 900, 560, kLongest); }

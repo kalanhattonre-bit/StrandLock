@@ -17,10 +17,14 @@ namespace sl::ui::rules
 {
     enum class ShapeRule : std::uint8_t
     {
-        filterOpen   // Filter Type and Resonance: the filter is fully open everywhere
+        filterOpen,   // Filter Type and Resonance: the filter is fully open everywhere
+        noDecay       // Decay: Sustain is at 100 %, so there is nothing to fall to
     };
 
-    inline constexpr int kNumShapeRules = 1;
+    inline constexpr int kNumShapeRules = 2;
+
+    /** From this Sustain on it counts as 100 % (it reads so): Decay does nothing, and the envelope's picture shows none. */
+    inline constexpr double kFullSustain = 0.995;
 
     using ShapeFades = std::array<Fade, kNumShapeRules>;
 

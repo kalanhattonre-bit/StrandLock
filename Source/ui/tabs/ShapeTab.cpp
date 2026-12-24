@@ -58,8 +58,20 @@ namespace sl::ui
                 onToast (text, ms);
         };
 
-        // The row, left to right (docs/shaping/ui-spec.md section 3). Envelope (S3: the picture and four knobs) goes here,
-        // with a separator () after it; then Drive (S2: its stack and three knobs), with a separator () after it.
+        // The row, left to right (docs/shaping/ui-spec.md section 3).
+        // Envelope: its picture over the four knobs' line.
+        picture = &add (std::make_unique<EnvelopePicture> (t), EnvelopePicture::width, SampleKnob::preferredHeight);
+        pictureHover = std::make_unique<HoverWatch> (*picture, [this] (bool over)
+        {
+            actions.hint (over ? juce::String (EnvelopePicture::help) : juce::String());
+        });
+        attack = &shapeKnob (rules::KnobId::attack);
+        decay = &shapeKnob (rules::KnobId::decay);
+        sustain = &shapeKnob (rules::KnobId::sustain);
+        release = &shapeKnob (rules::KnobId::release);
+        separator();
+
+        // Drive (S3: its stack and three knobs) goes here, with a separator () after it.
 
         // Filter: its type over the list, and Resonance.
         {
@@ -111,5 +123,7 @@ namespace sl::ui
         if (box.getTooltip() != tip)
             box.setTooltip (tip);
         resonance->setSpec (resonance->getSpec(), &filterOpen);
+        decay->setSpec (decay->getSpec(), &rules::shapeFadeOf (fades, rules::ShapeRule::noDecay));
+        picture->setValues (settings.inst().shape);
     }
 }

@@ -901,6 +901,13 @@ StrandLockProcessor::PatternOutcome StrandLockProcessor::setTriggerZoneStart (in
     return changeBank ("Trigger notes from " + core::noteName ((double) zone), edit);
 }
 
+double StrandLockProcessor::getTailLengthSeconds() const
+{
+    const auto* plain = paramRefs.values[(std::size_t) params::index (params::P::ampRelease)];
+    const double ms = plain != nullptr ? (double) plain->load (std::memory_order_relaxed) : 0.0;
+    return ms > engine::kLongReleaseMs ? ms / 1000.0 : 0.0;
+}
+
 //==================================================================================================
 bool StrandLockProcessor::waitForSnapshot (int timeoutMs)
 {

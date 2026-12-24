@@ -70,13 +70,13 @@ SL_TEST ("ui", controlsFollowTheTimerNotAttachments)
     auto& view = editor.getView();
 
     // Every control bound to a parameter is in the timer's list: the five tabs' (M5's Slides tab: Auto slide and Slide
-    // time; M8.6's Shape tab: Filter Type and Resonance) and the strip's At the end. The Sample tab's Grain knob (M6) shows three parameters (Voice, Cloud and Lock
+    // time; M8.6's Shape tab: the envelope's four, Filter Type and Resonance) and the strip's At the end. The Sample tab's Grain knob (M6) shows three parameters (Voice, Cloud and Lock
     // grain, as the engine asks), so the timer has two controls fewer than bound parameters.
     int bound = 0;
     for (int tab : { MainView::macrosTab, MainView::sampleTab, MainView::soundTab, MainView::slidesTab, MainView::shapeTab })
         if (auto* panel = view.getTabPanel (tab))
             bound += panel->getBoundIds().size();
-    check (bound == 13 + 25 + 9 + 2 + 2 && (int) view.getSyncedControls().size() == bound - 2 + 1,
+    check (bound == 13 + 25 + 9 + 2 + 6 && (int) view.getSyncedControls().size() == bound - 2 + 1,
            fmt ("the timer moves %d controls: the tabs' (%d parameters) and the strip's At the end", (int) view.getSyncedControls().size(), bound));
     check (view.syncControls() == 0, "with nothing changed, the timer moves nothing");
 

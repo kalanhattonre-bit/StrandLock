@@ -85,7 +85,7 @@ namespace
         out.R.assign (static_cast<std::size_t> (n), 0.0f);
         rg.render (v, out.L, out.R, 0, n, 64, { kB }, [&] (std::int64_t k) {
             if (k > kB - 4800 && k < kB + 4800)
-                out.minEnv = std::min (out.minEnv, v.env);
+                out.minEnv = std::min (out.minEnv, v.ampEnv.env);
             if (k == kB)
             {
                 // the JS startClip: pid = !X.restart && X.chain && X.chain.prevId; the voice playing pid takes X over
@@ -401,7 +401,7 @@ SL_TEST ("engine", voiceEnvelope)
         attackEnd = -1;
         tailEnd = -1;
         rg.render (v, L, R, 0, 48000, 32, { 9600 }, [&] (std::int64_t k) {
-            if (attackEnd < 0 && v.env >= 1)
+            if (attackEnd < 0 && v.ampEnv.env >= 1)
                 attackEnd = k;
             if (k == 9600)
             {

@@ -61,8 +61,8 @@ SL_TEST ("params", parametersMatchJson)
 
     StrandLockProcessor proc;
     const auto& list = proc.getParameters();
-    check (doc.size() == (std::size_t) params::kNumParams && list.size() == params::kNumParams && params::kNumParams == 52,
-           fmt ("52 parameters: the JSON has %d, the processor %d", (int) doc.size(), list.size()));
+    check (doc.size() == (std::size_t) params::kNumParams && list.size() == params::kNumParams && params::kNumParams == 56,
+           fmt ("56 parameters: the JSON has %d, the processor %d", (int) doc.size(), list.size()));
 
     int good = 0;
     const int n = std::min ((int) doc.size(), list.size());
@@ -183,6 +183,8 @@ SL_TEST ("params", defaultsAreDefaultInst)
         { "bendRange", got.bendRange, f (d.bendRange) }, { "velSens", got.velSens, f (d.velSens) },
         { "polyphony", got.polyphony, f (d.polyphony) }, { "liveLegato", got.liveLegato ? 1.0 : 0.0, d.liveLegato ? 1.0 : 0.0 },
         { "root", got.root, f (d.root) }, { "cents", got.cents, f (d.cents) },
+        { "shape.ampAttack", got.shape.ampAttack, f (d.shape.ampAttack) }, { "shape.ampDecay", got.shape.ampDecay, f (d.shape.ampDecay) },
+        { "shape.ampSustain", got.shape.ampSustain, f (d.shape.ampSustain) }, { "shape.ampRelease", got.shape.ampRelease, f (d.shape.ampRelease) },
         { "shape.toneRes", got.shape.toneRes, f (d.shape.toneRes) },
         { "shape.toneType", (double) (int) got.shape.toneType, (double) (int) d.shape.toneType },
         // The state fields of PLUGIN-PLAN 2.2, exactly.
@@ -296,6 +298,9 @@ SL_TEST ("params", rangesAndText)
         { params::P::macro1, "no change", 0.5 }, { params::P::macro2, "+20% spread", 0.6 },
         { params::P::toneRes, "35%", 0.35 }, { params::P::toneRes, "50", 0.5 }, { params::P::toneType, "high-pass", 2.0 },
         { params::P::toneType, "Band-pass", 1.0 }, { params::P::toneType, "low", 0.0 },
+        { params::P::ampAttack, "120", 120.0 }, { params::P::ampAttack, "0.5 ms", 0.5 }, { params::P::ampDecay, "120 ms", 120.0 },
+        { params::P::ampRelease, "1.2 s", 1200.0 }, { params::P::ampRelease, "1.2 sec", 1200.0 }, { params::P::ampRelease, "2 seconds", 2000.0 },
+        { params::P::ampRelease, "1 Second", 1000.0 }, { params::P::ampRelease, "12.0 s", 12000.0 }, { params::P::ampSustain, "50", 0.5 },
     };
     int typedGood = 0;
     for (const auto& t : typed)
@@ -308,6 +313,20 @@ SL_TEST ("params", rangesAndText)
             check (false, fmt ("%s: typing \"%s\" gives %.9g (%.9g)", params::spec (t.p).id, t.typed, got, t.want));
     }
     check (typedGood == (int) std::size (typed), fmt ("%d of %d typed entries mean what they say", typedGood, (int) std::size (typed)));
+
+    // M8.6: the envelope's times, as the UI spec writes them
+    struct Printed { double ms; const char* text; };
+    const Printed printed[] = { { 0.5, "0.5 ms" }, { 8.0, "8 ms" }, { 9.94, "9.9 ms" }, { 9.96, "10 ms" }, { 120.4, "120 ms" }, { 999.4, "999 ms" }, { 999.5, "1.00 s" },
+                                { 1200.0, "1.20 s" }, { 9994.0, "9.99 s" }, { 9995.0, "10.0 s" }, { 12000.0, "12.0 s" }, { 20000.0, "20.0 s" } };
+    int printedGood = 0;
+    for (const auto& t : printed)
+    {
+        const auto got = params::paramText (params::index (params::P::ampRelease), t.ms, nullptr);
+        printedGood += got == t.text ? 1 : 0;
+        if (got != t.text)
+            check (false, fmt ("%.9g ms reads \"%s\" (\"%s\")", t.ms, got.c_str(), t.text));
+    }
+    check (printedGood == (int) std::size (printed), fmt ("%d of %d envelope times read as written", printedGood, (int) std::size (printed)));
 }
 
 SL_TEST ("params", readoutsMatchThePrototype)

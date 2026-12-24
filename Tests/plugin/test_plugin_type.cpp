@@ -10,6 +10,7 @@
 namespace
 {
     using namespace sl::test;
+    namespace params = sl::params;
     using Set = juce::AudioChannelSet;
 
     juce::AudioProcessor::BusesLayout layout (std::initializer_list<Set> inputs, std::initializer_list<Set> outputs)
@@ -38,6 +39,17 @@ SL_TEST ("plugin", pluginType)
     check (proc.getName() == "StrandLock", fmt ("named \"%s\"", proc.getName().toRawUTF8()));
     check (proc.getLatencySamples() == 0 && juce::exactlyEqual (proc.getTailLengthSeconds(), 0.0),
            fmt ("zero latency (%d samples), no tail (%.1f s)", proc.getLatencySamples(), proc.getTailLengthSeconds()));
+
+    // M8.6 (E11): the tail is the Release once it is a long one, and exactly 0 up to 60 ms
+    const auto tailAt = [&proc] (float ms)
+    {
+        params::setPlainValue (proc.getParam (params::P::ampRelease), params::index (params::P::ampRelease), ms);
+        return proc.getTailLengthSeconds();
+    };
+    const double at60 = tailAt (60.0f), at2000 = tailAt (2000.0f), at20000 = tailAt (20000.0f), short30 = tailAt (30.0f), back = tailAt (60.0f);
+    check (juce::exactlyEqual (at60, 0.0) && juce::exactlyEqual (short30, 0.0) && juce::exactlyEqual (back, 0.0) && std::abs (at2000 - 2.0) < 1e-3
+               && juce::exactlyEqual (at20000, 20.0),
+           fmt ("the tail: %g s at 30 ms, %g s at 60 ms, %.6f s at 2 s, %.6f s at 20 s of Release", short30, at60, at2000, at20000));
 
     check (proc.checkBusesLayoutSupported (layout ({}, { Set::stereo() })), "no input / stereo out supported");
     check (! proc.checkBusesLayoutSupported (layout ({}, { Set::mono() })), "no input / mono out rejected");

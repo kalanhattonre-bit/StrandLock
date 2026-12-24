@@ -64,6 +64,7 @@ namespace sl::ui
                 case rules::KnobFormat::lockWaves: return "12 waves";
                 case rules::KnobFormat::st:        return "-12 semitones";
                 case rules::KnobFormat::ms:        return "1.25 s";
+                case rules::KnobFormat::time:      return "999 ms";
                 case rules::KnobFormat::macro:
                 case rules::KnobFormat::offset:    return "+2.1 oct brighter";
             }

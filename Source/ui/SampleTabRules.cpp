@@ -735,6 +735,41 @@ namespace sl::ui::rules
                 s.example = "35";
                 return s;
             }
+            case KnobId::attack:
+            {
+                auto s = make (id, "Attack", "Attack",
+                               "How long each note takes to reach full level. Short = a sharp start, long = it fades in. A piece of a divided note "
+                               "uses at most a quarter of the piece.",
+                               P::ampAttack, { 0.5, 10000.0, true, 8.0 }, KnobFormat::time, KnobQuant::time, KnobParse::time, std::nullopt);
+                s.colour = KnobColour::amp;
+                s.example = "120 ms or 1.2 s";
+                return s;
+            }
+            case KnobId::decay:
+            {
+                auto s = make (id, "Decay", "Decay", "How long the sound takes to fall from full level to the Sustain level.", P::ampDecay,
+                               { 1.0, 10000.0, true, 300.0 }, KnobFormat::time, KnobQuant::time, KnobParse::time, std::nullopt);
+                s.colour = KnobColour::amp;
+                s.example = "450 ms or 1.2 s";
+                return s;
+            }
+            case KnobId::sustain:
+            {
+                auto s = make (id, "Sustain", "Sustain",
+                               "The level a note holds until it ends. 100% = it stays at full level. The Volume line works on top of this.", P::ampSustain,
+                               { 0.0, 1.0, false, 1.0 }, KnobFormat::pct, KnobQuant::pct, KnobParse::pct, std::nullopt);
+                s.colour = KnobColour::amp;
+                s.example = "50";
+                return s;
+            }
+            case KnobId::release:
+            {
+                auto s = make (id, "Release", "Release", "How long the sound rings on after a note ends. Its lines stay at their last values.",
+                               P::ampRelease, { 1.0, 20000.0, true, 60.0 }, KnobFormat::time, KnobQuant::time, KnobParse::time, std::nullopt);
+                s.colour = KnobColour::amp;
+                s.example = "120 ms or 1.2 s";
+                return s;
+            }
             default:
                 break;
         }
@@ -787,6 +822,7 @@ namespace sl::ui::rules
             }
             case KnobFormat::st:        return t::fmtSt (v);
             case KnobFormat::ms:        return t::fmtMs (v);
+            case KnobFormat::time:      return t::fmtTime (v);
             case KnobFormat::macro:     return macroText (s.index, v);
             case KnobFormat::offset:    return offsetText (s.index, v);
         }
@@ -805,6 +841,10 @@ namespace sl::ui::rules
             case KnobQuant::lockGrain:  return qLin (1.0, 0.5, {}, 0.0, v, fine);
             case KnobQuant::pitch:      return qLin (1.0, 0.01, {}, 0.0, v, fine);
             case KnobQuant::refreshMs:  return fine ? core::jsRound (v * 10.0) / 10.0 : magnetLog (core::jsRound (v), kRefreshMarks, 0.04);
+            case KnobQuant::time:
+                if (fine)   // what the readout shows
+                    return v < 9.95 ? r6 (core::jsRound (v * 10.0) / 10.0) : v < 999.5 ? core::jsRound (v) : core::jsRound (v / 10.0) * 10.0;
+                return v < 10.0 ? core::jsRound (v * 2.0) / 2.0 : v < 100.0 ? core::jsRound (v) : core::jsRound (v / (v < 1000.0 ? 5.0 : 50.0)) * (v < 1000.0 ? 5.0 : 50.0);
             case KnobQuant::macro:
                 return fine ? r6 (core::jsRound (v * 1000.0) / 1000.0) : std::fabs (v - 0.5) < 0.02 ? 0.5 : r6 (core::jsRound (v * 200.0) / 200.0);
             case KnobQuant::offset:
@@ -821,6 +861,7 @@ namespace sl::ui::rules
             case KnobParse::num:  return parseNum (text);
             case KnobParse::ms:   return parseMs (text);
             case KnobParse::pct:  return parsePct (text);
+            case KnobParse::time: return params::text::parseTime (text);
         }
         return std::nullopt;
     }

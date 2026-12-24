@@ -23,6 +23,8 @@ namespace sl::ui::rules
         {
             case ShapeRule::filterOpen:
                 return "Every note's Tone line is fully open, so the filter does nothing. Draw the Tone lines lower (5) to hear it.";
+            case ShapeRule::noDecay:
+                return "Decay falls to the Sustain level, and Sustain is at 100%. Turn Sustain down to hear it.";
         }
         return "";
     }
@@ -59,6 +61,7 @@ namespace sl::ui::rules
             f.reason = faded ? shapeRuleWhy (r) : "";
         };
         set (ShapeRule::filterOpen, filterFullyOpen (I, clip, wheels));
+        set (ShapeRule::noDecay, I.shape.ampSustain >= kFullSustain);
         return out;
     }
 }
