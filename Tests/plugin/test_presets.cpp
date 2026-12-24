@@ -220,7 +220,7 @@ SL_TEST ("state", presetParameterList)
     }
     // 32 of the prototype's, and every parameter after bypass (M8.6).
     const int shape = params::kNumParams - 1 - params::index (params::P::bypass);
-    check (read && doc.size() == (std::size_t) params::kNumParams && agree == params::kNumParams && shape == 2 && touched == 32 + shape,
+    check (read && doc.size() == (std::size_t) params::kNumParams && agree == params::kNumParams && shape == 6 && touched == 32 + shape,
            fmt ("%d of %d parameters agree; %d are a sound preset's", agree, params::kNumParams, touched));
     check (extra == 2, "a preset file holds rootNote and rootCents besides, and nothing else");
 }
