@@ -243,20 +243,21 @@ jobs:
           path: vst3
 
       # The folder StrandLock.vst3 has to stand at the top of the zip: it goes into the VST3 folder as it is.
+      # (ASSET, not ZIP: the zip program reads its own options from a variable called ZIP.)
       - name: Zip it
         env:
-          ZIP: ${{ steps.names.outputs.zip }}
+          ASSET: ${{ steps.names.outputs.zip }}
         run: |
           set -euo pipefail
           test -s vst3/StrandLock.vst3/Contents/x86_64-win/StrandLock.vst3
-          (cd vst3 && zip -q -r -X "../$ZIP" StrandLock.vst3)
-          unzip -l "$ZIP"
-          unzip -tq "$ZIP"
-          mkdir unzipped && unzip -q "$ZIP" -d unzipped
+          (cd vst3 && zip -q -r -X "../$ASSET" StrandLock.vst3)
+          unzip -l "$ASSET"
+          unzip -tq "$ASSET"
+          mkdir unzipped && unzip -q "$ASSET" -d unzipped
           test "$(ls -A unzipped)" = "StrandLock.vst3"
           diff -r vst3/StrandLock.vst3 unzipped/StrandLock.vst3
           file unzipped/StrandLock.vst3/Contents/x86_64-win/StrandLock.vst3 | grep -E 'PE32\+ .*\(DLL\).*x86-64'
-          sha256sum "$ZIP"
+          sha256sum "$ASSET"
 
       - name: Keep the zip and the notes (rehearsal)
         if: inputs.rehearse_release
@@ -274,7 +275,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ steps.names.outputs.tag }}
-          ZIP: ${{ steps.names.outputs.zip }}
+          ASSET: ${{ steps.names.outputs.zip }}
           NOTES: ${{ steps.names.outputs.notes }}
         run: |
           set -euo pipefail
@@ -283,4 +284,4 @@ jobs:
             echo "There is a release or a draft for $TAG already."
             exit 1
           fi
-          gh release create "$TAG" "$ZIP" --draft --verify-tag --title "StrandLock $TAG" --notes-file "$NOTES"
+          gh release create "$TAG" "$ASSET" --draft --verify-tag --title "StrandLock $TAG" --notes-file "$NOTES"
