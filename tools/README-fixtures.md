@@ -69,6 +69,8 @@ default lanes, `"NaN"` strings), rebuilt the inputs from the JSON alone, ran the
 | state/prototype-*.json (4) | - | 65,770 |
 | state/import.json | 4 | 29,508 |
 | drive/drive.json (M8.6) | 122 | 169,702 |
+| shaping/filter.json (M8.6) | 8 | 179,460 |
+| shaping/envelope.json (M8.6) | 13 | 291,292 |
 | **total** (as `--check` measures it after the M7 fix pass) | | **4,965,335 (4.97 MB)** |
 
 Strand Demo at res 256 is 176 KB inside snapshots.json, as the plan measured.
@@ -99,6 +101,7 @@ Strand Demo at res 256 is 176 KB inside snapshots.json, as the plan measured.
 | `ui/sample-rules.json` | fades the same Sample-tab controls with the same reasons, finds the same contexts and grain kind, and makes the same engine suggestion and default part. Since M6 also the whole sound preset x recipe x clip preset product (864 pairs), as one digest per pair. |
 | `ui/readouts.json` | prints every macro, offset and knob readout character for character, and parses typed values and knob positions the same way. Since M6 also what the real Sample and Macros tabs do (run under the prototype tests' own minimal DOM): where a drag, a typed value and a double-click leave each knob, with its undo steps, and every control's faded state, tooltip and hint line in four settings. |
 | `drive/drive.json` | (M8.6) plays the Drive stage of `tools/shaping/drive-ref.js` bit for bit: its functions, the numbers of a tick, the level reference, and 108 renders (every Character and Quality, the stage coming and going, random scripts with split and cut ticks, broken input). |
+| `shaping/*.json` | (M8.6) plays the Tone filter and the amp envelope of `tools/shaping/shape-ref.js`: `filter.json` the settings and seven scripts of ticks, `envelope.json` the curves, the steps, where a chase counts from, and twelve scripts of calls. |
 
 ## Encoding (plan 5.1, plus what the plan left open)
 
