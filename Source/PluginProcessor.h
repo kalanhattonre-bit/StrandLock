@@ -383,12 +383,12 @@ public:
     //----------------------------------------------------------------------------------------------
     // Presets (M8 W2, PLUGIN-PLAN 3 "User presets", 7.10 decision 5; U4: sounds and clips stay apart). Message thread.
 
-    /** One of the 8 built-in sound presets (model::soundPresets, by id or name): its starter with its own root, SOUND_BASE
+    /** One of the built-in sound presets (model::soundPresets, by id or name): its starter with its own root, SOUND_BASE
         and its settings, all when the starter is ready, as one undo step "Sound preset: <name>". The clip and every other
         setting stay. Returns the sound request, 0 for an unknown preset. */
     std::uint64_t loadSoundPreset (const std::string& idOrName);
 
-    /** One of the 12 built-in clip presets (model::clipPresets, by id or name): its bars and notes, as one undo step
+    /** One of the built-in clip presets (model::clipPresets, by id or name): its bars and notes, as one undo step
         "Clip preset: <name>". How the clip is played (loop, offset, held over the loop end) stays as it is, and so does
         every parameter. */
     sl::doc::EditOutcome loadClipPreset (const std::string& idOrName);
