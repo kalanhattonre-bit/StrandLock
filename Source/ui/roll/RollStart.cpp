@@ -121,8 +121,8 @@ namespace sl::ui::roll
             return;
         const auto& geo = getGeometry();
         const double x = *beat * geo.beatWidth() - geo.scrollX();
-        if (std::isfinite (x) && x > -8.0 && x < (double) canvas->getWidth() + 8.0)
-            repaintCanvasArea ({ (int) std::floor (x) - 2, 0, 5, canvas->getHeight() });
+        if (std::isfinite (x) && x > -8.0 && x < (double) getCanvasArea().getWidth() + 8.0)
+            repaintCanvasArea ({ (int) std::floor (x) - 2, 0, 5, getCanvasArea().getHeight() });
     }
 
     void RollView::paintStart (juce::Graphics& g, double scrollX) const
@@ -130,11 +130,11 @@ namespace sl::ui::roll
         if (! marker)
             return;
         const double x = std::floor (*marker * getGeometry().beatWidth() - scrollX) + 0.5;   // on whole pixels, so it is one sharp line
-        if (! std::isfinite (x) || x < -2.0 || x > (double) canvas->getWidth() + 2.0)
+        if (! std::isfinite (x) || x < -2.0 || x > (double) getCanvasArea().getWidth() + 2.0)
             return;
         // thin and dashed, apart from the solid playhead
         const float dashes[] = { 5.0f, 4.0f };
         g.setColour (theme (Tok::playhead));
-        g.drawDashedLine ({ (float) x, 0.0f, (float) x, (float) canvas->getHeight() }, dashes, 2, 1.0f);
+        g.drawDashedLine ({ (float) x, 0.0f, (float) x, (float) getCanvasArea().getHeight() }, dashes, 2, 1.0f);
     }
 }
