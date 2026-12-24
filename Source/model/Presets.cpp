@@ -114,8 +114,6 @@ namespace sl::model
                 core::ShapeSettings s;
                 s.ampAttack = 900.0;
                 s.ampRelease = 2500.0;
-                s.driveAmount = 6.0;
-                s.driveChar = core::DriveCharacter::soft;
                 s.toneRes = 0.1;
                 p.shape = s;
             }
@@ -132,7 +130,7 @@ namespace sl::model
                 s.ampDecay = 600.0;
                 s.ampSustain = 0.7;
                 s.ampRelease = 120.0;
-                s.driveAmount = 12.0;
+                s.driveAmount = 15.0;
                 s.driveChar = core::DriveCharacter::tape;
                 s.toneRes = 0.35;
                 p.shape = s;
@@ -144,16 +142,16 @@ namespace sl::model
                 p.region.start = 0.35;
                 p.region.end = 0.65;
                 p.region.xfadeMs = 40.0;
-                p.macros = toneMacro (0.15);
+                p.macros = toneMacro (0.08);
                 core::ShapeSettings s;
                 s.ampAttack = 1.0;
-                s.ampDecay = 1100.0;
+                s.ampDecay = 1300.0;
                 s.ampSustain = 0.0;
                 s.ampRelease = 500.0;
-                s.driveAmount = 6.0;
+                s.driveAmount = 18.0;
                 s.driveChar = core::DriveCharacter::harmonic;
                 s.driveHarm = 0.8;
-                s.toneRes = 0.2;
+                s.toneRes = 0.3;
                 s.toneType = core::ToneType::high;
                 p.shape = s;
             }
@@ -192,7 +190,7 @@ namespace sl::model
                 core::ShapeSettings s;
                 s.ampAttack = 700.0;
                 s.ampRelease = 5000.0;
-                s.driveAmount = 3.0;
+                s.driveAmount = 10.0;
                 s.driveChar = core::DriveCharacter::soft;
                 p.shape = s;
             }
@@ -203,8 +201,8 @@ namespace sl::model
                 core::ShapeSettings s;
                 s.ampAttack = 0.5;
                 s.ampRelease = 80.0;
-                s.driveAmount = 4.0;
-                s.driveChar = core::DriveCharacter::hard;
+                s.driveAmount = 9.0;
+                s.driveChar = core::DriveCharacter::tape;
                 p.shape = s;
             }
             // The pad on a tape that wanders, sticks now and then and has lost its treble.
@@ -313,7 +311,7 @@ namespace sl::model
                 core::ShapeSettings s;
                 s.ampAttack = 40.0;
                 s.ampRelease = 350.0;
-                s.driveAmount = 4.0;
+                s.driveAmount = 7.0;
                 s.driveChar = core::DriveCharacter::soft;
                 p.shape = s;
             }

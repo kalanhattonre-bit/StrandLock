@@ -456,7 +456,7 @@ SL_TEST ("engine", factorySoundPresetsUseTheirSettings)
         }
         note (line);
     }
-    check (drives == 12 && driven == 12, fmt ("Drive moves a third octave by 1 dB or more in %d of %d", driven, drives));
+    check (drives == 11 && driven == drives, fmt ("Drive moves a third octave by 1 dB or more in %d of the %d that have it", driven, drives));
     check (filters >= 5 && filtered == filters, fmt ("the filter does in %d of %d", filtered, filters));
 }
 

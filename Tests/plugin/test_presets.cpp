@@ -31,6 +31,7 @@
 #include "support/TestSignals.h"
 
 #include <array>
+#include <algorithm>
 #include <cmath>
 #include <cstring>
 #include <optional>
@@ -261,7 +262,9 @@ SL_TEST ("state", soundPresetsLeaveTheClip)
 
         // What SLModel.applySoundPreset gives, through the parameters' floats (1.6 #12: compared as (double)(float) x).
         const auto f = [] (double x) { return (double) (float) x; };
-        const auto isFloatOf = [&f] (double a, double b) { return std::abs (a - f (b)) <= 0.0; };
+        // The prototype's eight to the bit. StrandLock's own may lose a float's last digit on the way through the host's 0 to 1.
+        const double slack = (std::size_t) ran <= model::kPrototypeSoundPresets ? 0.0 : 1e-6;
+        const auto isFloatOf = [&f, slack] (double a, double b) { return std::abs (a - f (b)) <= slack * std::max (1.0, std::abs (b)); };
         const auto& w = want->inst;
         bool same = got.engine == w.engine && got.lock == w.lock && got.motion == w.motion && isFloatOf (got.speed, w.speed) && isFloatOf (got.heads, w.heads)
                  && isFloatOf (got.spread, w.spread) && isFloatOf (got.grainVoice, w.grainVoice) && isFloatOf (got.grainCloud, w.grainCloud) && isFloatOf (got.grainLock, w.grainLock)
