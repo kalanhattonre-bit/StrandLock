@@ -291,7 +291,7 @@ namespace sl::ui::roll
         double scaleSnap (double p) const;
         model::LaneCtx formatCtx (const model::Note* n) const;
 
-        bool isDouble (double x, double y, int what, double now);
+        bool isDouble (double x, double y, int what, double timeMs);
 
         /** The document applies the clip (a drag's step, a finished edit): false when a cap refused it, with the cap's
             toast and the clip unchanged. */

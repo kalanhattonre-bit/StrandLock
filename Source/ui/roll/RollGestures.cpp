@@ -32,7 +32,6 @@ namespace sl::ui::roll
         const std::string kDot = "\xc2\xb7";
 
         double clampD (double v, double a, double b) noexcept { return v < a ? a : v > b ? b : v; }
-        double dist (double x, double y, Point p) noexcept { return jsHypot (x - p.x, y - p.y); }
 
         /** The same node, value for value: setLaneNodes keeps every node it does not drop exactly as it was. */
         bool sameNode (const model::Node& a, const model::Node& b) noexcept
@@ -132,6 +131,11 @@ namespace sl::ui::roll
             if (cut.size() > (std::size_t) model::kMaxNodes || furthest (src, cut) >= off)
                 return { best, (int) k };
             return { cut, at };
+        }
+
+        std::string fullLane()
+        {
+            return "A lane holds at most " + std::to_string (model::kMaxNodes) + " nodes, so this one has no room for another";
         }
 
         /** "1 note", "3 notes". */
@@ -315,10 +319,10 @@ namespace sl::ui::roll
         return model::formatCtx (set.inst, set.bpm, n);
     }
 
-    bool RollGestures::isDouble (double x, double y, int what, double now)
+    bool RollGestures::isDouble (double x, double y, int what, double timeMs)
     {
-        const bool d = now - lastTap.t < kDoubleMs && jsHypot (x - lastTap.x, y - lastTap.y) < kDoublePixels && lastTap.what == what;
-        lastTap = { d ? 0.0 : now, x, y, what };
+        const bool d = timeMs - lastTap.t < kDoubleMs && jsHypot (x - lastTap.x, y - lastTap.y) < kDoublePixels && lastTap.what == what;
+        lastTap = { d ? 0.0 : timeMs, x, y, what };
         return d;
     }
 
@@ -1027,6 +1031,11 @@ namespace sl::ui::roll
                 d.t = Drag::Type::stay;   // until there is a node: a refused one is not tried again at every move
                 if (n == nullptr)
                     break;
+                if (model::noteLane (*n, d.lane).size() >= (std::size_t) model::kMaxNodes)
+                {
+                    toast (fullLane());   // and the lane stays as it is
+                    break;
+                }
                 const Point at = pullPoint (geo, *n, d.lane, px, py);
                 addNodeAt (*n, d.lane, px, at.y, false);
                 if (drag->t != Drag::Type::node)
@@ -1422,7 +1431,7 @@ namespace sl::ui::roll
         else
         {
             host.doc.setActiveNode (std::nullopt);
-            toast ("A lane holds at most " + std::to_string (model::kMaxNodes) + " nodes, so this one has no room for another");
+            toast (fullLane());
         }
         // the release is one undo step "Add node" when the lane changed (the cap may simplify it even when the new
         // node did not stay), as in the prototype
@@ -1787,7 +1796,7 @@ namespace sl::ui::roll
             return;
         if (src.size() >= (std::size_t) model::kMaxNodes)
         {
-            toast ("A lane holds at most " + std::to_string (model::kMaxNodes) + " nodes, so this one has no room for another");
+            toast (fullLane());
             return;
         }
         std::size_t wide = 0;

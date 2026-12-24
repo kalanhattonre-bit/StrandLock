@@ -58,8 +58,8 @@ namespace sl::ui
         }
         else if (mode <= 1 || ! lane.has_value())
         {
-            t = "BUILD (1): double-click empty space = new note" + kDot + "click a note to hear it, drag it to move it" + kDot
-              + "drag its ends sideways (length) or up/down (bend)" + kDot + kFilledDiamond + " slide handles" + kDot
+            t = "BUILD (1): double-click empty space = new note" + kDot + "drag a note to move it" + kDot
+              + "drag its end dots sideways (length) or up/down (bend)" + kDot + kFilledDiamond + " slide handles" + kDot
               + "Shift+click a 2nd note = slide into it" + kDot + "drag on empty space = box select (Shift adds, Ctrl toggles)" + kDot
               + "mouse wheel over a selected note = divide it" + kDot + "right-click = menu";
         }
@@ -88,8 +88,8 @@ namespace sl::ui
                     extra = kDot + "the middle = centre, up = right, down = left; nodes snap to the centre (hold Shift for free)";
                 else if (*lane == core::LaneId::pitch)
                     extra = kDot + "nodes snap to semitones (hold Shift for free)" + kDot + kFilledDiamond + " slide handles";
-                t = title + ": notes stay put, only " + name + " changes" + kDot + "pull the curve = add a node" + kDot + "drag "
-                  + kNodeDot + " nodes" + kDot + "double-click a node = delete" + kDot
+                t = title + ": notes are locked, only " + name + " changes" + kDot + "click a note to select it" + kDot + "drag "
+                  + kNodeDot + " nodes" + kDot + "double-click the line = add a node" + kDot + "double-click a node = delete" + kDot
                   + "drag the small " + kHollowDiamond + " in a segment = curve it (it fills in), double-click a filled " + kFilledDiamond
                   + " = straighten" + kDot + kSmallDown + " on the lane button = shapes for every selected note" + extra;
             }
