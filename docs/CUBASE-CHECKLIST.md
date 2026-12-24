@@ -859,7 +859,7 @@ What is new, and where it is:
    work on top? Record a few notes with **Rec**: do they have the same lines? Then delete the note: your keys play plain
    again, and one **Undo** brings the note and its tag back. **Clear live template** does it by hand.
 
-7. **Sound presets and Clip presets.** Open **Sound presets** and try each of the eight: the notes must not change. Open
+7. **Sound presets and Clip presets.** Open **Sound presets** and try some of the 20: the notes must not change. Open
    **Clip presets** and try a few: the sound must not change. **Undo** after each brings back what you had.
 
 8. **My presets: a sound with its file.** Load a sound file of your own under 20 MB, set an engine and a few knobs, and

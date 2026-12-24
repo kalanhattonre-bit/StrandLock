@@ -272,7 +272,7 @@ These settings hold for every note. The Volume, Drive and Tone lines work on top
 | --- | --- |
 | Attack | How long a note takes to reach full level. |
 | Decay, Sustain | After that it falls, in the Decay time, to the Sustain level. With Sustain at 100 % there is no fall. |
-| Release | How long the sound rings on after the note ends, up to 20 seconds. |
+| Release | How long the sound rings on after the note ends, up to 20 seconds. Its lines stand still while it rings. |
 | Drive Character | **Soft** is warm. **Tape** is thick, with softer highs. **Harmonic** adds new overtones. **Hard** is loud and bright. **Fold** is metallic and wild. |
 | Drive | How hard the sound is pushed. At 0 only notes with a Drive line are driven. |
 | Harmonics | For Harmonic only. Left is warm, like an octave on top. Right is hollow and buzzy. |
@@ -356,6 +356,36 @@ while Cubase plays, also before you draw the first note.
 Each menu ends with a line to save your own. A sound preset or a kit that you save carries its sound inside, so it still plays when the file has
 moved, or on another computer. (Choose **Link only** for a small file that only remembers where the sound is. For a sound of 20 to 50 MB,
 StrandLock asks how much of it to keep. Above that it keeps the Region.) They are ordinary files in `Documents\StrandLock\Presets`.
+
+**20 sounds are built in.** They all use StrandLock's own built-in material, so you can play them before you load anything. In a small window, turn the
+mouse wheel over the menu to reach the last ones.
+
+| When you want | Try |
+| --- | --- |
+| A bass | **Round tape bass** |
+| A melody | **Reedy lead**, **Vowel voice**, **Plain saw on tape** |
+| Chords under a voice | **Warm pad for a verse**, **Old church organ**, **Evolving pad, drifting** |
+| Something sparkling on top | **Glass pluck**, **Pluck arpeggio on tape** |
+| Long and floating | **Frozen choir** and **Metal drone**. They ring on for 5 and 6 seconds after you let go, so leave them room. |
+| The bars before a chorus | **Slow riser**. Hold it for about four seconds. |
+| Drums to cut up | **Drum loop to chop up**, with **Divide** or on trigger notes; **Beat loop scatter** |
+| Something with character | **Broken tape**, **Voice on a small radio**, **Backward bells**, **Noise locked to the note** |
+| A plain start for your own | **Saw that opens up**, **Square sweep cloud** |
+
+The **Tone** knob on the **Macros** tab opens and closes most of them.
+
+**18 clip presets are built in.** Load one, look at its lines, and change them. It is the quickest way to see what the modes can do.
+
+| To see | Load |
+| --- | --- |
+| Many lines at once | **Strand Demo**, the phrase a new StrandLock opens with |
+| Volume, Tone, Formant and Heads lines | **Pad Swell**, **Pluck Decay**, **Vowel Morph**, **Bloom** |
+| Slides | **Legato Lead**, **Driven Slides** |
+| Hollow, Travel and the ways through a sound | **Hollow Drone**, **Saw Mirror Pad**, **Backward Vowel**, **Scatter 1/8T**, **Tape Stop Lead**, **Walk Through** |
+| Drive and Pan lines | **Drive Builds** (it gets dirtier as it goes), **Side to Side** |
+| Divide | **Scattered Pieces**: two long notes, cut into 32 pieces that jump from side to side |
+| Resonance | **Squelch Line**, together with the sound **Round tape bass** |
+| Trigger notes | **Trigger Riff**: one key starts the whole riff |
 
 ## 12. Playing live, and recording
 
