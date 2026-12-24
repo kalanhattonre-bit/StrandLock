@@ -16,7 +16,7 @@ node tools/make-fixtures.js --out DIR            # write somewhere else (to comp
 
 Areas: one per module in `tools/fixtures/` (except `common.js`), found by listing the folder, so a new area never
 edits `make-fixtures.js`: `model`, `sounds`, `support`, `engine`, `analysis`, `ui`, `state` (M8: the prototype saves
-and `state/import.json`) and `params`. `params` writes no file: it checks `docs/parameters.json` against SLModel
+and `state/import.json`), `drive` (M8.6, from `tools/shaping/drive-ref.js`) and `params`. `params` writes no file: it checks `docs/parameters.json` against SLModel
 (defaults, `normalizeInst` clamps, choice lists and labels, the macros first, every `defaultInst()` field either a
 parameter or plan 2.2 state) on every run, `--check` included, so a prototype change the parameter list does not
 follow fails CI. Any module may export `check()` returning problem strings.
@@ -68,6 +68,7 @@ default lanes, `"NaN"` strings), rebuilt the inputs from the JSON alone, ran the
 | ui/readouts.json | 1309 | 134,522 |
 | state/prototype-*.json (4) | - | 65,770 |
 | state/import.json | 4 | 29,508 |
+| drive/drive.json (M8.6) | 122 | 169,702 |
 | **total** (as `--check` measures it after the M7 fix pass) | | **4,965,335 (4.97 MB)** |
 
 Strand Demo at res 256 is 176 KB inside snapshots.json, as the plan measured.
@@ -97,6 +98,7 @@ Strand Demo at res 256 is 176 KB inside snapshots.json, as the plan measured.
 | `ui/inspector.json` | parses and prints bar positions, lengths, note names, rates and typed lane values like the inspector, and simulates what head 1 reads for the note thumbnails. |
 | `ui/sample-rules.json` | fades the same Sample-tab controls with the same reasons, finds the same contexts and grain kind, and makes the same engine suggestion and default part. Since M6 also the whole sound preset x recipe x clip preset product (864 pairs), as one digest per pair. |
 | `ui/readouts.json` | prints every macro, offset and knob readout character for character, and parses typed values and knob positions the same way. Since M6 also what the real Sample and Macros tabs do (run under the prototype tests' own minimal DOM): where a drag, a typed value and a double-click leave each knob, with its undo steps, and every control's faded state, tooltip and hint line in four settings. |
+| `drive/drive.json` | (M8.6) plays the Drive stage of `tools/shaping/drive-ref.js` bit for bit: its functions, the numbers of a tick, the level reference, and 108 renders (every Character and Quality, the stage coming and going, random scripts with split and cut ticks, broken input). |
 
 ## Encoding (plan 5.1, plus what the plan left open)
 
