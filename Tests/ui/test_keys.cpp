@@ -137,9 +137,9 @@ SL_TEST ("ui", keysOnNeverTakeSpace)
 
     // an open Divide badge has its digit first
     int taken = 0;
-    KeyActions open;
-    open.divideKey = [&taken] (const juce::KeyPress& k) { ++taken; return k.getKeyCode() == juce::KeyPress::numberPad0; };
-    const KeyRouter badge (open);
+    ui::KeyActions badgeOpen;
+    badgeOpen.divideKey = [&taken] (const juce::KeyPress& k) { ++taken; return k.getKeyCode() == juce::KeyPress::numberPad0; };
+    const KeyRouter badge (badgeOpen);
     check (badge.route (key (juce::KeyPress::numberPad0), true) && taken == 1 && ! badge.route (key (juce::KeyPress::numberPad0), false)
                && ! badge.route (key (juce::KeyPress::spaceKey), true) && taken == 1,
            "while the Divide badge is open the number pad's 0 is its digit (with Keys on); Space still goes to Cubase");
