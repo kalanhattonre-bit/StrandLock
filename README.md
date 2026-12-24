@@ -1,8 +1,451 @@
 # StrandLock
 
-The fourth plugin in Kalan Hatton's Lock suite (after GrainLock, CycleLock and PulseLock): a VST3 **instrument** for Cubase on Windows that plays any sample from a piano roll of "strands", each note with its own drawable lanes for pitch, volume, vibrato, tone, formant, hollowness and how the sample is played (travel, heads, grain, refresh).
+StrandLock is a VST3 instrument for Cubase on Windows. Drop in any sound, draw notes on its piano roll,
+and then draw on the notes themselves: each one has its own lines for pitch, volume, tone, dirt, left and
+right, and for how it moves through the sound. A single word becomes a melody, a drum loop a stutter that
+speeds up, a held chord from an old song a pad that stands still while its colour changes.
 
-**Status: being built.** Nothing to download yet. This README will explain downloading, installing and playing once the first build is ready.
+It is the fourth plugin in Kalan Hatton's Lock suite, after GrainLock, CycleLock and PulseLock.
 
-- `StrandLock-handoff/` holds the original build brief (`PROMPT.md`) and the earlier browser prototypes.
-- `prototype-v4/` is the current browser prototype: the behavioural spec for the plugin, with its own tests (`node prototype-v4/tests/run-all.js`).
+![The StrandLock window in its dark look: the mode buttons at the top, notes with coloured lines on the piano roll, and the sound's waveform at the bottom](docs/images/window-dark.png)
+
+**On this page:** [Download](#1-download) · [Install](#2-install-it) · [First sound](#3-your-first-sound-in-five-minutes) ·
+[The window](#4-the-window) · [Modes, mouse and keys](#5-the-modes-with-every-gesture-and-key) · [Tools](#6-tools-for-many-notes-at-once) ·
+[Sounds and engines](#7-sounds-and-engines) · [Shape](#8-the-shape-tab-envelope-drive-and-filter) · [Divide](#9-divide) ·
+[Patterns](#10-patterns-and-trigger-notes) · [Presets and kits](#11-presets-and-kits) · [Playing live](#12-playing-live-and-recording) ·
+[Quick Controls](#13-macros-and-quick-controls) · [Old saves](#14-saves-from-the-old-strandlock-page) · [Good to know](#15-good-to-know) ·
+[Problems](#16-something-wrong-tell-me)
+
+---
+
+## 1. Download
+
+**Easiest: the Releases page**
+
+1. Open <https://github.com/kalanhattonre-bit/StrandLock/releases>.
+2. Under the newest release, click the file named `StrandLock-v…-Windows-x64.zip`.
+   (If the page shows no releases yet, use the Actions tab below.)
+
+**Newest test build: the Actions tab** (you need to be signed in to GitHub)
+
+1. Open <https://github.com/kalanhattonre-bit/StrandLock/actions?query=branch%3Amain>.
+2. Click the top run that has a green tick.
+3. Scroll to **Artifacts** and click **StrandLock-VST3-Windows**.
+
+## 2. Install it
+
+1. Close Cubase.
+2. Right-click the downloaded zip and choose **Extract All…**.
+3. Inside is a folder called **`StrandLock.vst3`**. Copy that whole folder.
+4. Paste it into **`C:\Program Files\Common Files\VST3`**. Windows asks for permission; click **Continue**. If an older
+   `StrandLock.vst3` is there, replace it.
+5. Start Cubase. If StrandLock is not among the instruments, open **Studio → VST Plug-in Manager** and click
+   **Rescan All**. Its vendor name is **Kalan Hatton**.
+
+## 3. Your first sound in five minutes
+
+1. **Add an Instrument track** in Cubase and choose **StrandLock** as the instrument.
+2. **Press Play.** A new StrandLock opens with a short demo and a built-in sound, a saw wave that opens up. The
+   demo goes round and round in time with your song.
+3. **Play a key** on your MIDI keyboard. It plays the same sound, on top of the demo.
+4. **Drop in a sound of your own.** Drag a WAV, AIFF, FLAC, MP3 or OGG file from Windows Explorer onto the window, or
+   click **Browse...** at the lower left. StrandLock listens to it. For a song it offers the good parts as small
+   buttons above the waveform.
+5. **If it sounds out of tune,** look for a button such as **Use A2 as the root** above the waveform and click it. The *root* is
+   the note your sound has by itself. StrandLock has to know it to play in tune.
+6. **Make your own notes.** Click **Clear all** twice. Click **1 Build**, then double-click on the empty roll. That is a
+   note. Drag it, and pull the dot at its end to make it longer.
+7. **Draw on it.** Click **5 Tone** and double-click the orange line at the top of the note. That adds a point. Drag the point down:
+   the note gets darker there.
+
+You do not need notes on the Cubase track for this. StrandLock plays its own notes whenever Cubase plays. How to place them
+in a song is in [Patterns and trigger notes](#10-patterns-and-trigger-notes).
+
+**Undo** (the curved arrow at the top) takes back almost everything, one step at a time. So try things.
+
+## 4. The window
+
+From top to bottom:
+
+| Where | What is there |
+| --- | --- |
+| Top bar | **Rec**, **Undo** and **Redo**; **Light** or **Dark**; **Keys** (the computer keyboard, see section 5); the tempo Cubase sends; **GRID**, where notes land (1/4 to 1/32, or Free); **UI SCALE**, 75 % to 200 %. |
+| Mode buttons | **1 Build** for the notes, **2** to **9** and **0** for the lines on them. The small arrow on a button opens ready-made shapes for that line. |
+| Selection row | What is selected, **Select all**, **Duplicate**, **Delete** and **Clear all**; **Kits** and **Clip presets**; **Nodes**, **Freehand**, **Slide into...** and **Multi**. |
+| Tools and boxes | Only while a note is selected: **Shapes**, **Pattern**, **Random**, **Connect** and **Tools**, and boxes to type a note's start, length, pitch and velocity (how hard it is played). |
+| Tabs | **Sample**, **Shape**, **Macros**, **Note settings**, **Slides**, **Copy / Paste**, **Mod wheels**, **Sound**, **Diagnostics**. Click a tab to open it, and click it again (or **Hide**) to give the roll its room back. |
+| Pattern strip | 16 slots, each with a pattern of its own. |
+| Piano roll | Your notes. The keys at its left play the sound. |
+| Waveform strip | Your sound, with the part in use (the **Region**) marked by a bar along its top. |
+| Bottom line | Help. It says what the mouse does in this mode. **Try this** suggests something to try. |
+
+- **Rest the mouse on almost anything** to read what it does.
+- **A faded control does nothing at the moment.** Rest the mouse on it, and the bottom line says why. You can still set it.
+- Drag the lower right corner of the window to make it bigger. In a small window the pattern strip can hide while a tab is open.
+
+![The same window in its light look](docs/images/window-light.png)
+
+## 5. The modes, with every gesture and key
+
+The rule is simple. In **1 Build** the mouse changes the notes. In every other mode the notes are locked, and the mouse
+changes one kind of line on them. So you cannot move a note by accident while you draw.
+
+A line belongs to its note: move the note and the line goes along. It is made of *nodes*, the round points you drag.
+
+### Keys: on or off
+
+The **Keys** button in the top bar decides who gets your computer keyboard.
+
+- **Off:** every key goes to Cubase.
+- **On:** when you have clicked the StrandLock window, it takes the keys, and the shortcuts below work. The letters play notes, too.
+  **Space** always goes to Cubase, so it still starts and stops the song.
+
+Every shortcut also has a button, a menu line or a mouse gesture. You never need Keys.
+
+### In every mode
+
+| Do this | And this happens |
+| --- | --- |
+| Click a note | Selects it. |
+| Ctrl + click a note (or turn on **Multi** and click) | Adds it to the selection, or takes it out. |
+| Drag on empty space | Draws a box that selects the notes it touches. With Shift it adds them; with Ctrl it adds or takes out. |
+| Click empty space | Lets go of the selection. |
+| Right-click | A menu with what you can do there. |
+| Mouse wheel | Scrolls up and down. (In Build, over a selected note, it divides the note instead: section 9.) |
+| Shift + mouse wheel | Scrolls sideways. |
+| Ctrl + mouse wheel | Zooms in or out in time, around the mouse. |
+| **H−**, **H+**, **V−**, **V+** | Zoom in time, and make the rows lower or taller. |
+| Hold a key of the piano at the left | Plays that note. |
+
+| Key, while **Keys** is on | And this happens |
+| --- | --- |
+| 1 to 9, and 0 | Pick the mode. (On the number pad only 1 to 8 do. Its 0 stays free, because in Cubase it is Stop.) |
+| Ctrl + Z | Undo |
+| Ctrl + Shift + Z, or Ctrl + Y | Redo |
+| Ctrl + A | Select all |
+| Ctrl + D | Duplicate the selected notes, right after themselves |
+| Ctrl + C, Ctrl + V | Copy the **lines** of the selected note, and paste them onto every selected note. (To copy the notes, use the **Copy / Paste** tab.) |
+| Delete or Backspace | Delete the selected notes |
+| Esc | Let go of the selection |
+| B | **Slide into**: the next note you click is the one the selected note slides into (in Build and Pitch) |
+| N | Turns **Nodes** on or off (in the line modes) |
+| A S D F G H J K L ; | Play the white keys, from C3 up |
+| W E T Y U O P | Play the black keys |
+| Z, X | Move the playing keys down or up an octave |
+
+### 1 Build: the notes
+
+| Do this | And this happens |
+| --- | --- |
+| Double-click empty space | Makes a note, one beat long. Keep the button down and drag to set its length at once. |
+| Drag a note | Moves it, with every other selected note. |
+| Drag the dot at the start or the end of a selected note sideways | Changes where the note starts or ends. |
+| Drag one of those dots up or down | Bends that end of the note, by up to an octave. It goes in semitones; hold Shift to go in between. |
+| Shift + click a second note | The earlier note now *slides* into the later one, on one voice, like a singer. Do it again to remove the slide. |
+| Drag the filled diamonds ◆ on a slide | The one at its start sets how long the slide takes. The one in the middle bends it. |
+| Mouse wheel over a selected note | Shows how it would be cut into 2, 3, 4 ... pieces. Click to do it. (Section 9.) |
+| Right-click a note | **Slide into the next note I click**, **Remove slide links**, **Jump, no slide**, **Copy lanes**, **Paste lanes**, **Duplicate**, **Delete**, **Use as live template**. |
+| Right-click empty space | **New note here**, **Paste notes here**, and the menu for the selected notes. |
+
+*Use it for:* a bass line whose notes run into each other. Draw four notes, click the first, and Shift + click the second, the third and the
+fourth.
+
+### 2 to 9, and 0: the lines
+
+These gestures are the same in all of them.
+
+| Do this | And this happens |
+| --- | --- |
+| Double-click the line | Adds a node. |
+| Drag a node ● | Moves it. A small label shows the value: semitones, dB, Hz and so on. |
+| Double-click a node | Deletes it. (The first and the last one stay.) |
+| Drag a small hollow diamond ◇ up or down | Curves the line between two nodes. The diamond fills in. |
+| Double-click a filled diamond ◆ | Makes that piece straight again. |
+| **Freehand**, then drag across a note | Paints the line by hand. It turns into nodes when you let go. |
+| **Nodes**, then drag a box around nodes of the selected notes | Picks those nodes. Drag one of them and they all move. Shift adds nodes to the pick; Ctrl adds or takes out. |
+| The small arrow on the mode button | A menu for every selected note: shapes such as **Ramp up**, **Swell** and **Decay**, a repeating **Pattern**, a **Random** line. Rest the mouse on a shape to see it on the notes first. |
+| Right-click | The same shapes, and **Copy lanes**, **Paste lanes**, **Duplicate** and **Delete**. |
+| Click a node, then type in the **VALUE** box | Sets it exactly: `+3 st`, `-6 dB`, `2.4 kHz`, `L 40`. |
+
+What each one is for:
+
+| Mode | The line | Try it |
+| --- | --- | --- |
+| **2 Pitch** | Bends the note, up to 12 semitones up or down. Nodes go in semitones; hold Shift to go in between. The slide diamonds ◆ and Shift + click work here, too. | Start two semitones low and arrive on the note: a singer's scoop. |
+| **3 Volume** | How loud the note is, moment by moment. | Arrow, **Pattern settings…**, Square at 1/16: a held chord becomes a rhythm. |
+| **4 Vibrato** | How deep the pitch wobbles. Its speed is on the Sound tab. | **Ramp up**: the wobble grows towards the end of a long note. |
+| **5 Tone** | A filter, that is, how bright the note is. All the way up it is open. Its type is on the Shape tab. | A pattern of Squiggle: a wah that keeps time. |
+| **6 Formant** | The size of the "mouth", without changing the note. Up is smaller, down is bigger. | One long **Ramp down** with **Across** lit: a whole phrase goes from *aah* to *ooh*. |
+| **7 Hollow** | Thins the sound out until it is hollow, like a clarinet. | **Swell**: each note goes hollow in the middle and fills up again. |
+| **8 Sample** | How the note moves through your sound. Four lines, picked with **Travel**, **Heads**, **Grain** and **Refresh** (below). | Travel below the middle on one note: only that note plays backwards. |
+| **9 Drive** | Dirt. The bottom adds nothing, the top adds 24 dB on top of the Drive knob on the Shape tab. | **Decay** on every note of a bass: each one starts dirty and cleans up. Or drive only the last note of a phrase. |
+| **0 Pan** | Left and right. The middle is the centre, up is right, down is left. Nodes hold on to the centre; hold Shift to let them go free. | Cut a note into 16, then **Random**: the pieces jump from side to side. |
+
+![Mode 9, Drive: red lines on four notes. One is curved by hand, one falls away, one goes up and down, and one is clean](docs/images/lane-drive.png)
+
+**The four lines of 8 Sample.** A *head* is a playhead: the spot in your sound that is being read. The numbered lines moving
+on the waveform are the heads.
+
+- **Travel:** above the middle line the sound plays forwards, below it backwards, and on the line it stands still. Nodes hold on
+  to normal speed and to stopped; hold Shift to let them go free.
+- **Heads:** from 1 to 8 heads at once. More heads make the sound thicker, not louder.
+- **Grain:** longer or shorter *grains*, the small slices the sound is made of. It does nothing in the Tape engine.
+- **Refresh:** how often a grain takes fresh sound. It works once **Refresh** on the Sample tab is **Free** or **Synced**.
+
+### On the waveform
+
+| Do this | And this happens |
+| --- | --- |
+| Drag across it | Makes a new Region: the part of the sound that plays. |
+| Drag an edge of the Region, or the bar along its top | Moves that edge, or the whole Region. |
+| Hold the mouse button down | You hear the sound from there. (Outside the Region you hear the file as it was recorded.) |
+| Click briefly inside the Region, with notes selected | Those notes now start at that spot. |
+| Mouse wheel; Shift + mouse wheel | Zooms; moves sideways. **Show all** shows the whole file. |
+
+### Knobs
+
+- **Drag up or down.** **Double-click** puts the normal value back.
+- **For fine steps, hold Shift** on the knobs of the **Sample** and **Shape** tabs. **Hold Ctrl** on the others: those on the Macros and Sound
+  tabs, and Region start, Region end and Loop fade on the Sample tab.
+- On the Sample and Shape tabs you can also click the number under most knobs and type.
+
+## 6. Tools for many notes at once
+
+Select some notes and this row appears. **LANE** says which line it changes.
+
+| Button | What it does |
+| --- | --- |
+| **Shapes** | One-click lines: Ramp up, Ramp down, Swell, Dip, Decay, Reset and more. **Each note** puts the whole shape on every note. **Across** stretches one shape over all of them. |
+| **Pattern** | A shape that repeats in time with the song, from 1 bar down to 1/64, with triplets and dotted values. It rides on top of what you drew. |
+| **Random** | Movement by chance that still lands on the beat. It stays the same every time you play, until you click **Re-roll**. |
+| **Turn into nodes** | Makes a pattern or a random into ordinary nodes that you can move by hand. |
+| **Connect** | Joins notes with slides: to the nearest note, the furthest, or by chance. |
+| **Tools** | **Walk** (a value that goes from the first note to the last), **Chop** (repeats at a note value), **Divide** (section 9), **Reverse**, **Flip**, **More** and **Less** for the lines, **Select similar**, **Humanize** (small human errors), **Strum** and **Legato** (each note reaches the next one). |
+
+*Use it for:* a sampled word walked through a melody. Load the word, draw eight notes, then **Tools → Walk** with
+**Start in the sound**. Each note starts a little further into the word, so the melody says it.
+
+The **Slides** tab makes touching notes, or all notes, slide by themselves. **Note settings** gives single notes an engine, a motion or a
+start of their own.
+
+## 7. Sounds and engines
+
+**The Sample tab** says how your sound is played. The *engine* matters most:
+
+| Engine | Good for | What it does |
+| --- | --- | --- |
+| **Tape** | Drums, loops, anything with punch | Speed and pitch go together, as on a tape machine. Lower is slower. |
+| **Voice** | One voice or one instrument | Stays in tune and keeps its character while you slow it down, stop it or play it backwards. |
+| **Cloud** | Chords, whole songs, noise | Builds the sound from many small grains. With **Lock** on, anything plays in tune, even noise. |
+
+When another engine suits a sound better, StrandLock says so with a button such as **Try Cloud**.
+
+**Motion** is where the heads go: **Forward**, **Backward**, **Bounce** (they turn round at the edges), **Mirror** (every other head goes
+the other way), **Freeze** (they stand still) and **Scatter** (they jump to a new spot in time with the song).
+
+*Make a Freeze pad:* load a record or a voice, choose **Cloud** and **Freeze**, set **Heads** to 4 and turn **Spray** up a little. Select one note
+and click a spot on the waveform. The note holds that one moment for as long as you like. Give each note of a chord its own spot.
+
+**Recipes** are eight ready-made settings, such as **Frozen choir** and **Stutter 1/16**. **Dice** rolls new settings that make musical
+sense; the small pins keep what you like. **Preview** plays your notes while Cubase is stopped.
+
+**The Sound tab** has the root, the key and scale, **Scale lock** (new and moved notes land on the scale), the vibrato's speed, how far the
+pitch wheel bends, how many voices can sound (up to 32) and the output level. **Detect pitch & key** listens to your file and sets the
+root and the key.
+
+**Does the sound travel with your project?** Yes, while **Keep the sound in the project** is on (Sound tab). It is on unless you turn it off.
+
+- Up to 20 MB, the file goes into the Cubase project without asking.
+- From 20 to 50 MB, StrandLock asks you once.
+- Above 50 MB, it keeps the Region and up to one second on either side.
+
+If a sound is missing later, StrandLock says so at the top, with **Locate sample...**.
+
+## 8. The Shape tab: envelope, Drive and filter
+
+![The Shape tab: a picture of the envelope with Attack, Decay, Sustain and Release, then the Drive characters and knobs, then the filter](docs/images/shape-tab.png)
+
+These settings hold for every note. The Volume, Drive and Tone lines work on top of them.
+
+| Control | What it does |
+| --- | --- |
+| Attack | How long a note takes to reach full level. |
+| Decay, Sustain | After that it falls, in the Decay time, to the Sustain level. With Sustain at 100 % there is no fall. |
+| Release | How long the sound rings on after the note ends, up to 20 seconds. |
+| Drive Character | **Soft** is warm. **Tape** is thick, with softer highs. **Harmonic** adds new overtones. **Hard** is loud and bright. **Fold** is metallic and wild. |
+| Drive | How hard the sound is pushed. At 0 only notes with a Drive line are driven. |
+| Harmonics | For Harmonic only. Left is warm, like an octave on top. Right is hollow and buzzy. |
+| Mix | How much of the driven sound you hear. Below 100 % some of the clean sound comes with it. |
+| Auto Gain | Keeps the loudness about the same, so you judge the colour and not the volume. |
+| Quality | How cleanly Drive is worked out. **4x** is the cleanest and uses the most computer power. **2x** is fine for most sounds. |
+| Filter Type | What the Tone lines move. **Low-pass** keeps the lows, **Band-pass** the middle, **High-pass** the highs. |
+| Resonance | A peak where the filter cuts: a little adds bite, a lot whistles. |
+
+- **Resonance does nothing?** A Tone line that is all the way up leaves the filter fully open. Draw the lines lower in **5 Tone**.
+- *A pluck from any sound:* Attack 1 ms, Decay about 150 ms, Sustain 0 %.
+- *A pad:* Attack about 1 second and Release about 4 seconds.
+
+## 9. Divide
+
+Divide cuts a note into equal pieces, from 2 to 128.
+
+1. In **1 Build**, click a note, keep the mouse on it and turn the wheel up. A small badge counts: ÷2, ÷3, ÷4. Thin lines show the cuts.
+2. Hold **Shift** while you turn for bigger steps: 2, 3, 4, 6, 8, 12, 16, up to 128.
+3. **Click** the note to cut it. If you move the mouse off the note instead, nothing happens.
+
+You can also double-click the number on the badge and type one, or just type it while **Keys** is on (**Enter** cuts, **Esc** stops). Or use
+**Tools → Divide…**.
+
+**Slice** cuts the note's lines along with it, so together the pieces still draw the same curve. **Repeat** gives every piece the
+whole curve, squeezed.
+
+*What it is for:*
+
+- **Rolls and ratchets.** Cut the last beat of a hi-hat or a vocal into 6, 8 or 12.
+- **A rise.** Draw a Pitch line that goes up over two beats, cut by 16 with **Slice**, and you have a stutter that climbs.
+- **A buzz.** Cut a one-beat note into 64 or 128, and the cuts come so fast that you hear a buzz and not a rhythm.
+- **A gate that dances.** Cut by 16, then **0 Pan** and **Random**.
+
+## 10. Patterns and trigger notes
+
+You make phrases inside StrandLock and arrange them in Cubase, each with a single note.
+
+**16 patterns.** The strip above the roll has 16 slots. Click one to work in it. Right-click it to rename, duplicate, copy, paste or clear
+it. All patterns share the sound and its settings.
+
+**PLAY** has two positions:
+
+- **Follow song** (as it starts): the pattern you see plays along whenever Cubase plays, round and round. Notes on the Cubase track play the sound.
+- **Triggered:** the 16 lowest notes start the patterns. **C-2** plays pattern 1, **C#-2** pattern 2, and so on up to **D#-1**. Each plays for
+  as long as its note. All higher notes play the sound, as before.
+
+**To arrange a song:**
+
+1. Set **PLAY** to **Triggered**.
+2. Draw a note C-2 on the Cubase track, as long as you want pattern 1 to play. Then C#-2 for pattern 2, and so on.
+3. Move, copy and stretch these notes in Cubase as you like. Change a pattern once, and it changes everywhere in the song.
+
+- One pattern plays at a time. A new trigger note takes over from the one before.
+- A pattern that is shorter than its trigger note goes round again. How hard the note is played makes no difference.
+- Do you need those low keys? Choose another place in **TRIGGER NOTES FROM**.
+- **START** decides where a pattern begins. **From the note:** at its own bar 1. **Locked to the song:** in step with the bars of the song, as
+  if it had been running all along.
+- **To press Play in the middle of a long trigger note,** Cubase has to send that note again. In Cubase, look under
+  **Edit → Preferences → MIDI → Chase Events**, and see that **Note** is ticked. If a pattern still waits, start a little before its
+  trigger note.
+- **The six small dots on a slot** are a handle. You can try to drag it onto a track, to get the trigger note at the right length. If
+  Cubase does not take it, draw the note yourself. The result is the same.
+
+## 11. Presets and kits
+
+| Menu | What it holds | What stays as it is |
+| --- | --- | --- |
+| **Sound presets** (on the waveform strip) | A sound, its engine, and the Sample, Shape and macro settings | Your notes and lines |
+| **Clip presets** (above the roll) | Notes with their lines | Your sound |
+| **Kits** (above the roll) | Everything: the sound, every setting and all 16 patterns | Nothing. A kit replaces the whole instrument. **Undo** brings it back. |
+
+Each menu ends with a line to save your own. A sound preset or a kit that you save carries its sound inside, so it still plays when the file has
+moved, or on another computer. (Choose **Link only** for a small file that only remembers where the sound is. For a sound of 20 to 50 MB,
+StrandLock asks how much of it to keep. Above that it keeps the Region.) They are ordinary files in `Documents\StrandLock\Presets`.
+
+## 12. Playing live, and recording
+
+**Mod wheels and knobs.** On the **Mod wheels** tab there are two wheels, **Mod 1** and **Mod 2**. Mod 1 starts as your keyboard's
+mod wheel, on Vibrato. For each one you choose which line it moves: Volume, Tone, Drive, Pan, Travel and so on.
+
+- **MIDI Learn:** click **Learn CC** and move a wheel, knob or fader on your keyboard. From then on it is that one.
+- The wheels move only the keys you play. The notes on the roll keep their lines.
+- **Let go** gives the line back, until you move the wheel again.
+
+**Live template.** Draw one good note, select it and click **Use as live template**. Now every key you play follows the lines of that note.
+
+**Recording what you play:**
+
+1. Click **Rec** at the top. It turns red.
+2. Press Play in Cubase and play. Notes, pitch wheel, mod wheels and sustain pedal all become notes and lines on the roll.
+3. Click **Rec** again to stop recording.
+
+- Set **GRID** to Free to keep your own timing. Any other setting moves the starts onto the grid.
+- When the pattern comes round, new notes are added to the ones already there. Each time round is one Undo step.
+- This is StrandLock's own **Rec**, not the record button in Cubase.
+
+**Keys that answer late.** StrandLock itself adds no delay. But Cubase works a little ahead of time on tracks you are not playing on. That is called
+*ASIO-Guard*. Click the track's record or monitor button while you play, and Cubase handles it live. If it is still late, make the buffer smaller
+(**Studio → Studio Setup**, your audio driver, **Control Panel**).
+
+## 13. Macros and Quick Controls
+
+The **Macros** tab has eight big knobs: **Speed, Spread, Heads, Refresh, Grain, Spray, Tone** and **Formant**. In the middle they change nothing. Turn one,
+and every note changes at once. They are made for automation and for the knobs on your keyboard.
+
+Cubase's **Quick Controls** are eight knobs per track. Open them in the track's Inspector. If you see the eight names there already, you are done.
+If not, set them once: click an empty Quick Control, find StrandLock's parameters in the list, and pick the macros one after another. If Cubase offers to
+save Quick Controls as a default, you need to do it only that one time.
+
+## 14. Saves from the old StrandLock page
+
+Did you make something in the old StrandLock page, the prototype that runs in a browser? You can bring it over.
+
+1. Open that page in the same browser as before and press **F12**. A panel opens. Click **Console** in it.
+2. Type this and press Enter: `copy(localStorage.getItem('strandlock_v4'))`
+   (For the older third version: `copy(localStorage.getItem('strandlock_v3'))`)
+3. In StrandLock, open the **Sound** tab, scroll down and click **Paste prototype save**.
+
+You can also save that text as a `.json` file and drop it on the window. The notes and settings come in as one Undo step. If you used a sound file of
+your own there, StrandLock asks you to load it again.
+
+## 15. Good to know
+
+- **A new pattern is 4 bars long.** This version has no box to change the length. A clip preset brings its own (Pluck Decay, for example, is 2 bars).
+- **Exports.** With a long Release, notes ring on past their end. Put the right locator in Cubase after the last note has died away, or the export
+  may cut it off.
+- **Long files.** One sound can be 10 minutes long. For a longer song you choose which 10 minutes to load.
+- **Pressing Play inside a very long note.** Such a note may come in up to about a third of a second late. StrandLock works out where the sound should be
+  in small steps, so that Cubase does not crackle.
+- **Very thick sounds.** Many long grains with many heads can be too much work. Then StrandLock plays fewer heads on some notes instead of
+  overloading Cubase. You notice it first at a sample rate of 96 kHz.
+- **Lock with a long Release.** In Cloud with Lock, a note with 8 heads and long grains needs all of that power for itself. The tail of the note before it
+  then ends early.
+- **Very many notes.** All patterns together hold up to 4,096 notes. Close to that, dragging notes gets slow.
+- **Crackles?** Set Drive's **Quality** to 2x, use fewer **Heads**, turn **Voices** down on the Sound tab, or make the buffer in Cubase bigger.
+- **Preview is silent?** Cubase may have paused StrandLock. Turn off **Studio → Studio Setup → VST Plug-ins → Suspend VST 3 plug-in
+  processing when no audio signals are received**.
+
+## 16. Something wrong? Tell me
+
+Open the **Diagnostics** tab in StrandLock and click **Copy report**. That copies a text with StrandLock's version, your sample rate, your
+buffer size and more. Then open an issue at <https://github.com/kalanhattonre-bit/StrandLock/issues/new>, read the report through, paste it, and add:
+
+- your **Cubase version** (Help → About Cubase),
+- your **sample rate** and **buffer size** (Studio → Studio Setup → Audio System), if you could not copy the report,
+- **the sound you used**: a built-in one, or what kind of file it was,
+- **what you did, what you heard, and what you expected to hear.**
+
+**Careful:** everybody can read an issue, and everybody can hear a sound you attach to it. Do not attach a sound or a kit that is private or that
+belongs to somebody else. A kit has the sound inside. Describe it instead, or see whether a built-in sound does the same.
+
+---
+
+## Licences and credits
+
+- StrandLock is made by Kalan Hatton.
+- It is built with [JUCE](https://juce.com). JUCE has its own licence terms (a free open-source AGPLv3 option and commercial licences).
+  **Check JUCE's licence before you share or sell builds of this plugin.**
+- VST and Cubase are registered trademarks of Steinberg Media Technologies GmbH.
+
+## For developers
+
+Builds need CMake 3.22+ and a C++20 compiler. JUCE 8.0.15 is fetched automatically.
+
+```bash
+cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
+cmake --build build --config Release
+build/StrandLockTests_artefacts/Release/StrandLockTests
+```
+
+- `docs/PLUGIN-PLAN.md` is the design. `docs/NOTES-*.md` say how each part was built, and why.
+- `prototype-v4/` is the browser prototype. The plugin's sound and rules are checked against it, with the numbers in `Tests/fixtures`
+  (`node tools/make-fixtures.js --check`). Its own tests run with `node prototype-v4/tests/run-all.js`.
+- `StrandLock-handoff/` is the first brief.
+- CI (`.github/workflows/build.yml`) builds on Windows and Linux, runs the tests, checks that the audio thread never allocates memory, runs
+  pluginval at strictness 10, and draws pictures of the whole window. The pictures on this page come from there.

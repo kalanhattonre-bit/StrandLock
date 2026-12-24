@@ -17,6 +17,84 @@ steps are in **M8.5: patterns and Divide**. The M8.6 build is about the shape an
 a filter with resonance: its steps are in **M8.6: shaping** at the end. Please go through them and send back your answers and the text from the
 **Copy report** button.
 
+## Before the release: 20 minutes
+
+These 15 steps are the ones that decide something. If you have only 20 minutes, do these. The longer lists for each part of StrandLock are
+below; they can wait. Each step ends with one question. **Yes** or **no** is enough. When the answer is not the good one, write a few words
+about what you heard or saw.
+
+Have ready: the newest build (**Getting the test build**, right below), an older project with StrandLock in it, a sound file of your own,
+and your MIDI keyboard. Work through the steps in one project from step 2 on; some steps use what the step before made.
+
+1. **An older project (2 minutes).** Open a project that you made with an earlier build and press Play. *Listen for:* the sound you
+   remember. (Short pieces made with **Chop** end a little sooner than in the M8 build. That is on purpose.)
+   **Does it sound as it did? Yes / No**
+
+2. **A new one, with your sound (1 minute).** Make a new project, add StrandLock to an Instrument track and press Play: you hear the demo.
+   Then drag your own sound file from Windows Explorer onto the window, and play a few keys. If a button such as **Use A2 as the root**
+   shows above the waveform, click it. *Listen for:* your sound, in tune, and no clicks.
+   **Did it load and play as you wanted? Yes / No**
+
+3. **Quick Controls (1 minute).** Open the track's **Quick Controls** in the Inspector. *Look for:* the names Speed, Spread, Heads, Refresh, Grain, Spray,
+   Tone and Formant. Turn the first one: does **SPEED** on the **Macros** tab move?
+   **Were the eight names there by themselves? Yes / No**
+
+4. **Shape: the envelope (2 minutes).** On the waveform strip choose the built-in sound **Evolving pad** and open the **Shape** tab. Set **ATTACK** to about 1 s
+   and **RELEASE** to about 4 s. Hold a chord, then let go. Then set **ATTACK** to 1 ms, **DECAY** to 150 ms and **SUSTAIN** to 0% and play again.
+   *Listen for:* first a pad that comes in slowly and rings on, then a short pluck. No clicks, no jumps.
+   **Does it do both? Yes / No**
+
+5. **Shape: Drive (2 minutes).** Double-click **ATTACK**, **DECAY**, **SUSTAIN** and **RELEASE** to put them back. Choose the sound **Beat loop** and hold C3. Turn
+   **DRIVE** slowly up to 12 dB, then click through **Soft**, **Tape**, **Harmonic**, **Hard** and **Fold**. Leave **Auto Gain** on. *Listen for:* five different
+   colours at about the same loudness.
+   **Can you use at least three of them? Yes / No**
+
+6. **Shape: the filter (1 minute).** Put **DRIVE** back to 0 and choose the sound **Saw**. Click **1 Build**, click a long note, then choose **5 Tone**, and
+   on its small arrow **Ramp down**. Turn **RESONANCE** up to 60% and press Play. *Listen for:* a sweep that goes down with a clear edge.
+   **Is it musical at 60%, and not painfully loud? Yes / No**
+
+7. **Drive and Pan on single notes (1 minute).** Select one note of the phrase and choose **9 Drive**, its arrow, **Decay**. Then select a long note in
+   **1 Build**, turn the mouse wheel over it to ÷16 and click. Choose **0 Pan**, open **Random** in the row
+   above the tabs and click **Apply**. Press Play with headphones on.
+   *Listen for:* one note that starts dirty, and pieces that jump from side to side.
+   **Do you hear what the lines show? Yes / No**
+
+8. **Three trigger notes (2 minutes).** Slot 1 has a phrase now. Click slot 2 and draw a few other notes. Set **PLAY** to **Triggered**. On the Cubase
+   track draw C-2 for four bars, C#-2 for four bars, and C-2 again for eight bars. Press Play from bar 1. *Listen for:* pattern 1, pattern 2,
+   then pattern 1 twice, with clean changes.
+   **Does it follow the notes? Yes / No**
+
+9. **Play in the middle of a trigger note (1 minute).** Set **START** to **Locked to the song**. In Cubase, look under **Edit > Preferences > MIDI > Chase
+   Events** and see that **Note** is ticked. Put the cursor in the middle of the last, long C-2 and press Play. *Listen for:* the pattern,
+   at once and in step with the song.
+   **Does it play from there? Yes / No**
+
+10. **Drag a slot onto the track (1 minute).** Take slot 1 by its six small dots and drag it to an empty spot on the StrandLock track in Cubase.
+    *Look for:* a new part with one note, C-2, as long as the pattern.
+    **Did Cubase take it? Yes / No**
+
+11. **The length of a pattern (no work, a decision).** A new pattern is always 4 bars. This version has no box to change that; only a clip preset or an
+    old save brings another length.
+    **Can the release go out like that? Yes / No**
+
+12. **Save and reopen (1 minute).** Load your own sound again with **Browse...**. Save the project, close it and open it again. Press Play. *Look for:* your
+    sound, both patterns, the lines on the notes, and the **Shape** tab as you left it.
+    **Is everything there, and does it sound the same? Yes / No**
+
+13. **Export (2 minutes).** Set **RELEASE** to 4 s. Put the locators around the trigger notes, with the right one two bars after the end, and export with
+    **File > Export > Audio Mixdown**. Put the file on an audio track and listen. *Listen for:* the same music as in the project, and a last
+    note that rings out to the end.
+    **Is the export right? Yes / No**
+
+14. **How hard your computer works (2 minutes).** Work at the buffer size you always use, and write it down. On the **Shape** tab set **DRIVE** to 12 dB and **QUALITY**
+    to **2x**. Play the song and hold a chord of four keys on top, with **Studio > Audio Performance** open. *Look for:* how high the meter goes
+    (write that down, too). *Listen for:* crackles.
+    **Did it play without a crackle? Yes / No**
+
+15. **Your verdict (1 minute).** Open the **Diagnostics** tab, press **Copy report** and paste the text into your reply, with your 14 answers.
+    **May this build become version 1.0? Yes / No** (After 1.0 the list of knobs that Cubase sees can still grow, but the knobs that
+    are there keep their names and ranges for good.)
+
 ## Getting the test build
 
 1. Open https://github.com/kalanhattonre-bit/StrandLock/actions?query=branch%3Amain (you need to be signed in
@@ -556,14 +634,7 @@ What is new, and where it is:
    sound: one for each head of each note, with an arrow for its way. On **Cloud**, dots show the grains. Do they move
    in time with what you hear? Set **HEADS** to 3 and **MOTION** to **↔ Mirror**: do you see heads going both ways?
 
-4. **Clicking the waveform to set where notes start.** Select three notes. Click once (a short click) on the waveform
-   inside the Region. A message says something like "Start set for 3 notes at 40% of the Region", and small markers
-   show the spot on the strip. Press Play: do those three notes now start at that spot? Hold the mouse down on the
-   waveform inside the Region instead: you hear that spot while you hold. (Outside the Region, holding the mouse plays
-   nothing in this build. The prototype plays the file itself there; that part is not built yet.) A click outside the
-   Region changes nothing and says why.
-
-5. **Every control on the Sample tab.** Let the clip play (or hold a note) and try each control on **Tape**, on
+4. **Every control on the Sample tab.** Let the clip play (or hold a note) and try each control on **Tape**, on
    **Voice**, on **Cloud**, and on **Cloud** with **Lock** on. Clicking **Lock** while the engine is Tape or Voice
    switches to Cloud with Lock (a message says so). For the knobs: drag up or down (hold Shift for fine steps),
    double-click to put the default back, or click the value under the knob and type one (for example, with Lock on,
@@ -574,7 +645,7 @@ What is new, and where it is:
    press Ctrl+Z and Ctrl+D: nothing happens on the roll while the box is open (as in the inspector's boxes, M4 step
    10). After Enter they work again.
 
-6. **What the faded controls mean.** On the default settings (**Voice**, **HEADS** at 1, **REFRESH** on **Smooth**,
+5. **What the faded controls mean.** On the default settings (**Voice**, **HEADS** at 1, **REFRESH** on **Smooth**,
    **▶ Forward**) several controls are faded: **SPREAD** and **HEAD TUNE** (one head), **SPRAY** (Voice), **REFRESH
    TIME**, **SKIP**, **EVERY** and **Lock to the beat** (Smooth), **JUMP EVERY** (not Scatter), **Lock** (Cloud only) and
    **↻ Re-roll** (nothing random is in use). Hold the mouse over
@@ -582,30 +653,30 @@ What is new, and where it is:
    2): it comes back. On **Tape**, **GRAIN** shows a dash and **❄ Freeze** is faded. Is every faded control really
    doing nothing, and every bright one doing something?
 
-7. **The Macros tab.** Open **Macros**. Let the clip play and turn each macro knob: every note changes at once, and
+6. **The Macros tab.** Open **Macros**. Let the clip play and turn each macro knob: every note changes at once, and
    the text under the knob says what it does now (for example "2x faster"). **Centre all** puts them back. Then turn
    each of the **WHOLE-CLIP OFFSETS**: they add to every note's Volume, Vibrato, Tone, Formant or Hollow line. **Reset
    all** puts them back. In Cubase, are Quick Controls 1 to 8 still the eight macros?
 
-8. **Recipes.** Back on the **Sample** tab, hold the mouse over **4 Tape scratch** without clicking: dashed lines on
+7. **Recipes.** Back on the **Sample** tab, hold the mouse over **4 Tape scratch** without clicking: dashed lines on
    the roll show what it would do to the notes, and the hint bar says what it does. Click it: the Sample tab changes,
    and the notes' Travel lines get a pattern. Try all eight, first with no note selected, then with a few notes
    selected (the part that changes lines then touches only those). Click **Undo** after each: does one click undo the
    whole recipe? Do the eight sound different?
 
-9. **Dice and pins.** Click **Dice** a few times: each roll sets new Sample settings, and a message says what it
+8. **Dice and pins.** Click **Dice** a few times: each roll sets new Sample settings, and a message says what it
    rolled. **Undo** steps back. Click the small pin next to **ENGINE**: it turns purple and the text after **Dice**
    says "Pinned: Engine". Roll again: does the engine stay? Pin two or three more settings and roll. **Unpin all**
    lets them all go. Pin something again, then close the StrandLock window and open it, and open another project with
    StrandLock: are your pins still there? (They are yours, not the project's.)
 
-10. **Note settings and "mixed".** Select a note and open **Note settings**. Give it its own **ENGINE** (for example
+9. **Note settings and "mixed".** Select a note and open **Note settings**. Give it its own **ENGINE** (for example
     **Tape**) or **MOTION**: a dot appears at the note's start on the roll, and that note plays its own setting while
     the others follow the Sample tab. Select a few notes with different settings: the groups where they differ show a
     small **mixed** tag and no button lit. **Follow** puts a setting back on the Sample tab's, and **Follow the Sample
     tab for all** does that for every setting. Click **Undo** after each: one step?
 
-11. **Preview with Cubase stopped.** Stop Cubase. On the **Sample** tab click **Preview** (at the end of the first
+10. **Preview with Cubase stopped.** Stop Cubase. On the **Sample** tab click **Preview** (at the end of the first
     row, or on the line under it). StrandLock plays its own clip at Cubase's tempo from where Cubase's cursor is, and
     the button now says **Stop preview**. Click in Cubase's ruler to move the cursor: does Preview jump there? Turn a
     knob while it plays: do you hear it? Press Play in Cubase: Preview stops, and a message says "Cubase is playing,
@@ -616,13 +687,13 @@ What is new, and where it is:
     StrandLock, a box at the top of the Sample tab says so within a second and names that option. What happens on
     your computer with the option on, and with it off?
 
-12. **Play it back.** Make a short phrase with a recipe, a Dice roll, a note with its own settings and a Start set on
+11. **Play it back.** Make a short phrase with a recipe, a Dice roll, a note with its own settings and a Start set on
     the waveform. Press Play in Cubase. Does it play what you see, the same on every loop?
 
-13. **Save and reopen.** Save the project, close it and open it again. Are the Sample tab, the Macros tab, the notes'
+12. **Save and reopen.** Save the project, close it and open it again. Are the Sample tab, the Macros tab, the notes'
     own settings and their Starts as you left them?
 
-14. **Copy report.** Open the **Diagnostics** tab and press **Copy report**. Paste the text into your reply.
+13. **Copy report.** Open the **Diagnostics** tab and press **Copy report**. Paste the text into your reply.
 
 ## M7: long songs
 
@@ -718,8 +789,7 @@ What is new, and where it is:
 9. **Hold the mouse on the waveform outside the Region.** Hold the mouse down on the waveform outside the orange box:
    you now hear the song itself from that spot, as recorded, until you let go, and a line moves along the waveform
    while it plays. The small box near the top right says the time and "outside the Region: the file as recorded".
-   (This replaces what M6 step 4 said: before this build nothing played there.) Inside the Region it is as before:
-   a note at the root from that spot. Does it start quickly and stop cleanly, with no click?
+   Inside the Region it is as before: a note at the root from that spot. Does it start quickly and stop cleanly, with no click?
 
 10. **Play it back.** Make a short phrase on a part of your song, with notes that move through it (**8 Sample** on the
     mode bar, then their **Travel** lines). Press Play in Cubase. Does it play what you see, the same on every loop?

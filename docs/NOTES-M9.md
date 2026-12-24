@@ -1,0 +1,148 @@
+# NOTES-M9: the release
+
+One section per part (R1 to R4, then Fix). Each part keeps its Progress list current. The decisions are in plan 7.13.
+
+## R2: the README, the short test and the release notes
+
+Branch `m9-readme`. No code is changed here, so no sound and no test changes.
+
+### Progress
+
+- Done: `README.md`; `docs/release-notes/v1.0.0.md`; `docs/CUBASE-CHECKLIST.md`'s first section "Before the release: 20 minutes" (15 steps) and M6's old step 4
+  taken out; the table below.
+- Pictures: `docs/images/` holds four of CI's own snapshots (see below).
+- In progress: written against branch `m86-lanes`, because S3 and S4 are not on main yet; the line numbers are that branch's. Next: when "M8.6 S4" is on main, run the table and the pictures again, check the lines about Drive, Pan, modes 9 and 0, then merge.
+
+### What the architect should know
+
+- **There is no box for the length of a pattern.** The prototype has one (Bars, 1 to 32; `prototype-v4/src/shell.html:233`). In the plugin nothing in `Source/ui`
+  sets `Clip::bars` or `Clip::loop`: a new pattern is always 4 bars and always goes round, and only a clip preset or an old save brings another length. Two
+  toasts even say "add bars first" (`RollGestures.cpp`). The README says it as it is, and step 11 of the short test asks Kalan. If a box is
+  added, four texts change: README section 15, the first of "What to know" in the release notes, step 11, and this line.
+- **NOTES-M8.5's README list says a pattern "plays once when its loop is off".** That switch has no control either, so the README leaves it out.
+- **The light theme's lines (plan 7.13, decision 10) are already dark enough.** NOTES-M2, R2-4, gives 2.53 to 2.92:1, but those were the colours before
+  M2's fixes. Today's are #d86700 (playhead), #c37500 (Tone) and #a68234 (Sample). Measured on the ground each stands on: 3.47:1 on the light rows
+  (#fbfbfd), 3.14:1 on the darker rows (#eef0f5) and 3.01:1 on the strip (#e8ebf6), and `test_theme.cpp` gates it. What is still under 3:1: these three on
+  the rows of the key's root (#ece5fb, 2.93) and outside the bars (#e3e6ee, 2.87); Hollow (#0fa0c2) at 2.70 and Pitch (#0b9e74) at 2.99 on the darker rows.
+  Nobody has asked for those two; it is the architect's choice.
+- **A report can hold folder names.** Copy report writes Cubase's path, so the README asks people to read the text before they paste it.
+- **What the README does not count.** It names no number of built-in presets, so R3's new ones do not make it wrong. It names Pluck Decay (2 bars).
+- **What only Cubase can tell** (Quick Controls, Chase Events, dragging a slot) is worded so that it holds either way. ASIO-Guard's behaviour on a
+  record-enabled track, the menu names of Cubase and the Stop key of the number pad are Cubase's, not ours: no line of code proves them.
+
+### The pictures
+
+For now from run 51524206338 (branch `m86-lanes`, not green), to be replaced: `window-dark.png` is `strandlock_dark_100.png`, `window-light.png` is `strandlock_light_100.png`, `lane-drive.png` is `m86_drive_dark.png`, `shape-tab.png` is `m86_shape_used_dark.png`. All are under 125 KB.
+
+They still say "Test build" at the top right. R4 may take them again from the candidate's run: the same four file names, from the same snapshots.
+
+### Decisions
+
+- **M6's step 4 is gone, and the steps after it have moved up by one** (5 to 14 are 4 to 13 now). M7's step 9 had a sentence about it, which went too.
+- **"Lines" and not "lanes".** The README calls a lane a line, because that is what one sees. The words on the buttons (Copy lanes) stay as they are.
+- **Three rules for fine steps** are told as two: Shift on the Sample and Shape tabs; Ctrl on Macros, Sound and the three Region knobs.
+
+### Every statement of the README, and what proves it
+
+The numbers are the README's sections. The places are files of this commit. A file without a folder at its start is under `Source/`.
+
+| Section | Statement | Where |
+|---|---|---|
+| 1-2 | The artifact is StrandLock-VST3-Windows; the release zip is StrandLock-<tag>-Windows-x64.zip | `.github/workflows/build.yml:128`, `.github/workflows/build.yml:135` |
+| 1-2 | VST3, an instrument, vendor Kalan Hatton | `CMakeLists.txt:91`, `CMakeLists.txt:94`, `CMakeLists.txt:86` |
+| 3 | A new StrandLock opens on the Strand Demo and the saw that opens up | `PluginProcessor.cpp:36`, `sounds/StarterSounds.h:46` |
+| 3 | A dropped file loads as the sound; WAV, AIFF, FLAC, MP3, OGG | `PluginEditor.cpp:227`, `doc/SampleManager.cpp:379`, `CMakeLists.txt:66`, `CMakeLists.txt:67`, `CMakeLists.txt:68` |
+| 3 | Browse...; suggested parts and "Use A2 as the root" above the waveform | `ui/strip/WaveStrip.cpp:74`, `ui/strip/PartChips.cpp:187`, `ui/strip/PartChips.cpp:19` |
+| 3 | Clear all asks for a second click | `ui/MainView.cpp:320` |
+| 3 | A Tone line starts at the top, so the note is open | `core/Lanes.h:39` |
+| 3 | Undo keeps 200 steps | `model/History.h:22` |
+| 4 | Rec, Undo, Redo, Light/Dark, Keys, Grid 1/4 to 1/32 or Free, UI Scale 75 to 200 | `ui/MainView.cpp:234`, `ui/MainView.cpp:54`, `ui/MainView.cpp:51`, `ui/MainView.cpp:276` |
+| 4 | The arrow on a mode button: shapes, patterns and random | `ui/MainView.cpp:144` |
+| 4 | The selection row: Kits, Clip presets, Nodes, Freehand, Slide into..., Multi | `ui/MainView.cpp:346`, `ui/MainView.cpp:343`, `ui/MainView.cpp:337`, `ui/MainView.cpp:339`, `ui/MainView.cpp:341`, `ui/MainView.cpp:658` |
+| 4 | The tabs and their order | `ui/MainView.cpp:40` |
+| 4 | A click on the open tab folds the panel | `ui/MainView.cpp:367` |
+| 4 | A faded control still works and says why | `ui/SampleTabRules.cpp:150`, `ui/tabs/SampleTab.h:98` |
+| 4 | The window can be made bigger | `PluginEditor.cpp:51` |
+| 5 Keys | Off: every key goes to Cubase. On: all but Space stay | `ui/KeyRouter.cpp:71`, `ui/MainView.cpp:278` |
+| 5 all | Click selects; Ctrl or Multi adds or takes out | `ui/roll/RollGestures.cpp:310`, `ui/roll/RollGestures.cpp:964` |
+| 5 all | A box on empty space: Shift adds, Ctrl toggles | `ui/roll/RollGestures.cpp:820`, `ui/roll/RollGestures.cpp:625` |
+| 5 all | A click on empty space lets go | `ui/roll/RollGestures.cpp:933` |
+| 5 all | Wheel scrolls, Shift sideways, Ctrl zooms at the pointer; over a selected note in Build it divides | `ui/roll/RollView.cpp:956`, `ui/roll/RollView.cpp:982`, `ui/roll/DivideGesture.cpp:34` |
+| 5 all | H-, H+, V-, V+ | `ui/roll/RollView.cpp:20` |
+| 5 all | A key of the piano plays while it is held | `ui/roll/PianoStrip.cpp:87` |
+| 5 keys | 1 to 9 and 0; the number pad 1 to 8 only | `ui/KeyRouter.cpp:14` |
+| 5 keys | Ctrl+Z, Ctrl+Shift+Z, Ctrl+Y, Ctrl+C, Ctrl+V, Ctrl+D, Ctrl+A | `ui/KeyRouter.cpp:38`, `ui/KeyRouter.cpp:40`, `ui/KeyRouter.cpp:42`, `ui/KeyRouter.cpp:44`, `ui/KeyRouter.cpp:46`, `ui/KeyRouter.cpp:48` |
+| 5 keys | Delete, Backspace, Esc, B, N | `ui/KeyRouter.cpp:54`, `ui/KeyRouter.cpp:56`, `ui/KeyRouter.cpp:61`, `ui/KeyRouter.cpp:63` |
+| 5 keys | B works in Build and Pitch | `ui/roll/RollGestures.cpp:1196` |
+| 5 keys | The playing keys, from C3 (60); Z and X change the octave | `ui/LiveKeys.cpp:27`, `ui/LiveKeys.h:65`, `ui/LiveKeys.cpp:56` |
+| 5 keys | Ctrl+C copies lines, not notes; Copy notes is on the Copy / Paste tab | `ui/tabs/CopyPasteTab.cpp:68`, `ui/tabs/CopyPasteTab.cpp:75` |
+| 5 Build | Double-click makes a note of one beat, and the drag sets its end | `ui/roll/RollGestures.cpp:598`, `ui/roll/RollGestures.cpp:620` |
+| 5 Build | A drag moves every selected note | `ui/roll/RollGestures.cpp:574` |
+| 5 Build | End dots of selected notes: sideways and bend, 12 semitones, semitone steps, Shift free | `ui/roll/RollGestures.cpp:447`, `ui/roll/RollGestures.cpp:1145`, `ui/roll/RollGestures.cpp:1153` |
+| 5 Build | Shift+click: the earlier note slides into the later one; again removes it | `ui/roll/RollGestures.cpp:992`, `ui/roll/RollGestures.cpp:1003` |
+| 5 Build | The slide diamonds: length and curve | `ui/roll/RollGestures.cpp:780`, `ui/roll/RollGestures.cpp:793` |
+| 5 Build | The right-click menu | `ui/roll/RollGestures.cpp:1572`, `ui/roll/RollGestures.cpp:1573`, `ui/roll/RollGestures.cpp:1579`, `ui/roll/RollGestures.cpp:1609`, `ui/roll/RollGestures.cpp:1629`, `ui/roll/RollView.cpp:546` |
+| 5 lines | Double-click the line adds a node; on a node deletes it; first and last stay | `ui/roll/RollGestures.cpp:1028`, `ui/roll/RollGestures.cpp:362`, `ui/roll/RollGestures.cpp:368` |
+| 5 lines | A segment diamond curves; a double-click straightens it | `ui/roll/RollGestures.cpp:764`, `ui/roll/RollGestures.cpp:429` |
+| 5 lines | Freehand turns into nodes on release | `ui/roll/RollGestures.cpp:941` |
+| 5 lines | Nodes: a box picks, a drag moves them all; Shift adds, Ctrl toggles | `ui/roll/RollGestures.cpp:839`, `ui/roll/RollGestures.cpp:831` |
+| 5 lines | The menu shows a shape on the notes first (the ghost) | `ui/roll/LaneMenu.cpp:48` |
+| 5 lines | The Value box takes real units; L 40 | `ui/roll/Inspector.cpp:258`, `ui/roll/InspectorText.cpp:734` |
+| 5 modes | Pitch: +-12 semitones, semitone steps, Shift free | `ui/roll/RollGestures.cpp:744` |
+| 5 modes | Drive: bottom adds nothing, top 24 dB on top of the knob | `core/Lanes.h:56`, `ui/HintBar.cpp:86` |
+| 5 modes | Pan: middle centre, up right, down left, snaps, Shift free | `ui/HintBar.cpp:88`, `ui/roll/RollGestures.cpp:752` |
+| 5 modes | The names and keys of the ten modes | `core/Lanes.h:74` |
+| 5 modes | What to try: the tips for modes 3 to 7 and 9 | `ui/HintBar.cpp:122`, `ui/HintBar.cpp:127` |
+| 5 Sample | Travel, Heads, Grain, Refresh | `ui/HintBar.cpp:24`, `ui/HintBar.cpp:27`, `ui/HintBar.cpp:29`, `ui/HintBar.cpp:31` |
+| 5 Sample | Travel nodes hold on to 1/8x back, stopped and 1x; Shift free | `ui/roll/RollGestures.cpp:748` |
+| 5 Sample | More heads do not get louder; Grain does nothing in Tape | `ui/SampleTabRules.cpp:630`, `ui/HintBar.cpp:141` |
+| 5 wave | Drag, edges, bar, hold, short click, wheel, Shift+wheel | `ui/strip/WaveStrip.cpp:816`, `ui/strip/WaveStrip.cpp:903`, `ui/strip/WaveStrip.cpp:874`, `ui/strip/WaveStrip.cpp:948`, `ui/strip/WaveStrip.cpp:981` |
+| 5 knobs | Ctrl is fine on the sliders of Macros and Sound, and on the three Region knobs | `ui/Controls.cpp:147`, `ui/tabs/SampleTab.cpp:361` |
+| 5 knobs | Shift is fine on the Sample and Shape knobs; double-click resets; the value takes typing | `ui/tabs/SampleControls.cpp:548`, `ui/tabs/SampleControls.cpp:557`, `ui/tabs/SampleControls.cpp:220` |
+| 6 | The shapes | `model/Shapes.h:38` |
+| 6 | Each note, Across | `ui/roll/Drawers.cpp:1214`, `ui/roll/Drawers.cpp:1215` |
+| 6 | Pattern 1 bar to 1/64, triplet and dotted, rides on the drawing | `ui/roll/SelectionBar.cpp:1219`, `core/Rates.h:57` |
+| 6 | Random stays the same until Re-roll; Turn into nodes; Connect; the Tools | `ui/roll/SelectionBar.cpp:1220`, `ui/roll/SelectionBar.cpp:1275`, `ui/roll/SelectionBar.cpp:1221`, `ui/roll/SelectionBar.cpp:1222` |
+| 6 | Walk has Start in the sound | `ui/roll/Drawers.cpp:817` |
+| 6 | Slides by themselves; own settings of a note | `ui/tabs/SlidesTab.cpp:108`, `ui/tabs/NoteSettingsTab.cpp:35` |
+| 7 | Tape, Voice, Cloud, Lock | `ui/tabs/SampleTab.cpp:282`, `ui/tabs/SampleTab.cpp:283`, `ui/tabs/SampleTab.cpp:284` |
+| 7 | Try Cloud and the other suggestions | `ui/SampleTabRules.cpp:456` |
+| 7 | The six motions | `ui/tabs/SampleTab.cpp:298`, `ui/tabs/SampleTab.cpp:300`, `ui/tabs/SampleTab.cpp:303` |
+| 7 | The Freeze pad (4 heads, Spray, a click on the waveform) | `ui/HintBar.cpp:177`, `ui/HintBar.cpp:193` |
+| 7 | Eight recipes, Dice, pins, Preview | `ui/tabs/SampleTab.cpp:62`, `ui/tabs/SampleTab.cpp:42`, `ui/tabs/SampleTab.cpp:49` |
+| 7 | Up to 32 voices | `docs/parameters.json:47` |
+| 7 | The Sound tab | `ui/tabs/SoundTab.cpp:124`, `ui/tabs/SoundTab.cpp:178`, `ui/tabs/SoundTab.cpp:97`, `ui/tabs/SoundTab.cpp:111` |
+| 7 | Keep the sound: 20 MB, 50 MB, the Region | `ui/tabs/SoundTab.cpp:198`, `doc/SampleManager.h:321`, `PluginProcessor.cpp:1736` |
+| 7 | Locate sample... | `ui/SoundBanner.cpp:15` |
+| 8 | The envelope and its ranges; Release up to 20 s | `docs/parameters.json:52`, `docs/parameters.json:55`, `ui/SampleTabRules.cpp:760` |
+| 8 | The five characters, in words | `ui/tabs/ShapeTab.cpp:22`, `ui/tabs/ShapeTab.cpp:26` |
+| 8 | Drive, Harmonics, Mix, Auto Gain, Quality | `ui/SampleTabRules.cpp:777`, `ui/SampleTabRules.cpp:786`, `ui/SampleTabRules.cpp:796`, `ui/tabs/ShapeTab.cpp:28`, `ui/tabs/ShapeTab.cpp:32`, `ui/tabs/ShapeTab.cpp:33` |
+| 8 | The filter types and Resonance; an open Tone line | `ui/tabs/ShapeTab.cpp:14`, `ui/SampleTabRules.cpp:732`, `ui/SampleTabRules.cpp:370` |
+| 9 | 1 to 128 pieces; the ladder with Shift; the badge; click divides; off the note nothing | `model/Tools.h:80`, `ui/roll/DivideGesture.h:37`, `ui/roll/RollView.cpp:1179`, `ui/roll/DivideGesture.cpp:136` |
+| 9 | Typing: double-click, or digits, Enter and Esc with Keys on | `ui/roll/DivideBadge.cpp:26`, `ui/roll/RollView.cpp:1222` |
+| 9 | Slice and Repeat | `ui/roll/Drawers.cpp:994`, `ui/roll/Drawers.cpp:995` |
+| 10 | 16 slots and their menu | `model/Bank.h:23`, `ui/bank/PatternStrip.cpp:445`, `ui/bank/PatternStrip.cpp:446` |
+| 10 | Follow song; Triggered; C-2 to D#-1; the box | `ui/bank/PatternStrip.cpp:214`, `ui/bank/PatternStrip.cpp:386`, `ui/bank/PatternStrip.cpp:388` |
+| 10 | From the note; Locked to the song | `ui/bank/PatternStrip.cpp:217`, `ui/bank/PatternStrip.cpp:219` |
+| 10 | The handle, six dots | `ui/bank/PatternStrip.cpp:110`, `ui/bank/PatternStrip.cpp:153` |
+| 11 | What each preset holds; Undo brings notes back | `ui/PresetMenus.cpp:443`, `ui/PresetMenus.cpp:389` |
+| 11 | The sound inside; Link only; the question; the Region | `ui/PresetMenus.cpp:197`, `ui/PresetMenus.cpp:126`, `ui/PresetMenus.cpp:199`, `ui/PresetMenus.cpp:201` |
+| 11 | Documents\StrandLock\Presets | `state/PresetFiles.cpp:173` |
+| 12 | Mod 1 starts as CC 1 on Vibrato | `core/Inst.h:149` |
+| 12 | Targets, Learn CC, only live keys, Let go | `ui/tabs/ModWheelsTab.cpp:122`, `ui/tabs/ModWheelsTab.cpp:133`, `ui/tabs/ModWheelsTab.cpp:144` |
+| 12 | The live template | `ui/tabs/ModWheelsTab.cpp:65` |
+| 12 | Rec: keys, wheels, bend, pedal; red; press Play | `ui/MainView.cpp:265`, `ui/MainView.cpp:270`, `engine/RecTap.h:46` |
+| 12 | Grid moves the starts; Free does not | `doc/Recorder.cpp:448` |
+| 12 | Overdub, one Undo step for each time round | `docs/PLUGIN-PLAN.md:2337`, `docs/CUBASE-CHECKLIST.md:769` |
+| 12 | No delay of its own: the reported latency is 0 | `Tests/plugin/test_plugin_type.cpp:40` |
+| 13 | The eight macros and their names; the centre changes nothing | `ui/SampleTabRules.cpp:554`, `ui/tabs/MacrosTab.cpp:57` |
+| 14 | Paste prototype save; a .json file; a sound of your own | `ui/tabs/SoundTab.cpp:233`, `PluginEditor.cpp:200`, `docs/PLUGIN-PLAN.md:879`, `ui/SoundBanner.cpp:21` |
+| 15 | A new pattern is 4 bars; Pluck Decay is 2; no box for it (no control in Source/ui sets Clip::bars) | `model/Bank.h:72`, `model/Presets.cpp:207` |
+| 15 | 10 minutes for a sound | `doc/SampleManager.h:311` |
+| 15 | Late by up to about 0.35 s; fewer heads at 96 kHz | `docs/PLUGIN-PLAN.md:2347`, `docs/PLUGIN-PLAN.md:2346` |
+| 15 | A Lock tail ends early | `docs/PLUGIN-PLAN.md:2151` |
+| 15 | 4,096 notes over all patterns; slow near it | `model/Clip.h:32`, `doc/BankDocument.h:10`, `docs/NOTES-M4.md:625` |
+| 15 | A long tail is reported to Cubase, but the locator decides | `PluginProcessor.cpp:904` |
+| 15 | Preview and Cubase's Suspend option | `ui/tabs/SampleTab.cpp:51` |
+| 16 | Copy report: version, host, sample rate, buffer | `diag/DiagModel.cpp:535`, `diag/DiagModel.cpp:540` |
+| dev | CMake 3.22, C++20, JUCE 8.0.15 | `CMakeLists.txt:1`, `CMakeLists.txt:5`, `CMakeLists.txt:34` |
