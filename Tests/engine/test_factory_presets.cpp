@@ -25,6 +25,8 @@
 #include "engine/SampleData.h"
 #include "model/Clip.h"
 #include "model/ClipCodec.h"
+#include "model/Generators.h"
+#include "model/Node.h"
 #include "model/Presets.h"
 #include "model/SnapshotCompiler.h"
 #include "sounds/StarterSounds.h"
