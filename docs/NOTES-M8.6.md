@@ -484,6 +484,22 @@ In Kalan's words, what M8.6 brings:
 - `test_tails`, the control of E1 and E3: the note has Scatter now. With its lines held, the beat is what the clock still moves.
 - `test_filter_types`: 6 rates, 648 settings and 9 scripts (they were 4, 432 and 7).
 
+### Figures (CI run 51552976145, Linux. Its one red group measured the tails' pitch on a tone with harmonics; the next build uses a sine)
+
+| Figure | Got | Wanted |
+|---|---|---|
+| Tick by tick after the end, Release 4 s: the pitch of a falling line moves by | 0 (the held note: 1.2 semitones in 0.2 s) | 0 |
+| Release 60 ms: the tail against the held note under the old straight fall | 2.8e-8 away, the lines 0 apart | 1e-6, 0 |
+| Stopped in a silent stretch (E8 c): no voice after | 32 samples | 64 |
+| Stopped before it: the length, against a flat Volume line | 4.0000 s, 0 samples differ | 4 s, 0 |
+| The control of E1 and E3, with Scatter: on the song's clock / on its own | 0.262 / 0 away | over 0.01 / 0 |
+| Let go at 20 s, the knob then at 60 ms (E11): the tail told, while it rings / after | 20 s / 0 | 20 / 0 |
+| Cloud, 2 heads, 8 notes a second, Release 20 s (E13) | 16 voices, load 102 of 192, 0 cuts | 16, 0 cuts |
+| Hollow and Formant behind the test's own stage / in front of it | 7.5e-9 / 0.061 away | 1e-6 / over 1e-3 |
+| The knob from 24 to 12 dB during a note: at the same tick / one later | 7.5e-9 / 4.4e-3 away | 1e-6 / over 1e-5 |
+| High-pass at Tone 1, now up to 192 kHz | 0.085 dB off flat | 0.1 dB |
+| The slider's middle on Pan plays | 0.5000000 | 1e-7 |
+
 ### For the architect
 
 - **A rule for later versions (SLU-1).** A version that adds something to every note raises what the loaders accept by as much, and
