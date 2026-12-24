@@ -1,6 +1,7 @@
 # StrandLock: the Cubase checklist
 
-Short of time? Do only **Before the release: 20 minutes**, right below this introduction.
+You have tested StrandLock before? Do only **After your ten changes: 15 minutes**, right below this introduction. It is your first test? Then
+**Before the release: 20 minutes** comes first.
 
 The first test build (M0) was the "probe": the StrandLock window with its final look, all of its knobs, and a
 plain saw sound you can play. It was there to find out how Cubase treats StrandLock on your computer, and its
@@ -18,6 +19,50 @@ are in **M8: playing live**. The M8.5 build is about patterns that Cubase plays 
 steps are in **M8.5: patterns and Divide**. The M8.6 build is about the shape and the colour of each note: an envelope, Drive, Pan and
 a filter with resonance: its steps are in **M8.6: shaping** at the end. Please go through them and send back your answers and the text from the
 **Copy report** button.
+
+## After your ten changes: 15 minutes
+
+You tested StrandLock in Cubase on 24 December 2026 and asked for ten changes. These 9 steps try them, one after another. Each ends with one
+question. **Yes** or **no** is enough. When the answer is not the good one, write a few words about what you heard or saw.
+
+Have ready: the newest build (**Getting the test build**, below), the project from your last test, and a few audio clips in it. Leave the **Keys**
+button off.
+
+1. **The right build (1 minute).** Open the project from your last test. In the row of **Select all**, right after **Clear all**, there must be a new button,
+   **Reset everything** (or **Reset all** in a narrow window). If it is missing, the old StrandLock.vst3 is still in place: do step 5 of **Getting the test build** again.
+   Press Play. **Does your song sound as it did? Yes / No**
+
+2. **Hear what you do (2 minutes).** Stop Cubase. Click **1 Build**. Click a few notes, then double-click on an empty place to make a new one. Drag a note slowly up and
+   down, and sideways. Keep holding the mouse button and press Ctrl. *Listen for:* the note itself with all its lines, at every new place;
+   with Ctrl, every note that sounds there. **Do you always hear where the note lands? Yes / No**
+
+3. **The end of a note (1 minute).** Move the mouse to the end of a note that is not selected: the mouse pointer changes. Drag the end sideways, then up and down.
+   Click **3 Volume** and drag an end sideways there, too. *Listen for:* the pitch the end is going to. **Could you drag it at the first try, in both modes? Yes / No**
+
+4. **Nodes (3 minutes).** Click **5 Tone**. Move the mouse along the orange line of a note: a pale dot shows where a node will be. Press there and pull. Pull a second one.
+   Then click a note and try **+ Node** and **Delete node** in the row above the tabs. **Are nodes easy now, and is it clear where to click? Yes / No**
+
+5. **Backspace, with Keys off (2 minutes).** Click a node and press Backspace: the node goes. Click the note's line and press Backspace: the note goes. Press Ctrl+Z twice: both
+   come back. Now press the space bar. **Did StrandLock take away only what you wanted, and did Cubase start at the first press of the space bar? Yes / No**
+
+6. **Two notes close together (1 minute).** Put two notes one semitone apart, one under the other. In **1 Build**, and again in **3 Volume**, click the line of one, then the line of the
+   other. **Did you always get the one you clicked? Yes / No**
+
+7. **Play from the ruler (1 minute).** Stop Cubase. Click StrandLock's ruler at bar 2 or later. *Listen for:* the pattern from that spot, then round again from bar 1. The new
+   button in the corner, left of the ruler, stops it and starts it. A right-click on the ruler takes your marker away. (A plug-in cannot move Cubase's own cursor. This
+   marker belongs to StrandLock.) **Does it play from where you click? Yes / No**
+
+8. **Drag from Cubase (3 minutes).** Cut a short piece out of an audio clip on a track, and drag that piece into StrandLock. Then try a clip from the **Pool**, and one of your own files
+   from the **MediaBay**. *Look for:* the Region on the waveform is exactly the piece you dragged. Last, drag in a loop from Cubase's **Loops & Samples**: StrandLock tells
+   you the three steps to bring it in. (Cubase keeps those sounds locked away and gives other plug-ins only the name.) **Which of the four worked?**
+   Then open **Diagnostics**, press **Copy report** and send the text, also when everything worked. It shows how Cubase describes a clip, and nobody has
+   published that yet.
+
+9. **Reset everything (1 minute).** Save the project first. Press **Reset everything**, read the question and say yes. Then press the **Undo** arrow at the top.
+   **Did it go back to the start, and did Undo bring everything back? Yes / No**
+
+Two questions are still open from the first test, if you have five more minutes: step 13 below (the 12 new sounds and 6 new phrases, which nobody has
+listened to yet), and whether short pieces made with **Chop** sound better or worse with their shorter tails.
 
 ## Before the release: 20 minutes
 
