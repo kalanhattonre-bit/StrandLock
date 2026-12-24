@@ -362,3 +362,13 @@ Drive at 4x on all 16 voices takes 8 to 13 % of a core more.
 - `colourOf` in `SampleControls.cpp`: take the token `lane-drive` there (the two colours are the UI spec's).
 - Pan's `cut (ph)` goes beside `drive.retake (ph)` in `Voice::retakePlace`, and Pan's line into `envelopeRetakeLines`.
 - `test_presets` counts the settings after bypass (`shape == 12`); `kNumParams` is 62.
+
+## S4: Drive and Pan as lanes (branch m86-lanes)
+
+### Progress
+
+- Done: the registry and everything that counts the lanes, the compiler's armed flags, Drive's lane term and the pan stage in the
+  voice, the recorder and the wheels, modes 9 and 0, the mode row, Pan's middle line and marks, the hints, the engine tests and
+  the Pan fixture.
+- In progress: the first compile; the state tests (M8 and M8.5 songs, Undo, Copy and Paste, Divide, Rec, presets, kits, bank).
+- Next: the UI tests and the pictures; the Cubase checklist; the README list and the summary; the merge after S3.
