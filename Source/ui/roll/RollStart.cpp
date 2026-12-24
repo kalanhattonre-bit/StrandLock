@@ -79,7 +79,7 @@ namespace sl::ui::roll
     std::optional<double> RollView::startBeat() const
     {
         const auto marker = processor.getStartMarker();
-        const auto clip = getGeometry().getClip();
+        const auto clip = processor.getDocument().current();
         if (! marker || clip == nullptr)
             return std::nullopt;
         return *marker < model::loopBeats (*clip) ? *marker : 0.0;   // a pattern too short for it starts at bar 1
@@ -129,7 +129,7 @@ namespace sl::ui::roll
     {
         if (! marker)
             return;
-        const double x = *marker * getGeometry().beatWidth() - scrollX;
+        const double x = std::floor (*marker * getGeometry().beatWidth() - scrollX) + 0.5;   // on whole pixels, so it is one sharp line
         if (! std::isfinite (x) || x < -2.0 || x > (double) canvas->getWidth() + 2.0)
             return;
         // thin and dashed, apart from the solid playhead
