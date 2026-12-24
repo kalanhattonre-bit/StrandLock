@@ -748,7 +748,7 @@ SL_TEST ("engine", tailsTwoThreads)
         }
     }
     audio.join();
-    check (bad == 0 && reads > 10000 && old > 100 && published > 100 && voices > 2,
+    check (bad == 0 && reads > 10000 && old > 100 && published > 100 && voices >= 2,   // a tail under a note; how many more depends on when the edits arrive
            fmt ("%lld reads, %lld of a freed version; %lld of an older one than the newest; %lld edits, at most %d versions of one pattern, %d voices", (long long) reads, (long long) bad,
                 (long long) old, (long long) published, (int) most, voices));
 }
