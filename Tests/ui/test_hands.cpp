@@ -1013,6 +1013,83 @@ namespace
     double msNow() { return juce::Time::getMillisecondCounterHiRes(); }
 }
 
+SL_TEST ("ui", handsAreHeardInTheWindow)
+{
+    section ("Hands: from the window to the sound: a press, a move, an end, a press beside the notes, and closing the window");
+
+    EditorRig rig (1100, 680);
+    auto& p = rig.proc;
+    constexpr double sr = 48000.0;
+    constexpr int block = 256;
+    p.setPlayConfigDetails (0, 2, sr, block);
+    p.prepareToPlay (sr, block);
+    p.waitForSnapshot();
+    juce::AudioBuffer<float> buffer (2, block);
+    juce::MidiBuffer midi;
+    // renders secs seconds and gives the loudest sample
+    const auto level = [&] (double secs)
+    {
+        float top = 0.0f;
+        for (int b = 0; b < (int) std::ceil (secs * sr / block); ++b)
+        {
+            p.processBlock (buffer, midi);
+            midi.clear();
+            top = juce::jmax (top, buffer.getMagnitude (0, block));
+        }
+        return (double) top;
+    };
+    auto& roll = rig.roll();
+    const double row = rig.geo().rowHeight();
+
+    const double before = level (0.2);
+    roll.press (rig.onLine ("b", 0.5), {}, 1e6);
+    const double pressed = level (0.3);
+    roll.release();
+    // 3 beats at 120 bpm have ended after 1.5 s, and its release after that
+    level (4.0);
+    const double over = level (0.2);
+    check (before < 1e-5 && pressed > 0.01 && over < 1e-4, fmt ("a click on a note: %.6f before, %.3f while it plays, %.6f once it is over", before, pressed, over));
+
+    // a drag up: heard again at the new pitch
+    rig.editor->refreshNow();
+    const auto from = rig.onLine ("b", 0.5);
+    roll.press (from, {}, 2e6);
+    level (3.0);
+    level (1.5);
+    roll.dragTo (from.translated (0.0f, (float) (-2.0 * row)), {});
+    p.waitForSnapshot();
+    const double moved = level (0.3);
+    check (std::abs (rig.noteNow ("b").p - 59.0) < 1e-9 && moved > 0.01, fmt ("moved to %g: heard there (%.3f)", rig.noteNow ("b").p, moved));
+
+    // a press on empty space stops it within the 20 ms fade
+    roll.release();
+    roll.press (rig.at (12.0 * rig.geo().beatWidth(), rig.geo().cy (64.0)), {}, 3e6);
+    level (0.05);
+    const double stopped = level (0.2);
+    roll.release();
+    check (stopped < 1e-4, fmt ("a press beside the notes: silent 50 ms later (%.6f)", stopped));
+
+    // an end bends: a tone while the mouse is down
+    rig.editor->refreshNow();
+    const auto b = rig.noteNow ("b");
+    const auto end = rig.at ((b.s + b.l) * rig.geo().beatWidth() - 3.0, rig.geo().baseYAt (b, 1.0));
+    roll.press (end, {}, 4e6);
+    level (4.5);   // the note that the press played is over
+    roll.dragTo (end.translated (0.0f, (float) (-3.0 * row)), {});
+    p.waitForSnapshot();
+    level (0.2);
+    const double tone = level (2.0);
+    const double bent = model::noteLane (rig.noteNow ("b"), LaneId::pitch).back().v;
+    check (bent > 0.55 && tone > 0.01, fmt ("the end bent by %.1f semitones: its pitch sounds (%.3f)", (bent - 0.5) * 24.0, tone));
+
+    // closing the window in the middle of the drag: nothing keeps sounding
+    rig.editor.reset();
+    level (0.05);
+    const double closed = level (0.2);
+    check (closed < 1e-4, fmt ("the window closed in the middle of the drag: silent 50 ms later (%.6f)", closed));
+    p.releaseResources();
+}
+
 SL_TEST ("ui", handsWordsFitAt900)
 {
     section ("Hands: every hint under the pointer fits the hint line of a window 900 px wide, at 100 % and 200 %");
