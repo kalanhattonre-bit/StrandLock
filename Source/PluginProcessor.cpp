@@ -2357,6 +2357,7 @@ std::uint64_t StrandLockProcessor::resetEverything()
         learnWheel (learning);
     setPreview (false);
     hearStop();
+    clearStartMarker();   // Preview's own marker is in no project, and a new instance has none
 
     auto fresh = std::make_shared<state::Kit>();   // every parameter it does not name gets its default (writeSoundPreset)
     fresh->bank = model::bankOf (firstOpenClip());

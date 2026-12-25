@@ -62,7 +62,7 @@ and what the next one must know.
 
 - Done: the keys (KeyboardHandover, KeyRouter, the editor), Reset everything (button, question, processor, undo), the trigger notes' words, the
   reader of Cubase's drops and the load of a clip's piece, their tests, README and release notes.
-- In progress: a green CI run.
+- In progress: a green CI run on top of T1-A.
 - Next: look at the pictures, rebase, merge.
 
 ### The keys (decisions 21 to 24)

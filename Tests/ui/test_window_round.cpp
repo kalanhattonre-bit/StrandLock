@@ -240,6 +240,7 @@ SL_TEST ("ui", resetFollowsInTheWindow)
     view.setMode (4);
     r.editor->setKeysOn (true);
     r.proc.setPreview (true);
+    r.proc.setStartMarker (4.0);
     r.proc.setRecArmed (true);
     r.settle();
     const auto before = songs::saveOf (r.proc);
@@ -259,9 +260,9 @@ SL_TEST ("ui", resetFollowsInTheWindow)
                    a.tab.c_str(), b.tab.c_str(), (int) a.folded, (int) b.folded, (int) a.logicalWidth, (int) a.logicalHeight, (int) b.logicalWidth, (int) b.logicalHeight, a.stripViewA, a.stripViewB,
                    b.stripViewA, b.stripViewB, (int) a.scope, (int) b.scope, (int) a.copyMask, (int) b.copyMask));
     }
-    check (! r.panel().isOpen() && view.getMode() == 1 && ! r.proc.isPreviewOn() && ! r.proc.isRecArmed() && r.editor->isKeysOn() && r.proc.getDocument().rollState().selected.empty()
+    check (! r.panel().isOpen() && view.getMode() == 1 && ! r.proc.isPreviewOn() && ! r.proc.getStartMarker().has_value() && ! r.proc.isRecArmed() && r.editor->isKeysOn() && r.proc.getDocument().rollState().selected.empty()
                && r.toast() == "Everything is back to how StrandLock starts. Undo brings it all back." && view.getStrip().headerText().startsWith ("Saw that opens up"),
-           fmt ("the question is gone, Build is lit, Preview and Rec are off, Keys stays on; \"%s\"", r.toast().toRawUTF8()));
+           fmt ("the question is gone, Build is lit, Preview and Rec are off, the start marker is gone, Keys stays on; \"%s\"", r.toast().toRawUTF8()));
     view.getUndoButton().onClick();
     r.settle();
     check (songs::saveOf (r.proc) == before && view.getMode() == 4 && view.getOpenTab() == MainView::macrosTab && view.getStrip().headerText().startsWith ("Evolving pad"),
