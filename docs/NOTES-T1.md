@@ -60,8 +60,10 @@ and what the next one must know.
 
 - Done: Backspace's order (deleteChosen, 21); spotAt (13, 14); the gestures and what is heard (2 to 5, 15 to 17); + Node and Delete node (18);
   the drawing (19); the words and the tip (20); README; the tests and the pictures.
-- In progress: the green run on this head, then main.
-- Next: nothing in part B.
+  `handsAreHeardInTheWindow` goes from a press in the window to the sound, on top of T1-A.
+- In progress: nothing.
+- Next: nothing in part B. One press of a key deletes once, however long it is held: that is T1-C's KeyRouter. `deleteChosen ()` itself
+  deletes one thing at each call.
 
 ### How it is built
 
