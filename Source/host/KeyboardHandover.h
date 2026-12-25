@@ -22,8 +22,8 @@ namespace sl::host
         /** editor: the component that takes StrandLock's keys. */
         explicit KeyboardHandover (juce::Component& editor);
 
-        /** A window that closes while it has the keyboard gives it back first (Cubase's window that had it, never the frame,
-            which closes too). */
+        /** A window that closes while it, or the frame around it, has the keyboard gives it back to Cubase's window that had it
+            (never to the frame, which closes too). */
         ~KeyboardHandover();
 
         /** Looks who has the keyboard, and remembers it when it is a window of Cubase: not StrandLock's own (nor another open
@@ -55,7 +55,11 @@ namespace sl::host
 
     private:
         juce::Component& editor;
+        void leave();             // the window goes away: the keyboard goes back
+
         void* window = nullptr;   // StrandLock's window (JUCE's, inside the frame), as of the last look ()
+        void* frame = nullptr;    // the one Cubase put around it
+        bool hadIt = false;       // whether StrandLock had the keyboard then
 
         JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (KeyboardHandover)
     };

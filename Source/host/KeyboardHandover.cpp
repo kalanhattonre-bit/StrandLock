@@ -97,15 +97,35 @@ namespace sl::host
         auto& list = openOnes();
         list.erase (std::remove (list.begin(), list.end(), this), list.end());
 
-        const HWND ours = (HWND) window, last = lastOutside();
-        if (ours != nullptr && IsWindow (ours) != FALSE && isIn (ours, GetFocus()) && canTakeKeys (last) && ! wouldCoverOurs (ours, last))
+        leave();
+    }
+
+    void KeyboardHandover::leave()
+    {
+        // The host may take the editor out of its window first, or destroy that window first (then nobody has the keyboard now).
+        const HWND ours = IsWindow ((HWND) window) != FALSE ? (HWND) window : nullptr, around = IsWindow ((HWND) frame) != FALSE ? (HWND) frame : nullptr;
+        const HWND now = GetFocus(), last = lastOutside();
+        const bool mine = isIn (ours, now) || isIn (around, now) || (now == nullptr && hadIt);
+        window = nullptr;
+        frame = nullptr;
+        hadIt = false;
+        if (mine && canTakeKeys (last) && ((ours == nullptr && around == nullptr) || ! wouldCoverOurs (ours != nullptr ? ours : around, last)))
             SetFocus (last);
     }
 
     void KeyboardHandover::look()
     {
-        window = handleOf (editor);
+        const HWND mine = handleOf (editor);
+        if (mine == nullptr)
+        {
+            if (window != nullptr)
+                leave();
+            return;
+        }
+        window = mine;
+        frame = GetParent (mine);
         const HWND now = GetFocus();
+        hadIt = isIn (mine, now);
         if (now == nullptr)
             return;   // another program has it: Cubase's window that had it last still counts
         for (const auto* one : openOnes())

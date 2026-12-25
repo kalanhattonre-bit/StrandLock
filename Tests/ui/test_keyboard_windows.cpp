@@ -116,12 +116,10 @@ namespace
             clip.notes.push_back (std::make_shared<const model::Note> (model::mkNote (64, 4.0, 2.0, "b")));
             proc.editClip ("Start", clip);
 
-            // JUCE gives a press only to the window that is really at that place of the screen. So the test's windows are all always
-            // on top, in front of whatever else is there; but for onTop, where the project window is not.
             const DWORD own = WS_OVERLAPPEDWINDOW | WS_CLIPCHILDREN;
             frame = how == Frame::inside ? makeWindow (WS_CHILD | WS_VISIBLE | WS_CLIPCHILDREN, 0, project, 0, 40, 1000, 640)
                                          : makeWindow (own, WS_EX_TOPMOST, how == Frame::owned ? project : nullptr, x, 60, 1000, 640);
-            SetWindowPos (project, how == Frame::onTop ? HWND_NOTOPMOST : HWND_TOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
+
             ShowWindow (frame, SW_SHOWNOACTIVATE);
 
             editor = std::make_unique<StrandLockEditor> (proc);
@@ -184,9 +182,11 @@ namespace
         HWND project = nullptr, pane = nullptr;
         std::unique_ptr<juce::detail::WindowsHooks> hook;
 
-        explicit Session (bool withHook)
+        /** JUCE gives a press only to the window that is really at that place of the screen. So the test's windows are all always on
+            top, in front of whatever else is there; but for Frame::onTop, where the project window is not. */
+        explicit Session (bool withHook, Frame how = Frame::owned)
         {
-            project = makeWindow (WS_OVERLAPPEDWINDOW | WS_CLIPCHILDREN, 0, nullptr, 20, 20, 1200, 760);
+            project = makeWindow (WS_OVERLAPPEDWINDOW | WS_CLIPCHILDREN, how == Frame::onTop ? 0 : WS_EX_TOPMOST, nullptr, 20, 20, 1200, 760);
             pane = makeWindow (WS_CHILD | WS_VISIBLE, 0, project, 0, 0, 400, 30);
             ShowWindow (project, SW_SHOWNOACTIVATE);
             SetFocus (pane);
@@ -209,6 +209,17 @@ namespace
         {
             MSG m {};
             for (int i = 0; i < 200 && PeekMessageW (&m, nullptr, WM_KEYFIRST, WM_KEYLAST, PM_REMOVE) != FALSE; ++i)
+            {
+                TranslateMessage (&m);
+                DispatchMessageW (&m);
+            }
+        }
+
+        /** Everything that waits: JUCE closes a box in a message of its own. */
+        static void pumpAll()
+        {
+            MSG m {};
+            for (int i = 0; i < 500 && PeekMessageW (&m, nullptr, 0, 0, PM_REMOVE) != FALSE; ++i)
             {
                 TranslateMessage (&m);
                 DispatchMessageW (&m);
@@ -291,7 +302,7 @@ SL_TEST ("ui", keyboardGoesBackToCubase)
     for (const bool withHook : { false, true })
         for (const auto how : { Frame::owned, Frame::alone, Frame::onTop, Frame::inside })
         {
-            Session s (withHook);
+            Session s (withHook, how);
             const bool paneHadIt = GetFocus() == s.pane;
             Plugin p (s.project, how, 100);
             // where the keyboard goes: to the pane that had it, or to the frame when the project window would come in front
@@ -417,11 +428,13 @@ SL_TEST ("ui", keyboardOddMoments)
             Session::type (VK_BACK);
             const bool box = typing && view.isTyping() && Session::downs() == 0 && p.notes() == 2;
             Session::type (VK_RETURN);
+            Session::pumpAll();
             p.editor->refreshNow();
             const bool closed = ! view.isTyping() && p.hasKeyboard();
             seen().clear();
             Session::type (VK_SPACE);
-            check (box && closed && Session::heard (VK_SPACE) == 1 && GetFocus() == s.pane, fmt ("%s: a name is typed in its box (Cubase hears nothing); after Return the next Space is Cubase's, with the keyboard", how));
+            check (box && closed && Session::heard (VK_SPACE) == 1 && GetFocus() == s.pane,
+                   fmt ("%s: a name is typed in its box (Cubase hears nothing: %d); after Return (%d) the next Space is Cubase's (%d), with the keyboard", how, (int) box, (int) closed, Session::heard (VK_SPACE)));
 
             p.press();
             view.getResetButton().onClick();
@@ -469,7 +482,18 @@ SL_TEST ("ui", keyboardOddMoments)
             two.press();
             const bool had = two.hasKeyboard();
             two.closeEditor();
-            check (had && GetFocus() == s.pane, fmt ("%s: a window that is closed with the keyboard gives it back", how));
+            const bool taken = had && GetFocus() == s.pane;
+            {
+                // and when the host destroys StrandLock's window before it takes the editor out
+                Plugin three (s.project, Frame::owned, 150);
+                three.press();
+                const bool third = three.hasKeyboard();
+                three.holder->removeFromDesktop();
+                three.holder->removeChildComponent (three.editor.get());
+                three.editor.reset();
+                three.holder.reset();
+                check (taken && third && GetFocus() == s.pane, fmt ("%s: a window that is closed with the keyboard gives it back, in whatever order (%d, %d)", how, (int) taken, (int) third));
+            }
 
             // Keys on is as it was: the keys stay
             one.press();
