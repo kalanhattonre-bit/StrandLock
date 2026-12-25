@@ -2448,6 +2448,25 @@ pass, and a green rehearsal on the head Kalan gets.
 31. **The trigger notes' words.** The box and its menu say "C-2 (lowest C)" instead of a bare "C-2" where there is room; the tooltip adds "C-2 is
     Cubase's name for the lowest key, MIDI note 0. It is four octaves below C2." The 16 slots keep their short names.
 
+**After three reviews and a check of the fixes** (2026-12-24, evening; docs/NOTES-T1.md, "The fix pass", has the reasons). Where a line here
+differs from a decision above, the line here holds:
+
+- 15: the first or last node dragged sideways keeps its value until the pointer is 8 px or more above or below the press. The ends work under the
+  Nodes switch, too.
+- 17: a double-click on a note's line, on the curve or on a stretch's diamond puts the new node on the curve, so a note clicked twice to hear it
+  again keeps its sound. In the band above the line the node goes to the pointer, and the hint says so.
+- In Build a double-click in the band above a note makes a new note on that row, so chords of close notes can be stacked. With Scale lock on it never
+  lands on a note that sounds there already: the scale's next note above the row, and when that is taken as well none, with a toast.
+- 21: Backspace takes what was chosen last. Notes chosen as notes (a click on a line, a box, Select all, Duplicate, Paste, Select similar) let go of
+  the chosen nodes; a plain press on a node that is not among the picked ones lets go of those.
+- 22 and 23: after Space, the number pad's 0 to 9, + - * / and decimal key, Enter and Ctrl+S StrandLock keeps the keyboard, and they do not end the
+  Ctrl+Z after a deletion. "Click a note, play, stop, Backspace" is how Kalan works, and that Backspace must never delete a part in Cubase. Every
+  other key hands the keyboard back. Nothing is decided by a timer, because a big project may take seconds to start: when a Space finds that the
+  Space before it, a second or more ago, has started and stopped nothing, StrandLock gives the keyboard to Cubase and says so.
+- 24: with Keys on the number pad's 0 is Cubase's Stop inside Cubase, too. JUCE's VST3 hook cannot tell it from the 0 above the letters, so
+  StrandLock asks Windows which key is down.
+- An open question (Reset everything, the help for locked sounds) keeps Return, which then does nothing.
+
 **Tests**, each able to fail:
 
 | Part | Test | Pass criterion |
