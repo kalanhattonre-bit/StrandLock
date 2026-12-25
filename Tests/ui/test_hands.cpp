@@ -1201,10 +1201,13 @@ namespace
             case HandsState::ghostDot:   roll.hoverAt (rig.onCurve ("a", LaneId::amp, 0.15), {}); break;
             case HandsState::pulled:
             {
-                const auto from = rig.onCurve ("c", LaneId::amp, 0.4);
-                roll.press (from, {}, 1e6);
-                roll.dragTo (from.translated (0.0f, 6.0f), {});
-                roll.dragTo (from.translated (30.0f, 20.0f), {});
+                // the press selects the note, and the row of its settings opens above the roll: the places are worked out again
+                roll.press (rig.onCurve ("c", LaneId::amp, 0.4), {}, 1e6);
+                const auto c = rig.noteNow ("c");
+                const double x = (c.s + c.l * 0.4) * rig.geo().beatWidth(), y = rig.geo().valueY (c, LaneId::amp, 0.4, 0.8);
+                rig.editor->refreshNow();
+                roll.dragTo (rig.at (x, y + 6.0), {});
+                roll.dragTo (rig.at (x + 30.0, y + 14.0), {});
                 break;
             }
             case HandsState::tip:
