@@ -208,7 +208,7 @@ SL_TEST ("ui", resetQuestion)
     pressOutside (r.panel());
     closed += r.panel().isOpen() ? 0 : 1;
     ask();
-    const bool backKept = r.key (juce::KeyPress::backspaceKey), returnPassed = ! r.key (juce::KeyPress::returnKey), spacePassed = ! r.key (juce::KeyPress::spaceKey);
+    const bool backKept = r.key (juce::KeyPress::backspaceKey), returnOff = r.key (juce::KeyPress::returnKey), spacePassed = ! r.key (juce::KeyPress::spaceKey);
     const bool still = r.panel().isOpen();
     r.editor->setKeysOn (true);
     const bool returnKept = r.key (juce::KeyPress::returnKey), selectKept = r.key ('A', juce::ModifierKeys::commandModifier);
@@ -216,8 +216,8 @@ SL_TEST ("ui", resetQuestion)
     closed += r.key (juce::KeyPress::escapeKey) && ! r.panel().isOpen() ? 1 : 0;
     r.editor->setKeysOn (false);
     r.settle();
-    check (closed == 4 && escapeKept && backKept && returnPassed && spacePassed && still && returnKept && selectKept && stillOn,
-           fmt ("Cancel, Escape (Keys off and on) and a press outside close it (%d of 4); Return says nothing; no shortcut runs behind it; Space goes to Cubase", closed));
+    check (closed == 4 && escapeKept && backKept && returnOff && spacePassed && still && returnKept && selectKept && stillOn,
+           fmt ("Cancel, Escape (Keys off and on) and a press outside close it (%d of 4); Return is kept and says nothing; no shortcut runs behind it; Space goes to Cubase", closed));
     check (songs::saveOf (r.proc) == before && r.proc.historySize() == steps, "and nothing has changed");
 }
 
@@ -325,8 +325,10 @@ SL_TEST ("ui", deleteSaysWhat)
     r.settle();
     const bool whole = model::sameClip (*doc.current(), *start);
     const bool again = r.key ('Y', ctrl) && doc.current()->notes.size() == 2;
-    const bool space = ! r.key (juce::KeyPress::spaceKey), gone = ! r.key ('Z', ctrl);
-    check (undone && whole && again && space && gone && doc.current()->notes.size() == 2, "Ctrl+Z twice brings all three back, Ctrl+Y redoes; after Space Ctrl+Z is Cubase's again");
+    const bool space = ! r.key (juce::KeyPress::spaceKey) && ! r.key (juce::KeyPress::spaceKey) && r.key ('Z', ctrl) && doc.current()->notes.size() == 3 && r.key ('Y', ctrl);
+    const bool letter = ! r.key ('G'), gone = ! r.key ('Z', ctrl);
+    check (undone && whole && again && space && letter && gone && doc.current()->notes.size() == 2,
+           "Ctrl+Z twice brings all three back, Ctrl+Y redoes; Space twice changes nothing about that; after another key Ctrl+Z is Cubase's again");
 }
 
 SL_TEST ("ui", dropsFromCubase)

@@ -24,6 +24,7 @@
 
 #include "model/Clip.h"
 #include "model/ClipEdit.h"
+#include "support/Harness.h"
 #include "ui/MainView.h"
 #include "ui/MessagePanel.h"
 #include "ui/bank/PatternStrip.h"
@@ -31,6 +32,7 @@
 #include <juce_gui_basics/native/juce_WindowsHooks_windows.h>
 
 #include <algorithm>
+#include <functional>
 #include <memory>
 #include <string>
 #include <vector>
@@ -53,8 +55,19 @@ namespace
         return list;
     }
 
+    /** What Cubase does with a key that reaches one of its windows (nothing, unless a test says so). */
+    std::function<void (WPARAM)>& hostHears()
+    {
+        static std::function<void (WPARAM)> fn;
+        return fn;
+    }
+
     LRESULT CALLBACK hostProc (HWND w, UINT message, WPARAM wParam, LPARAM lParam)
     {
+        if (message == WM_KEYDOWN && hostHears())
+            hostHears() (wParam);
+        if (message == WM_SYSCHAR)
+            return 0;   // no menu of the test's window opens
         if (message == WM_KEYDOWN || message == WM_SYSKEYDOWN || message == WM_KEYUP || message == WM_SYSKEYUP)
         {
             seen().push_back ({ w, message, wParam });
@@ -177,6 +190,55 @@ namespace
         void select (const char* id) { proc.getDocument().setSelection ({ id }, std::string (id)); }
     };
 
+    /** Cubase's transport: it asks StrandLock for blocks, and says in them whether it plays. */
+    struct Transport
+    {
+        StrandLockProcessor& proc;
+        harness::FakePlayHead head;
+        juce::AudioBuffer<float> buffer { 2, 256 };
+        juce::MidiBuffer midi;
+        bool playing = false;
+        int toggles = 0;
+
+        explicit Transport (StrandLockProcessor& p) : proc (p)
+        {
+            proc.setPlayHead (&head);
+            proc.setPlayConfigDetails (0, 2, 48000.0, 256);
+            proc.prepareToPlay (48000.0, 256);
+            block();
+        }
+
+        ~Transport()
+        {
+            hostHears() = nullptr;
+            proc.setPlayHead (nullptr);
+            proc.releaseResources();
+        }
+
+        void block()
+        {
+            head.info.setIsPlaying (playing);
+            head.info.setBpm (120.0);
+            head.info.setPpqPosition (0.0);
+            proc.processBlock (buffer, midi);
+        }
+
+        /** From now on Space starts and stops it. */
+        void hearSpace()
+        {
+            hostHears() = [this] (WPARAM key)
+            {
+                if (key != VK_SPACE)
+                    return;
+                playing = ! playing;
+                ++toggles;
+                block();
+            };
+        }
+
+        JUCE_DECLARE_NON_COPYABLE (Transport)
+    };
+
     struct Session
     {
         HWND project = nullptr, pane = nullptr;
@@ -202,6 +264,7 @@ namespace
             BYTE none[256] {};
             SetKeyboardState (none);
             seen().clear();
+            hostHears() = nullptr;
         }
 
         /** The keys that wait, through a host's message loop. Only the keys: no timer and no paint comes between them. */
@@ -297,7 +360,7 @@ namespace
 //==================================================================================================
 SL_TEST ("ui", keyboardGoesBackToCubase)
 {
-    section ("The keyboard, Keys off: a press on StrandLock takes it; Space, A, 1, F2 reach Cubase once, and Cubase has the keyboard after each of them");
+    section ("The keyboard, Keys off: a press on StrandLock takes it; A, 1, F2 and other keys reach Cubase once, and Cubase has the keyboard after each of them");
 
     for (const bool withHook : { false, true })
         for (const auto how : { Frame::owned, Frame::alone, Frame::onTop, Frame::inside })
@@ -310,7 +373,7 @@ SL_TEST ("ui", keyboardGoesBackToCubase)
 
             int right = 0, keys = 0, taken = 0;
             std::string first;
-            for (const int key : { (int) VK_SPACE, (int) 'A', (int) '1', (int) VK_F2, (int) VK_RETURN, (int) VK_LEFT, (int) VK_NUMPAD0, (int) VK_TAB })
+            for (const int key : { (int) 'A', (int) '1', (int) '0', (int) 'S', (int) VK_F2, (int) VK_LEFT, (int) VK_HOME, (int) VK_TAB })
             {
                 seen().clear();
                 p.press();
@@ -337,6 +400,163 @@ SL_TEST ("ui", keyboardGoesBackToCubase)
                 Session::type (key);
             check (p.hasKeyboard(), fmt ("%s, %s: Ctrl, Shift or Alt alone leaves the keyboard with StrandLock", hookName (withHook), nameOf (how)));
         }
+}
+
+SL_TEST ("ui", keyboardStaysForTheTransport)
+{
+    section ("The keyboard, Keys off: after Space, the number pad's keys, Enter and Ctrl+S StrandLock keeps it, so Space, Space, Backspace takes the note here and "
+             "nothing in Cubase; a Space that starts nothing gives the keyboard back after half a second, and from then on at once");
+
+    for (const bool withHook : { false, true })
+    {
+        const char* const how = hookName (withHook);
+        {
+            Session s (withHook);
+            Plugin p (s.project, Frame::owned, 100);
+            Transport cubase (p.proc);
+            cubase.hearSpace();
+            p.press();
+            p.select ("a");
+            seen().clear();
+            Session::type (VK_SPACE);
+            const bool plays = cubase.playing && p.hasKeyboard();
+            p.editor->refreshNow();
+            Session::type (VK_SPACE);
+            const bool stops = ! cubase.playing && p.hasKeyboard();
+            juce::Thread::sleep (520);
+            cubase.block();
+            p.editor->refreshNow();
+            const bool stays = p.hasKeyboard();
+            Session::type (VK_BACK);
+            check (plays && stops && stays && Session::heard (VK_SPACE) == 2 && cubase.toggles == 2 && Session::heard (VK_BACK) == 0 && p.notes() == 1,
+                   fmt ("%s: a note chosen, Space (plays %d), Space (stops %d), Backspace: Cubase heard %d Spaces and %d Backspaces, and the note is gone (%d left)", how, (int) plays,
+                        (int) stops, Session::heard (VK_SPACE), Session::heard (VK_BACK), (int) p.notes()));
+
+            int right = 0, keys = 0;
+            std::string first;
+            for (const int key : { (int) VK_NUMPAD0, (int) VK_NUMPAD1, (int) VK_NUMPAD2, (int) VK_NUMPAD5, (int) VK_NUMPAD9, (int) VK_RETURN, (int) VK_MULTIPLY, (int) VK_ADD, (int) VK_SUBTRACT, (int) VK_DECIMAL,
+                                   (int) VK_DIVIDE })
+            {
+                seen().clear();
+                Session::type (key);
+                ++keys;
+                const bool ok = Session::heard (key) == 1 && Session::downs() == 1 && p.hasKeyboard();
+                right += ok ? 1 : 0;
+                if (! ok && first.empty())
+                    first = fmt ("; key %d: heard %d, keyboard %d", key, Session::heard (key), (int) p.hasKeyboard());
+            }
+            seen().clear();
+            Session::setDown (VK_CONTROL, true);
+            Session::type ('S');
+            Session::setDown (VK_CONTROL, false);
+            check (right == keys && Session::heard ('S') == 1 && p.hasKeyboard(), fmt ("%s: %d of %d keys of the number pad reach Cubase once and leave the keyboard here, and so does Ctrl+S%s", how, right, keys, first.c_str()));
+
+            // one Space that has another reason to start nothing: the keyboard goes back once, and the next Space keeps it again
+            hostHears() = nullptr;
+            Session::type (VK_SPACE);
+            const bool waits = p.hasKeyboard();
+            juce::Thread::sleep (520);
+            cubase.block();
+            p.editor->refreshNow();
+            const bool back = GetFocus() == s.pane;
+            p.press();
+            Session::type (VK_SPACE);
+            check (waits && back && p.hasKeyboard(), fmt ("%s: once Space has worked here, one that starts nothing gives the keyboard back that time only (%d, %d)", how, (int) waits, (int) back));
+        }
+        {
+            // a Cubase whose transport does not hear StrandLock's Space
+            Session s (withHook);
+            Plugin p (s.project, Frame::owned, 100);
+            Transport cubase (p.proc);
+            p.press();
+            seen().clear();
+            Session::down (VK_SPACE);
+            Session::down (VK_SPACE, true);
+            Session::up (VK_SPACE);
+            cubase.block();
+            p.editor->refreshNow();
+            const bool waits = p.hasKeyboard() && Session::heard (VK_SPACE) == 2;
+            juce::Thread::sleep (520);
+            p.editor->refreshNow();
+            const bool back = GetFocus() == s.pane;
+            Session::type (VK_SPACE);
+            const bool second = Session::heard (VK_SPACE) == 3 && seen().back().window == s.pane;
+            int atOnce = 0;
+            for (const int key : { (int) VK_SPACE, (int) VK_NUMPAD0, (int) VK_SPACE })
+            {
+                p.press();
+                Session::type (key);
+                atOnce += GetFocus() == s.pane ? 1 : 0;
+            }
+            check (waits && back && second && atOnce == 3,
+                   fmt ("%s: nothing starts: after half a second Cubase has the keyboard (%d, %d) and hears the second Space itself (%d); from then on it has it at once (%d of 3)", how,
+                        (int) waits, (int) back, (int) second, atOnce));
+
+            // another window, and Cubase asks for no sound at all: nobody can tell, so nothing is concluded for the next time
+            Plugin quiet (s.project, Frame::owned, 200);
+            quiet.press();
+            Session::type (VK_SPACE);
+            juce::Thread::sleep (520);
+            quiet.editor->refreshNow();
+            const bool once = GetFocus() == s.pane;
+            quiet.press();
+            Session::type (VK_SPACE);
+            check (once && quiet.hasKeyboard(), fmt ("%s: without a block from Cubase the keyboard goes back that time only", how));
+        }
+    }
+}
+
+SL_TEST ("ui", keyboardNumberPadIsKnown)
+{
+    section ("The number pad's keys are told from the digits above the letters: its 0 is Cubase's Stop with Keys on, and an open list passes on the key that was pressed");
+
+    for (const bool withHook : { false, true })
+    {
+        const char* const how = hookName (withHook);
+        Session s (withHook);
+        Plugin p (s.project, Frame::owned, 100);
+        auto& view = p.editor->getView();
+        p.press();
+        p.editor->setKeysOn (true);
+        view.setMode (3);
+        seen().clear();
+        Session::type (VK_NUMPAD0);
+        const bool stop = Session::heard (VK_NUMPAD0) == 1 && view.getMode() == 3 && p.hasKeyboard();
+        const int modeThen = view.getMode();
+        Session::type (VK_NUMPAD4);
+        const bool four = view.getMode() == 4;
+        Session::type ('0');
+        const bool pan = view.getMode() == 10;
+        p.editor->setKeysOn (false);
+        check (stop && four && pan, fmt ("%s, Keys on: the number pad's 0 reaches Cubase once (%d) and the mode stays 3 (%d); its 4 is mode 4, and the 0 above the letters is Pan (%d)", how,
+                                         Session::heard (VK_NUMPAD0), modeThen, view.getMode()));
+
+        view.setMode (1);
+        int right = 0, keys = 0;
+        std::string first;
+        for (const int key : { (int) VK_NUMPAD0, (int) VK_NUMPAD7, (int) VK_MULTIPLY, (int) VK_ADD, (int) VK_DIVIDE })
+        {
+            p.press();
+            view.getGridBox().showPopup();
+            seen().clear();
+            Session::type (key);
+            ++keys;
+            const bool ok = Session::heard (key) == 1 && Session::downs() == 1 && p.hasKeyboard();
+            right += ok ? 1 : 0;
+            if (! ok && first.empty())
+                first = fmt ("; key %d: heard %d of %d, keyboard %d", key, Session::heard (key), Session::downs(), (int) p.hasKeyboard());
+            Session::pumpAll();
+        }
+        check (right == keys, fmt ("%s, a list open: %d of %d keys close it and reach Cubase as the key that was pressed, and the keyboard stays%s", how, right, keys, first.c_str()));
+
+        // a key with Alt is a message of its own
+        p.press();
+        seen().clear();
+        const bool taken = host::KeyboardHandover::offerListKey (juce::KeyPress ('X', juce::ModifierKeys (juce::ModifierKeys::altModifier), 0));
+        Session::pump();
+        const auto alts = std::count_if (seen().begin(), seen().end(), [] (const Seen& k) { return k.message == WM_SYSKEYDOWN && k.key == (WPARAM) 'X'; });
+        check (taken && alts == 1 && Session::downs() == 1 && GetFocus() == s.pane, fmt ("%s: Alt+X from an open list arrives as a key with Alt (%d), and the keyboard goes back", how, (int) alts));
+    }
 }
 
 SL_TEST ("ui", keyboardBackspaceStays)
@@ -371,14 +591,21 @@ SL_TEST ("ui", keyboardBackspaceStays)
         Session::setDown (VK_CONTROL, false);
         Session::type (VK_DELETE);   // b
         const bool both = p.notes() == 0 && seen().empty();
+        const auto undoIsOurs = [&p]
+        {
+            Session::setDown (VK_CONTROL, true);
+            Session::setDown ('Z', true);
+            const bool kept = p.editor->keyStateChanged (true);
+            Session::setDown ('Z', false);
+            Session::setDown (VK_CONTROL, false);
+            return kept;
+        };
         Session::type (VK_SPACE);
-        Session::setDown (VK_CONTROL, true);
-        Session::setDown ('Z', true);
-        const bool cubases = ! p.editor->keyStateChanged (true);
-        Session::setDown ('Z', false);
-        Session::setDown (VK_CONTROL, false);
-        check (ours && both && cubases && Session::heard (VK_SPACE) == 1 && GetFocus() == s.pane,
-               fmt ("%s: Ctrl+Z after a Backspace is StrandLock's, after Space it is Cubase's; Delete deletes too", hookName (withHook)));
+        const bool afterSpace = undoIsOurs();
+        Session::type ('G');
+        const bool cubases = ! undoIsOurs();
+        check (ours && both && afterSpace && cubases && Session::heard (VK_SPACE) == 1 && Session::heard ('G') == 1 && GetFocus() == s.pane,
+               fmt ("%s: Ctrl+Z after a Backspace is StrandLock's, after Space too, after another key it is Cubase's; Delete deletes too", hookName (withHook)));
 
         // Delete typed when Cubase has the keyboard is Cubase's
         seen().clear();
@@ -389,7 +616,7 @@ SL_TEST ("ui", keyboardBackspaceStays)
 
 SL_TEST ("ui", keyboardOddMoments)
 {
-    section ("The keyboard, Keys off: a held Space, a window that is gone, typing a name, an open list, an open question, two StrandLocks, a closed window");
+    section ("The keyboard, Keys off: a held key, a window that is gone, typing a name, an open list, an open question, two StrandLocks, a closed window");
 
     for (const bool withHook : { false, true })
     {
@@ -399,20 +626,28 @@ SL_TEST ("ui", keyboardOddMoments)
             Plugin p (s.project, Frame::owned, 100);
             seen().clear();
             p.press();
-            Session::down (VK_SPACE);
-            for (int i = 0; i < 4; ++i)
-                Session::down (VK_SPACE, true);
-            Session::up (VK_SPACE);
+            const auto hold = [] (int key)
+            {
+                Session::down (key);
+                for (int i = 0; i < 4; ++i)
+                    Session::down (key, true);
+                Session::up (key);
+            };
+            hold (VK_SPACE);
+            const int held = Session::heard (VK_SPACE);
+            const bool here = held == 5 && Session::ups (VK_SPACE) == 1 && p.hasKeyboard();
+            seen().clear();
+            hold ('G');
             const int fresh = Session::downs();
-            check (fresh == 5 && Session::ups (VK_SPACE) == 1 && seen().back().message == WM_KEYUP && GetFocus() == s.pane,
-                   fmt ("%s: Space held while the keyboard changes hands: Cubase hears its %d downs, and its up", how, fresh));
+            check (here && fresh == 5 && Session::ups ('G') == 1 && seen().back().message == WM_KEYUP && GetFocus() == s.pane,
+                   fmt ("%s: Space held: Cubase hears its %d downs and its up; a key held while the keyboard changes hands: its %d downs, and its up", how, held, fresh));
 
             // the pane that had it is gone
             p.press();
             DestroyWindow (s.pane);
             seen().clear();
-            Session::type (VK_SPACE);
-            const bool toFrame = GetFocus() == p.frame && Session::heard (VK_SPACE) == 1;
+            Session::type ('G');
+            const bool toFrame = GetFocus() == p.frame && Session::heard ('G') == 1;
             check (toFrame && Session::inFront (p.frame, s.project), fmt ("%s: the pane that had it is gone: the frame around StrandLock gets it", how));
         }
         {
@@ -433,8 +668,10 @@ SL_TEST ("ui", keyboardOddMoments)
             const bool closed = ! view.isTyping() && p.hasKeyboard();
             seen().clear();
             Session::type (VK_SPACE);
-            check (box && closed && Session::heard (VK_SPACE) == 1 && GetFocus() == s.pane,
-                   fmt ("%s: a name is typed in its box (Cubase hears nothing: %d); after Return (%d) the next Space is Cubase's (%d), with the keyboard", how, (int) box, (int) closed, Session::heard (VK_SPACE)));
+            const bool space = Session::heard (VK_SPACE) == 1 && p.hasKeyboard();
+            Session::type ('G');
+            check (box && closed && space && Session::heard ('G') == 1 && GetFocus() == s.pane,
+                   fmt ("%s: a name is typed in its box (Cubase hears nothing: %d); after Return (%d) the next Space is Cubase's (%d), and the next letter, with the keyboard", how, (int) box, (int) closed, (int) space));
 
             p.press();
             view.getResetButton().onClick();
@@ -443,8 +680,11 @@ SL_TEST ("ui", keyboardOddMoments)
             Session::type (VK_ESCAPE);
             const bool shut = ! view.getMessagePanel().isOpen() && Session::downs() == 0 && p.hasKeyboard();
             view.getResetButton().onClick();
+            Session::type (VK_RETURN);
+            const bool silent = Session::downs() == 0 && view.getMessagePanel().isOpen() && p.hasKeyboard();
             Session::type (VK_SPACE);
-            check (shut && view.getMessagePanel().isOpen() && Session::heard (VK_SPACE) == 1 && GetFocus() == s.pane, fmt ("%s: Escape closes the question and stays here; Space plays Cubase while it is open", how));
+            check (shut && silent && view.getMessagePanel().isOpen() && Session::heard (VK_SPACE) == 1 && p.hasKeyboard(),
+                   fmt ("%s: Escape closes the question and stays here; Return does nothing, here or in Cubase (%d); Space plays Cubase while it is open", how, (int) silent));
             view.getMessagePanel().close();
         }
         {
@@ -461,9 +701,9 @@ SL_TEST ("ui", keyboardOddMoments)
             const bool kept = Session::downs() == 0 && p.notes() == 2;
             Session::type (VK_SPACE);
             const int once = Session::heard (VK_SPACE);
-            const HWND now = GetFocus();
+            const bool here = p.hasKeyboard();
             Session::type (VK_SPACE);
-            check (open && kept && once == 1 && now == s.pane && Session::heard (VK_SPACE) == 2,
+            check (open && kept && once == 1 && here && Session::heard (VK_SPACE) == 2,
                    fmt ("%s: with a list open Backspace does nothing, and Space closes it and plays Cubase (heard %d times, then %d)", how, once, Session::heard (VK_SPACE)));
         }
         {
@@ -474,9 +714,9 @@ SL_TEST ("ui", keyboardOddMoments)
             two.press();
             const bool second = two.hasKeyboard() && ! one.hasKeyboard();
             seen().clear();
-            Session::type (VK_SPACE);
-            const bool home = GetFocus() == s.pane && Session::heard (VK_SPACE) == 1;
-            check (first && second && home, fmt ("%s: two StrandLock windows: a press on one after the other, and Space takes the keyboard to Cubase, not to the first", how));
+            Session::type ('G');
+            const bool home = GetFocus() == s.pane && Session::heard ('G') == 1;
+            check (first && second && home, fmt ("%s: two StrandLock windows: a press on one after the other, and a letter takes the keyboard to Cubase, not to the first", how));
 
             // Cubase closes a window that has the keyboard
             two.press();

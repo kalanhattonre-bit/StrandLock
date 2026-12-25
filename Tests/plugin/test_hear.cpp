@@ -3,7 +3,9 @@
 //   is heard then has the edit's pitch; a clip version that never comes leaves silence, and the request ends after 1 s;
 // - outside: Rec records nothing of it; all notes off, Cubase's start, Preview's start, another pattern on screen and a
 //   project load end it; the project load takes the start marker away;
-// - a hearing asked for while Cubase gave StrandLock no time for a second is dropped;
+// - a hearing asked for while Cubase gave StrandLock no time for a second is dropped, also one that was already waiting for its
+//   clip version then, and one from before prepareToPlay;
+// - Preview plays from the marker, and jumps to it while it runs;
 // - no allocation on the audio thread (group "alloc", so the Debug-CRT run checks it too).
 
 #include <juce_audio_processors/juce_audio_processors.h>
@@ -189,6 +191,63 @@ SL_TEST ("plugin", hearingTheNewestEdit)
     r.p.hearLetGo();
     r.run (0.05);
     check (r.level (0.1) < 1e-5, "and it ends when it is let go");
+
+    // the same while the request already waits in the audio thread for its clip version
+    const auto waits = [&r, &publisher] (const std::function<void()>& meanwhile)
+    {
+        r.p.hearStop();
+        r.run (0.05);
+        publisher.setHeld (true);
+        r.p.editClip ("edit", clipOf (4, { model::mkNote (69, 8, 8, "n") }));
+        r.p.hearNote ("n");
+        r.run (0.02);
+        publisher.setHeld (false);
+        r.p.waitForSnapshot();
+        meanwhile();
+        return r.level (0.3);
+    };
+    const double soon = waits ([] {}), late = waits ([] { juce::Thread::sleep (2100); }), prepared = waits ([&r] { r.p.prepareToPlay (kSr, kBlock); });
+    check (soon > 0.01 && late < 1e-5 && prepared < 1e-5,
+           fmt ("a note that waits for its clip is heard (%.3f), but not after 2 s without a block (%.6f), nor after prepareToPlay (%.6f)", soon, late, prepared));
+}
+
+SL_TEST ("plugin", previewStartsAtTheMarker)
+{
+    section ("The start marker: Preview begins on it, and a press on the ruler while it runs jumps there; moving the marker alone changes nothing");
+
+    Rig r;
+    r.ppq = 7.3;   // where Cubase stands, stopped
+    const double step = kBlock * 2.0 / kSr;   // beats a block at 120 bpm; the snapshot shows where the next block begins
+    const auto block = [&r]
+    {
+        r.run (0.5 * kBlock / kSr);
+        return r.p.getDiag().snapshot();
+    };
+    const auto isAt = [] (double a, double b) { return std::abs (a - b) < 1e-9; };
+
+    r.p.setStartMarker (2.0);
+    const auto before = block();
+    r.p.playFromStart();
+    const auto first = block();
+    check (! before.previewPlaying && first.previewPlaying && isAt (first.previewBeat, 2.0 + step), fmt ("the first block begins at beat 2 (the next one at %.6f, expected %.6f)", first.previewBeat, 2.0 + step));
+    auto at = first;
+    for (int i = 0; i < 9; ++i)
+        at = block();
+    r.p.setStartMarker (3.5);
+    const auto alone = block();
+    check (isAt (at.previewBeat, 2.0 + 10.0 * step) && isAt (alone.previewBeat, 2.0 + 11.0 * step), fmt ("a marker moved without playing leaves it where it is (%.6f)", alone.previewBeat));
+    r.p.playFromStart();
+    const auto jumped = block();
+    check (isAt (jumped.previewBeat, 3.5 + step), fmt ("played from there while it runs, it jumps to 3.5 (%.6f)", jumped.previewBeat));
+    r.p.playFromStart();
+    const auto again = block();
+    check (isAt (again.previewBeat, 3.5 + step), fmt ("and again from the same marker (%.6f)", again.previewBeat));
+    r.p.setPreview (false);
+    (void) block();
+    r.p.clearStartMarker();
+    r.p.setPreview (true);
+    const auto cursor = block();
+    check (isAt (cursor.previewBeat, 7.3 + step), fmt ("without a marker it begins at Cubase's cursor, beat 7.3 (%.6f)", cursor.previewBeat));
 }
 
 SL_TEST ("plugin", hearingEnds)

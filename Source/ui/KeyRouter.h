@@ -4,7 +4,9 @@
 //
 // With Keys off StrandLock keeps only Backspace and Delete (they never reach Cubase, which would delete a part of the project),
 // and after one of them took something away Ctrl+Z, Ctrl+Shift+Z and Ctrl+Y too, until another key or a press of the mouse.
-// Every other key goes on to Cubase: route () returns false and does nothing.
+// Every other key goes on to Cubase: route () returns false and does nothing. After Space, the number pad's transport keys and
+// Ctrl+S (isTransport) StrandLock keeps the keyboard all the same, so they do not end that Ctrl+Z either: a note deleted, Space to
+// hear it, Space to stop, and Ctrl+Z still brings the note back. After any other key the keyboard is Cubase's (PluginEditor).
 //
 // With Keys on, StrandLock keeps the keys it gets (M0's rule) and runs its shortcuts, except two that go on to Cubase, with or
 // without a modifier: Space (play and stop) and the number pad's 0 (stop; 7.12 decision 21).
@@ -53,6 +55,10 @@ namespace sl::ui
         /** Whether route keeps the key, without running anything: Backspace and Delete always, and with Keys on every key but
             Space and the number pad's 0 (which an open Divide badge takes first). */
         static bool keeps (const juce::KeyPress& key, bool keysOn) noexcept;
+
+        /** A key that works Cubase's transport, or saves the project: Space, the number pad's 0 to 9, + - * /, its decimal key, Enter
+            (Return is the same key to Windows' windows) and Ctrl+S. With Keys off it goes on to Cubase and the keyboard stays. */
+        static bool isTransport (const juce::KeyPress& key) noexcept;
 
         /** A key went up (the editor's keyStateChanged). A held B or N repeats its key press until it is let go, and
             only its first press toggles Slide into or Nodes (sl-ui.js ignores repeated keys); after this the next one

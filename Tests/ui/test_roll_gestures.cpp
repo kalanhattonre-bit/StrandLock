@@ -456,7 +456,7 @@ namespace
             { "seeded gestures, mode 4 #0", 1, "a level piece has no diamond: a pull there adds a node (17)" },
             { "seeded gestures, mode 4 #1", 5, "an end node or an end goes sideways too (15)" },
             { "seeded gestures, mode 5 #0", 1, "the diamond of the note under the mouse can be grabbed (14)" },
-            { "seeded gestures, mode 5 #1", 24, "a note dragged here says that it stays put (16)" },
+            { "seeded gestures, mode 5 #1", 2, "a double-click on the curve leaves the sound as it is (the fix after the review of T1)" },
             { "seeded gestures, mode 6 #0", 1, "a pull on the curve adds a node (17)" },
             { "seeded gestures, mode 6 #1", 3, "a level piece has no diamond: a pull there adds a node (17)" },
             { "seeded gestures, mode 7 #0", 1, "a note dragged here says that it stays put (16)" },
@@ -603,7 +603,7 @@ SL_TEST ("ui", rollDoubleClickMakesOneNote)
     g.setMode (3);
     g.pointerDown (100, 300, {}, 3000.0); g.pointerUp();
     g.pointerDown (100, 300, {}, 3100.0); g.pointerUp();
-    check (noneSlowOrFar && rig.doc.current()->notes.empty() && rig.steps == 0 && rig.lastToast() == std::string ("Notes are locked in this mode: press 1 Build to add notes"),
+    check (noneSlowOrFar && rig.doc.current()->notes.empty() && rig.steps == 0 && rig.lastToast() == std::string ("Notes stay put in Volume. Press 1 for Build to add notes."),
            "two clicks 400 ms apart or 30 px apart make no note, and neither does a double-click in a lane mode (a toast says why); 0 undo steps");
 }
 

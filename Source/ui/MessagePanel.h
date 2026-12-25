@@ -30,7 +30,7 @@ namespace sl::ui
         void close();
         bool isOpen() const noexcept { return isVisible(); }
 
-        /** Escape closes the panel. Backspace and Delete do nothing while it is open. True: the key was the panel's. */
+        /** Escape closes the panel. Backspace, Delete and Return do nothing while it is open, here or in Cubase. True: the key was the panel's. */
         bool takeKey (const juce::KeyPress&);
 
         const Message& getMessage() const noexcept { return message; }

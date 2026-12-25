@@ -169,6 +169,28 @@ namespace sl::host
     }
 
     bool KeyboardHandover::isEscapeDown() { return isDown (VK_ESCAPE); }
+    bool KeyboardHandover::isReturnDown() { return isDown (VK_RETURN); }
+    bool KeyboardHandover::isSpaceDown() { return isDown (VK_SPACE); }
+
+    juce::KeyPress KeyboardHandover::asPressed (const juce::KeyPress& key)
+    {
+        using K = juce::KeyPress;
+        const int code = key.getKeyCode();
+        const auto pad = [&key] (int padCode) { return K (padCode, key.getModifiers(), key.getTextCharacter()); };
+        if (code >= '0' && code <= '9' && isDown (VK_NUMPAD0 + (code - '0')))
+            return pad (K::numberPad0 + (code - '0'));
+        if (code == '*' && isDown (VK_MULTIPLY))
+            return pad (K::numberPadMultiply);
+        if (code == '+' && isDown (VK_ADD))
+            return pad (K::numberPadAdd);
+        if (code == '-' && isDown (VK_SUBTRACT))
+            return pad (K::numberPadSubtract);
+        if (code == '/' && isDown (VK_DIVIDE))
+            return pad (K::numberPadDivide);
+        if ((code == '.' || code == ',') && isDown (VK_DECIMAL))
+            return pad (K::numberPadDecimalPoint);
+        return key;
+    }
 
     void KeyboardHandover::passOn (const juce::KeyPress& key)
     {
@@ -184,15 +206,20 @@ namespace sl::host
         if ((code & mark) != 0)
         {
             vk = (UINT) (code & (mark - 1));
-            extended = (vk >= VK_PRIOR && vk <= VK_DOWN) || vk == VK_INSERT || vk == VK_DELETE;
+            extended = (vk >= VK_PRIOR && vk <= VK_DOWN) || vk == VK_INSERT || vk == VK_DELETE || vk == VK_DIVIDE;
         }
         else
         {
             const SHORT found = VkKeyScanW ((WCHAR) code);
             vk = found == -1 ? (UINT) code : (UINT) (found & 0xff);
         }
-        const LPARAM lParam = (LPARAM) 1 | ((LPARAM) MapVirtualKeyW (vk, MAPVK_VK_TO_VSC) << 16) | (extended ? (LPARAM) 1 << 24 : (LPARAM) 0);
-        PostMessageW (frame, WM_KEYDOWN, (WPARAM) vk, lParam);
+        // a key with Alt is a message of its own, and so is F10
+        const auto mods = key.getModifiers();
+        const bool alt = mods.isAltDown() && ! mods.isCtrlDown();
+        const bool system = alt || (vk == VK_F10 && ! mods.isCtrlDown());
+        const LPARAM lParam = (LPARAM) 1 | ((LPARAM) MapVirtualKeyW (vk, MAPVK_VK_TO_VSC) << 16) | (extended ? (LPARAM) 1 << 24 : (LPARAM) 0)
+                            | (alt ? (LPARAM) 1 << 29 : (LPARAM) 0);
+        PostMessageW (frame, system ? WM_SYSKEYDOWN : WM_KEYDOWN, (WPARAM) vk, lParam);
     }
    #else
     KeyboardHandover::~KeyboardHandover()
@@ -207,6 +234,9 @@ namespace sl::host
     bool KeyboardHandover::isBackspaceOrDeleteDown() { return false; }
     bool KeyboardHandover::isUndoOrRedoDown() { return false; }
     bool KeyboardHandover::isEscapeDown() { return false; }
+    bool KeyboardHandover::isReturnDown() { return false; }
+    bool KeyboardHandover::isSpaceDown() { return false; }
+    juce::KeyPress KeyboardHandover::asPressed (const juce::KeyPress& key) { return key; }
     void KeyboardHandover::passOn (const juce::KeyPress&) {}
    #endif
 

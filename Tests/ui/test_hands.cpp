@@ -5,6 +5,7 @@
 //   and the pointer's shape name the same thing;
 // - a press on a note's line takes that note, whatever is selected; ends work in every mode, selected or not;
 // - a pull on a lane's curve makes one node in one undo step;
+// - a double-click: above a note a new note in Build and a node at the pointer in a lane mode; on the note itself nothing that is heard;
 // - exactly which notes, chords and tones are asked for, and when;
 // - what Backspace takes away; the words; the two buttons; the pictures.
 
@@ -210,7 +211,7 @@ namespace
         if (starts (deed, "move "))
             return starts (hint, "NOTE: drag to move it") && shape == PointerShape::hand;
         if (starts (deed, "stay "))
-            return starts (hint, "NOTE: click to hear it. It stays put") && shape == PointerShape::arrow;
+            return starts (hint, "NOTE: click to hear it. ") && shape == PointerShape::arrow;
         return false;
     }
 
@@ -399,7 +400,7 @@ SL_TEST ("ui", handsEndsInEveryMode)
 {
     section ("Hands: the ends drag in every mode (point 7), selected or not, short notes too; a pull up that is a little askew keeps the length");
 
-    int runs = 0, lengths = 0, starts = 0, askew = 0, labels = 0, bends = 0, bendRuns = 0;
+    int runs = 0, lengths = 0, starts = 0, askew = 0, labels = 0, bends = 0, bendRuns = 0, drifts = 0;
     std::string first;
     double clock = 1e6;
     for (const auto& m : kModes)
@@ -436,6 +437,23 @@ SL_TEST ("ui", handsEndsInEveryMode)
                     if (! okSide && first.empty())
                         first = fmt ("%s, %g beats, %s%s: start %g, length %g", m.name, l, start ? "start" : "end", selected ? ", selected" : "", a.s, a.l);
 
+                    // a hand drifts 3 px on the way: the length changes and no value of any lane does
+                    int kept3 = 0;
+                    for (const double drift : { -3.0, 3.0 })
+                    {
+                        RollRig askance (oneNote (s, l));
+                        run (start ? -64.0 : 64.0, drift, askance);
+                        const auto now = noteOf (askance, "n"), was = noteOf (side, "n");
+                        bool same = fixture::same (now.l, was.l);
+                        for (std::size_t i = 0; i < now.c.size(); ++i)
+                            for (std::size_t k = 0; same && k < now.c[i].size(); ++k)
+                                same = now.c[i].size() == 2 && fixture::same (now.c[i][k].v, model::mkNote (60.0, s, l, "n").c[i][k].v);
+                        kept3 += same ? 1 : 0;
+                        if (! same && first.empty())
+                            first = fmt ("%s, %g beats, %s dragged sideways with %g px of drift changes a value", m.name, l, start ? "start" : "end", drift);
+                    }
+                    drifts += kept3 == 2 ? 1 : 0;
+
                     RollRig up (oneNote (s, l));
                     run (start ? -7.0 : 7.0, -40.0, up);
                     const auto& b = noteOf (up, "n");
@@ -455,6 +473,7 @@ SL_TEST ("ui", handsEndsInEveryMode)
     check (starts * 2 == runs, fmt ("%d of %d starts dragged a beat to the left started a beat earlier, the end where it was", starts, runs / 2));
     check (labels == runs, fmt ("each of them is one undo step (%d of %d)", labels, runs));
     check (askew == runs, fmt ("pulled up 40 px and 7 px sideways, %d of %d keep their start and length", askew, runs));
+    check (drifts == runs, fmt ("dragged 64 px sideways with 3 px up or down, %d of %d change the length and no value%s%s", drifts, runs, first.empty() ? "" : "; first other: ", first.c_str()));
     check (bends == bendRuns && bendRuns == 32, fmt ("in Build and in Pitch the same pull bends that end by 3 semitones (%d of %d)", bends, bendRuns));
 }
 
@@ -561,6 +580,252 @@ SL_TEST ("ui", handsPullMakesANode)
     g.pointerUp();
     check (isFull && rig.doc.current() == before && rig.steps == 0 && rig.toasts.size() == 1 && rig.toasts.back().rfind ("A lane holds at most 128 nodes", 0) == 0,
            fmt ("a lane with 128 nodes says once that it is full and stays as it is (%d toasts, %d undo steps)", (int) rig.toasts.size(), rig.steps));
+}
+
+//==================================================================================================
+SL_TEST ("ui", handsEndNodesSideways)
+{
+    section ("Hands: the first and last node dragged sideways keep their value until the hand is 8 px up or down, in every lane mode; under the Nodes "
+             "switch the ends work as well");
+
+    int runs = 0, holds = 0, follows = 0, boxed = 0, ends = 0, elsewhere = 0;
+    std::string first;
+    double clock = 1e6;
+    for (const auto& m : kModes)
+    {
+        if (! m.lane)
+            continue;
+        for (const bool start : { false, true })
+            for (const bool nodesOn : { false, true })
+                for (const double drift : { -3.0, 3.0 })
+                {
+                    ++runs;
+                    model::Clip clip = model::newClip (4.0);
+                    clip.notes = { withNodes ("n", 60.0, 4.0, 2.0), made ("far", 40.0, 0.0, 1.0) };
+                    RollRig rig (clip);
+                    auto& g = rig.gestures();
+                    noSlides (rig);
+                    setMode (g, m);
+                    g.settings().nodes = nodesOn;
+                    rig.doc.setSelection ({ "n" }, std::string ("n"));
+                    g.sync();
+                    const auto n = noteOf (rig, "n");
+                    const int k = start ? 0 : 2;
+                    const auto dot = g.geometry().nodeXY (n, *m.lane, k);
+                    const double dir = start ? -1.0 : 1.0, v0 = model::noteLane (n, *m.lane)[(std::size_t) k].v;
+                    clock += 1000.0;
+                    g.pointerDown (dot.x, dot.y, {}, clock);
+                    g.pointerMove (dot.x + 32.0 * dir, dot.y + drift * 0.5, {});
+                    g.pointerMove (dot.x + 64.0 * dir, dot.y + drift, {});
+                    const auto a = noteOf (rig, "n");
+                    const double va = model::noteLane (a, *m.lane)[(std::size_t) k].v;
+                    const bool hold = fixture::same (va, v0) && fixture::withinAbs (a.l, 3.0, 1e-9);
+                    holds += hold ? 1 : 0;
+                    if (! hold && first.empty())
+                        first = fmt ("%s, %s: value %g became %g, length %g", m.name, start ? "first" : "last", v0, va, a.l);
+                    // now clearly up: the value follows
+                    g.pointerMove (dot.x + 64.0 * dir, dot.y - 9.0, {});
+                    follows += model::noteLane (noteOf (rig, "n"), *m.lane)[(std::size_t) k].v > v0 + 0.005 ? 1 : 0;
+                    g.pointerUp();
+                }
+
+        // the ends of a note under the Nodes switch, selected or not; anywhere else on a selected note the node box starts
+        for (const bool selected : { false, true })
+            for (const bool start : { false, true })
+            {
+                RollRig rig (oneNote (4.0, 2.0));
+                auto& g = rig.gestures();
+                noSlides (rig);
+                setMode (g, m);
+                g.settings().nodes = true;
+                rig.doc.setSelection ({ selected ? "n" : "far" }, std::string (selected ? "n" : "far"));
+                g.sync();
+                const auto& geo = g.geometry();
+                const auto n = noteOf (rig, "n");
+                const auto dot = start ? geo.startDot (n) : geo.endDot (n);
+                const double x = dot.x + (start ? 1.0 : -2.0), dir = start ? -1.0 : 1.0;
+                const auto spot = g.spotAt (x, dot.y, {});
+                clock += 1000.0;
+                g.pointerDown (x, dot.y, {}, clock);
+                g.pointerMove (x + 32.0 * dir, dot.y, {});
+                g.pointerMove (x + 64.0 * dir, dot.y, {});
+                g.pointerUp();
+                ++boxed;
+                ends += ! spot.box && fixture::withinAbs (noteOf (rig, "n").l, 3.0, 1e-9) && rig.steps == 1 ? 1 : 0;
+                const auto middle = g.spotAt ((n.s + n.l * 0.4) * geo.beatWidth(), geo.cy (n.p), {});
+                elsewhere += middle.id == "n" && middle.kind == SpotKind::line && middle.box ? 1 : 0;   // (the press has selected it)
+            }
+    }
+    check (runs == 96 && holds == runs, fmt ("64 px sideways with 3 px of drift: %d of %d change the length and keep the value%s%s", holds, runs, first.empty() ? "" : "; first other: ", first.c_str()));
+    check (follows == runs, fmt ("9 px up in the same drag: the value follows (%d of %d)", follows, runs));
+    check (boxed == 48 && ends == boxed && elsewhere == boxed, fmt ("under the Nodes switch %d of %d ends are dragged, and %d times the node box starts in the note's middle", ends, boxed, elsewhere));
+}
+
+//==================================================================================================
+SL_TEST ("ui", handsNewNoteAboveANote)
+{
+    section ("Hands: in Build a double-click one or two rows above a note's line makes a new note on that row, whether the note is selected or not");
+
+    int right = 0, total = 0;
+    std::string first;
+    for (const int rows : { 1, 2 })
+        for (const bool selected : { false, true })
+        {
+            RollRig rig (oneNote (2.0, 4.0));
+            auto& g = rig.gestures();
+            noSlides (rig);
+            if (selected)
+                rig.doc.setSelection ({ "n" }, std::string ("n"));
+            g.sync();
+            const auto& geo = g.geometry();
+            const auto old = rig.doc.current()->notes.front();
+            const double x = 3.6 * geo.beatWidth(), y = geo.cy (60.0 + rows);
+            const auto spot = g.spotAt (x, y, {});
+            const bool said = spot.kind == SpotKind::area && spot.id == "n" && g.hintOf (spot) == "NOTE: drag to move it. Double-click: a new note on this row";
+            g.pointerDown (x, y, {}, 1e6);
+            g.pointerUp();
+            const bool one = rig.steps == 0 && rig.doc.rollState().primary == "n" && rig.hearing() == "note n, let go";
+            g.pointerDown (x, y, {}, 1e6 + 120.0);
+            g.pointerUp();
+            const auto now = rig.doc.current();
+            const auto id = rig.doc.rollState().primary;
+            const auto* n = modelfx::findNote (*now, id);
+            const bool there = now->notes.size() == 3 && n != nullptr && id != "n" && fixture::same (n->p, 60.0 + rows) && fixture::same (n->s, 3.5) && fixture::same (n->l, 1.0)
+                           && rig.steps == 1 && rig.labels.back() == "Add note" && modelfx::findNote (*now, "n") == old.get();
+            ++total;
+            right += said && one && there ? 1 : 0;
+            if (! (said && one && there) && first.empty())
+                first = fmt ("%d rows above, selected %d: said %d, first click %d, note made %d (%d notes)", rows, (int) selected, (int) said, (int) one, (int) there, (int) now->notes.size());
+        }
+    check (right == total && total == 4, fmt ("%d of %d: the first click plays the note below, the second makes a note of 1 beat on the row under the pointer, in one undo step, and the note below stays%s%s",
+                                              right, total, first.empty() ? "" : "; first other: ", first.c_str()));
+
+    // on the note's own line a double-click is two clicks: it plays, and nothing is made
+    RollRig rig (oneNote (2.0, 4.0));
+    auto& g = rig.gestures();
+    noSlides (rig);
+    for (const double t : { 0.0, 100.0 })
+    {
+        g.pointerDown (3.6 * g.geometry().beatWidth(), g.geometry().cy (60.0), {}, 1e6 + t);
+        g.pointerUp();
+    }
+    check (rig.steps == 0 && rig.doc.current()->notes.size() == 2 && rig.hearing() == "note n, let go, note n, let go", "on its line two clicks play it twice and make nothing");
+}
+
+//==================================================================================================
+SL_TEST ("ui", handsTwiceChangesNoSound)
+{
+    section ("Hands: a note clicked twice on its line or on its curve sounds as before, in every lane mode; the new node lies on the curve, and a drag moves it by the hand's way");
+
+    int total = 0, still = 0, moves = 0, one = 0, heard = 0;
+    double worst = 0.0;
+    std::string first;
+    double clock = 1e6;
+    for (const auto& m : kModes)
+    {
+        if (! m.lane)
+            continue;
+        for (const bool bent : { false, true })
+            for (const bool onCurve : { false, true })
+                for (const double t : { 0.2, 0.33, 0.6, 0.85 })
+                {
+                    model::Clip clip = model::newClip (4.0);
+                    clip.notes = { bent ? withNodes ("n", 60.0, 2.0, 8.0) : made ("n", 60.0, 2.0, 8.0), made ("far", 40.0, 0.0, 1.0) };
+                    RollRig rig (clip);
+                    auto& g = rig.gestures();
+                    noSlides (rig);
+                    setMode (g, m);
+                    const auto& geo = g.geometry();
+                    const auto n = noteOf (rig, "n");
+                    const auto& lane = model::noteLane (n, *m.lane);
+                    const double x = (n.s + n.l * t) * geo.beatWidth();
+                    const double y = onCurve ? geo.valueY (n, *m.lane, t, model::evalNodes (lane, t)) + 5.0 : geo.baseYAt (n, t) + 3.0;
+                    if (g.spotAt (x, y, {}).isHandle())
+                        continue;   // right on a dot: that is the dot's
+                    ++total;
+                    const auto was = model::sampleNodes (lane, 1001);
+                    clock += 1000.0;
+                    g.pointerDown (x, y, {}, clock);
+                    g.pointerUp();
+                    rig.heard.clear();
+                    g.pointerDown (x, y, {}, clock + 100.0);
+                    const auto st = rig.doc.rollState();
+                    const auto after = noteOf (rig, "n");
+                    const auto now = model::sampleNodes (model::noteLane (after, *m.lane), 1001);
+                    double d = 0.0;
+                    for (std::size_t i = 0; i < now.size() && i < was.size(); ++i)
+                        d = std::max (d, std::abs ((double) now[i] - (double) was[i]));
+                    worst = std::max (worst, d);
+                    const bool same = d < 0.003 && st.activeNode && model::noteLane (after, *m.lane).size() > lane.size()
+                                   && fixture::withinAbs (model::noteLane (after, *m.lane)[(std::size_t) st.activeNode->k].t, t, 1e-9);
+                    still += same ? 1 : 0;
+                    if (! same && first.empty())
+                        first = fmt ("%s at %g, %s: the curve moved by %.4f", m.name, t, onCurve ? "on the curve" : "on the line", d);
+                    if (! st.activeNode)
+                    {
+                        g.pointerUp();
+                        continue;
+                    }
+                    // the drag that goes on from here (Shift: free of the grid of semitones and of Pan's centre)
+                    const int k = st.activeNode->k;
+                    const auto from = geo.nodeXY (after, *m.lane, k);
+                    const double up = model::noteLane (after, *m.lane)[(std::size_t) k].v < 0.6 ? -8.0 : 8.0;
+                    g.pointerMove (x + 6.0, y + up * 0.5, { true, false });
+                    g.pointerMove (x + 12.0, y + up, { true, false });
+                    const auto to = geo.nodeXY (noteOf (rig, "n"), *m.lane, k);
+                    const bool byTheHand = std::abs (to.x - from.x - 12.0) < 0.01 && std::abs (to.y - from.y - up) < 0.6;
+                    moves += byTheHand ? 1 : 0;
+                    if (! byTheHand && first.empty())
+                        first = fmt ("%s at %g: 12, %g moved the node by %g, %g", m.name, t, up, to.x - from.x, to.y - from.y);
+                    g.pointerUp();
+                    one += rig.steps == 1 && rig.labels.back() == "Add node" ? 1 : 0;
+                    heard += rig.hearing().find ("note n") != std::string::npos ? 1 : 0;
+                }
+    }
+    check (total >= 150 && still == total, fmt ("%d of %d double-clicks leave the curve as it was (at most %.4f of the lane away) and put the node there%s%s", still, total, worst,
+                                               first.empty() ? "" : "; first other: ", first.c_str()));
+    check (moves == total && one == total && heard == total, fmt ("a drag that goes on moves the node by as much as the hand (%d), all of it one undo step (%d), and the note is heard (%d)", moves, one, heard));
+
+    // in the band above the line the node goes where the pointer is, and the hint says so
+    RollRig rig (oneNote (2.0, 4.0));
+    auto& g = rig.gestures();
+    noSlides (rig);
+    g.setMode (3);
+    const auto& geo = g.geometry();
+    const auto n = noteOf (rig, "n");
+    double y = 0.0;
+    for (double up = 10.0; up < 30.0 && ! (y < 0.0); up += 1.0)
+        if (const auto s = g.spotAt (4.0 * geo.beatWidth(), geo.cy (60.0) - up, {}); s.kind == SpotKind::area)
+        {
+            y = -up;
+            check (g.hintOf (s) == "NOTE: click to hear it. Double-click: a node at the pointer", "above the line the hint says where a double-click puts the node");
+        }
+    const double at = geo.cy (60.0) + y;
+    for (const double t : { 0.0, 100.0 })
+    {
+        g.pointerDown (4.0 * geo.beatWidth(), at, {}, 1e6 + t);
+        g.pointerUp();
+    }
+    const auto& nd = model::noteLane (noteOf (rig, "n"), LaneId::amp);
+    check (y < 0.0 && nd.size() == 3 && fixture::withinAbs (nd[1].v, std::clamp (geo.laneValue (n, LaneId::amp, 0.5, at), 0.0, 1.0), 1e-6), "and that is where it goes");
+
+    // a full lane keeps its nodes, says so, and the note is heard
+    model::NodeList full;
+    for (int i = 0; i < model::kMaxNodes; ++i)
+        full.push_back (model::mkNode ((double) i / (double) (model::kMaxNodes - 1), 0.9, model::NodeShape::linear, 0.0));
+    RollRig packed (model::setLaneNodes (oneNote (0.0, 8.0), "n", LaneId::amp, full));
+    packed.gestures().geometry().setZoom (400.0, 14.0);
+    noSlides (packed);
+    packed.gestures().setMode (3);
+    const auto before = packed.doc.current();
+    for (const double t : { 0.0, 100.0 })
+    {
+        packed.heard.clear();
+        packed.gestures().pointerDown (8.0 * 400.0 * 60.5 / 127.0, packed.gestures().geometry().cy (60.0) + 3.0, {}, 1e6 + t);
+        packed.gestures().pointerUp();
+    }
+    check (packed.doc.current() == before && packed.steps == 0 && packed.toasts.size() == 1 && packed.hearing() == "note n, let go",
+           fmt ("a full lane stays as it is, says so once (%d), and the note is heard again (\"%s\")", (int) packed.toasts.size(), packed.hearing().c_str()));
 }
 
 //==================================================================================================
@@ -915,6 +1180,58 @@ SL_TEST ("ui", handsWhatBackspaceTakes)
     const auto fourth = g.deleteChosen();
     check (! fourth.any() && ! fourth.refused && rig.steps == 3 && rig.doc.current()->notes.size() == 1, "with nothing selected it takes nothing");
 
+    // notes chosen after a node: Backspace takes what was chosen last
+    {
+        int lets = 0, ways = 0;
+        std::string which;
+        for (const char* way : { "Select all", "a box", "Duplicate", "Paste", "a click on the line" })
+            for (const bool picked : { false, true })
+            {
+                RollRig r (clip);
+                auto& on = r.gestures();
+                noSlides (r);
+                on.setMode (3);
+                r.doc.setSelection ({ "d" }, std::string ("d"));
+                r.doc.setActiveNode (doc::ActiveNode { "d", LaneId::amp, 1, 0 });
+                if (picked)
+                    r.doc.setNodePicks ({ pick ("d", { 1 }) });
+                const std::string w = way;
+                const auto& rg = on.geometry();
+                if (w == "Select all")
+                    on.selectAll();
+                else if (w == "a box")
+                {
+                    on.pointerDown (0.2 * rg.beatWidth(), rg.cy (75.0), {}, 5e6);
+                    on.pointerMove (3.0 * rg.beatWidth(), rg.cy (68.0), {});
+                    on.pointerMove (7.0 * rg.beatWidth(), rg.cy (55.0), {});
+                    on.pointerUp();
+                }
+                else if (w == "Duplicate")
+                    on.duplicateSelection();
+                else if (w == "Paste")
+                {
+                    on.copyNotes();
+                    on.pasteNotesAt (8.0);
+                }
+                else
+                {
+                    const auto under = noteOf (r, "d");
+                    on.pointerDown ((under.s + under.l * 0.3) * rg.beatWidth(), rg.baseYAt (under, 0.3), {}, 5e6);
+                    on.pointerUp();
+                }
+                const auto st = r.doc.rollState();
+                const std::size_t chosen = st.selected.size(), had = r.doc.current()->notes.size();
+                const bool let = ! st.activeNode && st.pickCount() == 0;
+                const auto took = on.deleteChosen();
+                const bool ok = let && chosen >= 1 && took.nodes == 0 && took.notes == (int) chosen && r.doc.current()->notes.size() == had - chosen;
+                ++ways;
+                lets += ok ? 1 : 0;
+                if (! ok && which.empty())
+                    which = fmt ("%s, %s: %d notes chosen, %d notes and %d nodes gone", way, picked ? "a picked node" : "a selected node", (int) chosen, took.notes, took.nodes);
+            }
+        check (lets == ways && ways == 10, fmt ("Select all, a box, Duplicate, Paste and a click on the line let go of a node chosen before (%d of %d)%s%s", lets, ways, which.empty() ? "" : "; first other: ", which.c_str()));
+    }
+
     // while the button is down nothing is deleted under the mouse
     const auto h = noteOf (rig, "h");
     g.pointerDown ((h.s + h.l * 0.3) * geo.beatWidth(), geo.baseYAt (h, 0.3), {}, 2e6);
@@ -1131,6 +1448,19 @@ SL_TEST ("ui", handsWordsFitAt900)
                fmt ("%d %%: %d of %d hints are shown whole beside Try this%s%s", scale, whole, hints, first.empty() ? "" : "; first other: ", first.c_str()));
         bar.setSpot (juce::String::repeatedString ("wide ", 60));
         check (! bar.isSpotWhole(), "a hint that is too long is noticed (the check can fail)");
+
+        // the mode's own line is longer than the window is wide: its start says what is needed
+        int starts = 0, lanes = 0;
+        for (const auto& m : kModes)
+            if (m.lane)
+            {
+                const auto line = ui::modeHint (m.mode, m.lane, false, false);
+                bar.setSpot (line.upToFirstOccurrenceOf ("notes stay put (1 mo", true, false));
+                ++lanes;
+                starts += line.contains ("pull curve = node") && line.contains ("drag nodes, ends") && line.contains ("notes stay put (1 moves them)") && bar.isSpotWhole() ? 1 : 0;
+            }
+        check (lanes == 12 && starts == lanes, fmt ("%d %%: in %d of %d lanes the line's start is seen up to: notes stay put (1 moves them)", scale, starts, lanes));
+        bar.setSpot ({});
     }
 }
 
@@ -1243,6 +1573,31 @@ SL_TEST ("ui", handsUnderThePointer)
     // a note dragged in Volume: the toast, and the Build button pulses
     rig.view().setMode (3, 0);
     rig.editor->refreshNow();
+
+    // a pull: the words are the curve's until the node is there, and then the node's
+    {
+        const auto place = [&rig] { return rig.onCurve ("c", LaneId::amp, 0.4); };
+        roll.hoverAt (place(), {});
+        const bool curve = bar.getSpot() == "CURVE: pull here to add a node";
+        roll.press (place(), {}, 15e5);
+        const bool pressed = bar.getSpot() == "CURVE: pull here to add a node";
+        rig.editor->refreshNow();
+        const auto from = place();
+        roll.dragTo (from.translated (0.0f, 6.0f), {});
+        roll.dragTo (from.translated (4.0f, 14.0f), {});
+        const auto during = bar.getSpot();
+        roll.release();
+        check (curve && pressed && during == "NODE: drag it. Backspace or a double-click deletes it", fmt ("while a pulled node is dragged the hint line speaks about the node (\"%s\")", during.toRawUTF8()));
+        // and a node made by a double-click, still held
+        const auto line = [&rig] { return rig.onLine ("b", 0.4); };
+        roll.press (line(), {}, 17e5);
+        roll.release();
+        rig.editor->refreshNow();
+        roll.press (line(), {}, 17e5 + 100.0);
+        const auto held = bar.getSpot();
+        roll.release();
+        check (held.startsWith ("NODE: "), fmt ("and so it does for a node that a double-click has just made (\"%s\")", held.toRawUTF8()));
+    }
     const auto from = rig.onLine ("b", 0.5);
     const auto before = rig.proc.getDocument().current();
     roll.press (from, {}, 2e6);

@@ -6,7 +6,7 @@
 // digits type it, a click or Enter divides, and Esc or leaving the selected notes lets go.
 //
 // The preview is only this state: the clip, the undo history and the engine know nothing of it until commit (), which is
-// one SelectionTools::divide and one undo step. In a lane mode nothing opens (notes are locked there), so the wheel does
+// one SelectionTools::divide and one undo step. In a lane mode nothing opens (notes stay put there), so the wheel does
 // what it always does.
 //
 // Points are roll pixels (RollGeometry's). Message thread only.

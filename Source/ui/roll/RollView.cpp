@@ -1157,6 +1157,7 @@ namespace sl::ui::roll
         {
             setHover ({});
             startTimer (kTickMs);
+            updateHover();   // a double-click has just made a node: the hint line speaks about it
         }
         changed();
     }
@@ -1169,6 +1170,7 @@ namespace sl::ui::roll
         pointer = at;
         pointerMods = modsOf (mods);
         gestures->pointerMove (p.x, p.y, modsOf (mods));
+        updateHover();   // a pull has just made a node: the hint line speaks about it
         changed();
     }
 
@@ -1667,8 +1669,22 @@ namespace sl::ui::roll
 
     void RollView::updateHover()
     {
+        const auto say = [this] (const std::string& words)
+        {
+            const auto hint = juce::String::fromUTF8 (words.c_str());
+            if (hint == spotHintShown)
+                return;
+            spotHintShown = hint;
+            if (onSpot)
+                onSpot (hint);
+        };
         if (gestures->isDragging())
-            return;   // the pointer keeps its shape and the hint its words while the button is down
+        {
+            // while the button is down the pointer keeps its shape and the hint its words, but for a node that is dragged
+            if (const auto words = gestures->dragHint(); ! words.empty())
+                say (words);
+            return;
+        }
         Spot now;
         if (pointer && ! divide->isOpen())
         {
@@ -1676,13 +1692,7 @@ namespace sl::ui::roll
             now = gestures->spotAt (p.x, p.y, pointerMods);
         }
         canvas->setMouseCursor (cursorOf (gestures->pointerOf (now)));
-        const auto hint = juce::String::fromUTF8 (gestures->hintOf (now).c_str());
-        if (hint != spotHintShown)
-        {
-            spotHintShown = hint;
-            if (onSpot)
-                onSpot (hint);
-        }
+        say (gestures->hintOf (now));
         const bool tips = ! gestures->tipOf (now).empty();
         if (! tips && state.tip)
             setTip (std::nullopt);

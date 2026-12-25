@@ -246,7 +246,7 @@ namespace sl::ui::roll
         const NoteHere* under = line != nullptr ? line : curve != nullptr ? curve : band;
 
         const bool link = under != nullptr && linkMode && P != nullptr && under->n->id != P->id;
-        const bool ends = line != nullptr && ! painting && ! boxing && ! link && ! ask.linkArm;
+        const bool ends = line != nullptr && ! painting && ! link && ! ask.linkArm;   // under the Nodes switch too
 
         // the handles that show: those of the selected notes, and of the note under the pointer
         std::optional<Handle> handle;
@@ -323,7 +323,8 @@ namespace sl::ui::roll
                 return s;
             s.handles = hovered != nullptr;
             s.link = link;
-            s.box = (boxing && s.selected && ! ask.multi) || ((ask.shift || ask.ctrl) && ! ask.linkArm && kind == SpotKind::area);
+            const bool atEnd = kind == SpotKind::start || kind == SpotKind::end;   // an end is dragged; the node box starts anywhere else
+            s.box = (boxing && s.selected && ! ask.multi && ! atEnd) || ((ask.shift || ask.ctrl) && ! ask.linkArm && kind == SpotKind::area);
             if (kind == SpotKind::curve)
                 s.at = pullPoint (geo, *q.n, *AL, x, y);
             return s;
@@ -372,7 +373,7 @@ namespace sl::ui::roll
             case SpotKind::node:
                 return s.k == 0               ? "FIRST NODE: drag it up or down, or sideways for the start"
                      : s.k == nodeCount - 1   ? "LAST NODE: drag it up or down, or sideways for the length"
-                                              : "NODE: drag it. Backspace deletes it";
+                                              : "NODE: drag it. Backspace or a double-click deletes it";
             case SpotKind::slideLength: return "SLIDE: drag sideways to make it longer or shorter";
             case SpotKind::slideCurve:  return "SLIDE: drag up or down to curve it";
             case SpotKind::segment:     return "DIAMOND: drag up or down to curve this stretch";
@@ -381,8 +382,12 @@ namespace sl::ui::roll
             case SpotKind::end:
                 return bendsHere (mode, lane) ? "END: drag sideways for the length, up or down to bend it" : "END: drag sideways for the length";
             case SpotKind::curve: return "CURVE: pull here to add a node";
-            case SpotKind::line:
             case SpotKind::area:
+                // above the note's line a double-click makes something new, where the pointer is
+                if (mode == 1 || ! lane)
+                    return "NOTE: drag to move it. Double-click: a new note on this row";
+                return "NOTE: click to hear it. Double-click: a node at the pointer";
+            case SpotKind::line:
                 if (mode == 1 || ! lane)
                     return "NOTE: drag to move it. Ctrl while you drag plays the chord";
                 return "NOTE: click to hear it. It stays put in " + std::string (core::laneInfo (*lane).name) + "; press 1 to move notes";

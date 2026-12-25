@@ -250,9 +250,9 @@ SL_TEST ("ui", divideCommitAndCancel)
         rig.gestures().setMode (5);
         const bool did = r.rig.tools->divide (4);
         rig.gestures().setMode (1);
-        return ! did && r.rig.lastToast().find ("locked") != std::string::npos && rig.doc.current() == clip0;
+        return ! did && r.rig.lastToast().find ("Notes stay put") != std::string::npos && rig.doc.current() == clip0;
     }();
-    check (locked, "the tool itself refuses in a lane mode, and says that notes are locked there");
+    check (locked, "the tool itself refuses in a lane mode, and says that notes stay put there");
 
     // digits at the state machine: 1 then 2 is 12; Backspace; a new number after the wheel; 0 never starts one; the top is 128
     r.rig.select ({ "a", "b" }, "a");
@@ -688,7 +688,7 @@ SL_TEST ("ui", divideBadgeAndBar)
     r.settle();
     r.view().setMode (3);
     r.editor->refreshNow();
-    const bool asleep = ! go->isEnabled() && panel->getNote()->getText().contains ("locked");
+    const bool asleep = ! go->isEnabled() && panel->getNote()->getText().contains ("Notes stay put");
     r.view().setMode (1);
     r.editor->refreshNow();
     check (whole && most && five && did && asleep, "the bar's Divide panel: 200 typed is 128; 5 and the button divide both notes by 5; in a lane mode it is asleep and says why");

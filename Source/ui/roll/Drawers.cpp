@@ -979,7 +979,7 @@ namespace sl::ui::roll
 
         //==========================================================================================
         /** Divide (M8.5): how many pieces (type 1 to 128), Slice or Repeat, the Divide button and what it would make. Notes
-            are locked in the lane modes, so there it says to press Build. */
+            stay put in the lane modes, so there it says to press Build. */
         class DividePanel final : public ToolPanel
         {
         public:
@@ -1029,7 +1029,7 @@ namespace sl::ui::roll
                 button->setEnabled (! locked && ! r.refused && by > 1);
                 note->setWarn (! locked && r.refused);
                 if (locked)
-                    note->setText ("Notes are locked in this mode. Press 1 Build to divide them.");
+                    note->setText ("Notes stay put in this mode. Press 1 for Build to divide them.");
                 else if (r.refused)
                     note->setText (kWarning + tools.refusal (r) + " Divide by less, or select fewer notes.");
                 else if (by == 1)

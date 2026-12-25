@@ -652,6 +652,16 @@ namespace sl::ui::roll
             return;
         }
 
+        // a double-click on a note in a lane mode adds a node. On the note's line and on the lane's curve it goes on the curve, so a note
+        // clicked twice to hear it again never changes its sound; in the band above the line it goes where the pointer is.
+        const auto addNodeHere = [&] (const model::Note& n)
+        {
+            if (spot.kind == SpotKind::area)
+                addNodeAt (n, *AL, x, y, false);
+            else if (! addNodeOnCurve (n, *AL, x, y))
+                done (n.id);   // no room for a node: the note is heard again all the same
+        };
+
         // a note
         if (h != nullptr)
         {
@@ -661,7 +671,7 @@ namespace sl::ui::roll
             {
                 if (isDouble (x, y, kWhatNote, timeMs) && P != nullptr && h->id == P->id)
                 {
-                    addNodeAt (*h, *AL, x, y, false);
+                    addNodeHere (*h);
                     return;
                 }
                 Drag d = begin (Drag::Type::box, {});
@@ -691,6 +701,14 @@ namespace sl::ui::roll
                 return;
             }
 
+            // In Build the band above a line is empty space for a double-click: it makes a note on the row it is on, so a note
+            // does not take the two rows above it away from a chord. The first click has picked and played the note below.
+            if (! AL && spot.kind == SpotKind::area && ! linkArm && isDouble (x, y, kWhatEmpty, timeMs))
+            {
+                newNoteAt (x, y, mods);
+                return;
+            }
+
             // On an end or a curve of a selected note, Ctrl or Multi may mean a drag as well as a click that takes the note
             // out of the selection: the release decides
             const bool pulls = spot.kind == SpotKind::start || spot.kind == SpotKind::end || spot.kind == SpotKind::curve;
@@ -700,7 +718,7 @@ namespace sl::ui::roll
             if (AL && spot.kind != SpotKind::start && spot.kind != SpotKind::end && isDouble (x, y, kWhatNote, timeMs)
                 && P != nullptr && h->id == P->id)
             {
-                addNodeAt (*h, *AL, x, y, false);
+                addNodeHere (*h);
                 return;
             }
             if (! waits)
@@ -764,35 +782,10 @@ namespace sl::ui::roll
         {
             if (st.mode != 1)
             {
-                toast ("Notes are locked in this mode: press 1 Build to add notes");
+                toast ("Notes stay put in " + std::string (AL ? core::laneInfo (*AL).name : "this mode") + ". Press 1 for Build to add notes.");
                 return;
             }
-            const double b = x / geo.beatWidth();
-            const double s = set.snap > 0.0 ? std::floor (b / set.snap) * set.snap : b;
-            if (s >= total())
-                return;
-            const double p = scaleSnap ((double) geo.pitchAt (y));
-            auto r = model::addNote (*c, p, std::max (0.0, s), std::min (std::max (1.0, minLen()), total() - s));
-            if (r.refused || r.ids.empty())
-            {
-                toast (host.doc.refusal (r));
-                return;
-            }
-            const std::string id = r.ids.front();
-            const auto out = host.doc.apply (std::move (r));
-            geo.setClip (clip());
-            if (! out.accepted)
-            {
-                toast (out.message);
-                return;
-            }
-            host.doc.setSelection ({ id }, id);
-            hearNote (id);
-            Drag d = begin (Drag::Type::end, id);
-            d.v0 = 0.5;
-            d.label = "Add note";
-            d.force = true;
-            drag = std::move (d);
+            newNoteAt (x, y, mods);
             return;
         }
         // a box on empty space: it selects notes, or with the Nodes switch (a lane mode, notes selected) picks nodes
@@ -801,6 +794,44 @@ namespace sl::ui::roll
         d.base = st.selected;
         d.nodeBox = set.nodes && AL.has_value() && ! st.selected.empty();
         d.baseNodes = st.picks;
+        drag = std::move (d);
+    }
+
+    /** A new note on the pointer's row (Build), as long as max (1 beat, grid); the drag that goes on from here drags its end. */
+    void RollGestures::newNoteAt (double x, double y, Mods mods)
+    {
+        const double b = x / geo.beatWidth();
+        const double s = set.snap > 0.0 ? std::floor (b / set.snap) * set.snap : b;
+        if (s >= total())
+            return;
+        const double p = scaleSnap ((double) geo.pitchAt (y));
+        auto r = model::addNote (*clip(), p, std::max (0.0, s), std::min (std::max (1.0, minLen()), total() - s));
+        if (r.refused || r.ids.empty())
+        {
+            toast (host.doc.refusal (r));
+            return;
+        }
+        const std::string id = r.ids.front();
+        const auto out = host.doc.apply (std::move (r));
+        geo.setClip (clip());
+        if (! out.accepted)
+        {
+            toast (out.message);
+            return;
+        }
+        host.doc.setSelection ({ id }, id);
+        hearNote (id);
+        Drag d;
+        d.t = Drag::Type::end;
+        d.id = id;
+        d.clip0 = clip();
+        d.x0 = d.x1 = x;
+        d.y0 = d.y1 = y;
+        d.shift = mods.shift;
+        d.ctrl = mods.ctrl;
+        d.v0 = 0.5;
+        d.label = "Add note";
+        d.force = true;
         drag = std::move (d);
     }
 
@@ -928,14 +959,18 @@ namespace sl::ui::roll
         {
             v = 0.5;   // M8.6: the centre, about 2 px each way
         }
+        // The first and the last node are the note's start and end: well sideways they move those too (7.14 decision 15). And the
+        // other way round: a drag sideways keeps the node's value until the hand is clearly up or down as well.
+        d.side = d.side || ((k == 0 || k == last) && std::abs (x - d.x0) >= kSideways);
+        d.upDown = d.upDown || std::abs (y - d.y0) >= kSideways;
+        if (d.side && ! d.upDown)
+            v = d.nodes0[(std::size_t) k].v;
         nd[(std::size_t) k].t = t;
         nd[(std::size_t) k].v = v;
         const auto ctx = formatCtx (n);
 
-        // the first and the last node are the note's start and end: well sideways they move those too (7.14 decision 15)
         std::string place;
         model::Clip next = *d.clip0;
-        d.side = d.side || ((k == 0 || k == last) && std::abs (x - d.x0) >= kSideways);
         if (d.side)
         {
             model::NotePatch patch;
@@ -1130,7 +1165,16 @@ namespace sl::ui::roll
         }
         auto out = combineNotes (d.base, notesInBox (geo, *c, st.mode != 1, b), d.shift, d.ctrl);
         const bool keepPrimary = ! st.primary.empty() && std::find (out.begin(), out.end(), st.primary) != out.end();
-        host.doc.setSelection (std::move (out), keepPrimary ? st.primary : std::string());
+        chooseNotes (std::move (out), keepPrimary ? st.primary : std::string());
+    }
+
+    /** Notes chosen as notes (a box, Select all, Duplicate, Paste): a node chosen before is let go, as by a click on a note's
+        line, so Backspace takes what was chosen last. */
+    void RollGestures::chooseNotes (std::vector<std::string> ids, const std::string& primary)
+    {
+        host.doc.setSelection (std::move (ids), primary);
+        host.doc.setActiveNode (std::nullopt);
+        host.doc.setNodePicks ({});
     }
 
     void RollGestures::moveNodes (double x, double y, bool shift)
@@ -1312,6 +1356,8 @@ namespace sl::ui::roll
         }
         // the note itself was clicked: Backspace means the note again, not the node selected before (decision 21)
         host.doc.setActiveNode (std::nullopt);
+        if (! add)
+            host.doc.setNodePicks ({});
         return true;
     }
 
@@ -1438,6 +1484,54 @@ namespace sl::ui::roll
         d.label = "Add node";
         d.force = true;
         drag = std::move (d);
+    }
+
+    /** A node on the lane's curve at the pointer's time: the sound stays as it was. The drag that goes on from here moves the node by
+        the way the hand moves. False: the lane is full, and stays as it is. */
+    bool RollGestures::addNodeOnCurve (const model::Note& n, core::LaneId lane, double x, double y)
+    {
+        const std::string id = n.id;
+        const model::NodeList src = model::noteLane (n, lane);
+        if (src.size() < 2 || src.size() >= (std::size_t) model::kMaxNodes)
+        {
+            toast (fullLane());
+            return false;
+        }
+        const double t = timeIn (n, x);
+        const auto [nodes, at] = withNodeAt (src, t);
+        // the picked nodes after the new one move up by as many as came in before them (a smooth piece may be cut in more places)
+        const int more = (int) nodes.size() - (int) src.size();
+        std::vector<int> movedPicks;
+        const doc::RollState before = roll();
+        if (const auto* pk = before.picksOf (id))
+            for (const int q : pk->ks)
+                movedPicks.push_back (q >= 0 && q < (int) src.size() && src[(std::size_t) q].t > t ? q + more : q);
+        if (! show (model::setLaneNodes (*clip(), id, lane, nodes)))
+            return false;
+        if (! movedPicks.empty())
+            host.doc.setNotePicks (id, std::move (movedPicks), (int) nodes.size());
+        host.doc.setActiveNode (doc::ActiveNode { id, lane, at, 0 });
+
+        Drag d;
+        d.t = Drag::Type::node;
+        d.id = id;
+        d.lane = lane;
+        d.k = at;
+        d.clip0 = clip();
+        d.x0 = d.x1 = x;
+        d.y0 = d.y1 = y;
+        d.hasDeadZone = true;
+        if (const model::Note* m = noteIn (*d.clip0, id))
+        {
+            d.nodes0 = model::noteLane (*m, lane);
+            const Point hp = geo.nodeXY (*m, lane, at);
+            d.gx = x - hp.x;
+            d.gy = y - hp.y;
+        }
+        d.label = "Add node";
+        d.force = true;
+        drag = std::move (d);
+        return true;
     }
 
     void RollGestures::paint (double x, double y)
@@ -1619,7 +1713,7 @@ namespace sl::ui::roll
         const auto keep = placeCopies (r, "Duplicate");
         if (! keep)
             return;
-        host.doc.setSelection (*keep, keep->empty() ? std::string() : keep->front());
+        chooseNotes (*keep, keep->empty() ? std::string() : keep->front());
         if (keep->empty())
             toast ("No room after the selection: add bars first");
     }
@@ -1683,7 +1777,7 @@ namespace sl::ui::roll
             toast ("No room there: add bars first");
             return;
         }
-        host.doc.setSelection (*keep, keep->front());
+        chooseNotes (*keep, keep->front());
         toast (keep->size() == copiedNotes.size() ? "Pasted " + notesText (keep->size())
                                                   : "Pasted " + std::to_string (keep->size()) + " of " + notesText (copiedNotes.size())
                                                         + ": the rest would start after the clip's end");
@@ -1835,6 +1929,17 @@ namespace sl::ui::roll
         return spotHint (s, st.mode, lane, n != nullptr ? (int) model::noteLane (*n, *lane).size() : 0);
     }
 
+    std::string RollGestures::dragHint() const
+    {
+        if (! drag || drag->t != Drag::Type::node || drag->k < 0)
+            return {};
+        Spot s;
+        s.kind = SpotKind::node;
+        s.id = drag->id;
+        s.k = drag->k;
+        return hintOf (s);
+    }
+
     std::string RollGestures::tipOf (const Spot& s) const
     {
         const auto st = roll();
@@ -1854,7 +1959,7 @@ namespace sl::ui::roll
             ids.push_back (n->id);
         const auto st = roll();
         const std::string primary = c->notes.empty() ? std::string() : st.primary.empty() ? c->notes.front()->id : st.primary;
-        host.doc.setSelection (std::move (ids), primary);
+        chooseNotes (std::move (ids), primary);
     }
 
     void RollGestures::clearSelection()

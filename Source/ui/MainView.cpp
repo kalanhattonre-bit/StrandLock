@@ -280,7 +280,8 @@ namespace sl::ui
         redoButton.onClick = [this] { roll.redo(); };
         themeButton.setTooltip ("Dark or light (remembered for every project)");
         themeButton.onClick = [this] { if (onThemeToggle) onThemeToggle(); };
-        keysButton.setTooltip ("Computer keyboard. Off: only Backspace and Delete work in StrandLock, every other key goes to Cubase. "
+        keysButton.setTooltip ("Computer keyboard. Off: Backspace and Delete work in StrandLock, every other key goes to Cubase. After Space, the number pad's "
+                               "transport keys and Ctrl+S, Backspace still deletes here. After any other key it is Cubase's, until you click StrandLock again. "
                                "On: StrandLock takes the keys when you click it (never Space, nor the number pad's 0).");
         keysButton.onClick = [this]
         {
@@ -290,7 +291,7 @@ namespace sl::ui
             if (keysOn)
                 showToast ("Keys on: A to K play notes, Z / X change octave, 1 to 9 and 0 change mode, Ctrl+Z undo. Space and the number pad's 0 still go to Cubase.", 4500);
             else
-                showToast ("Keys off: Backspace and Delete still delete here. Every other key goes to Cubase.", 3500);
+                showToast ("Keys off: Backspace and Delete still delete here, also after you play with Space. Every other key goes to Cubase.", 3500);
         };
         for (int i = 0; i < (int) gridSteps.size(); ++i)
             gridBox.addItem (kGridNames[i], i + 1);

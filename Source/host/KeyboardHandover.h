@@ -1,8 +1,9 @@
 #pragma once
 
 // Who has the computer keyboard (PLUGIN-PLAN 7.14, decisions 22 and 23). A press on StrandLock's window takes the keyboard,
-// as in any plug-in. With Keys off StrandLock uses only Backspace and Delete, and gives the keyboard back at the first other
-// key, so that Space plays Cubase the first time and every time after it.
+// as in any plug-in. With Keys off StrandLock uses only Backspace and Delete. Space, the number pad's transport keys and Ctrl+S
+// go on to Cubase while StrandLock keeps the keyboard (so the Backspace after them is still StrandLock's), and at any other key
+// the keyboard goes back to Cubase with it.
 //
 // JUCE posts a key that nobody in StrandLock takes to the parent window, the frame Cubase put around StrandLock: that is how
 // the key itself reaches Cubase. This class does the other half: it remembers the window of Cubase that had the keyboard
@@ -43,6 +44,13 @@ namespace sl::host
         static bool isBackspaceOrDeleteDown();
         static bool isUndoOrRedoDown();   // Ctrl with Z or Y
         static bool isEscapeDown();
+        static bool isReturnDown();
+        static bool isSpaceDown();
+
+        /** The key that is really pressed. Inside Cubase JUCE names the number pad's digits and signs by the character they type,
+            so its 0 looks like the 0 above the letters; Windows' own key state tells them apart. Every other key is given back
+            as it came. */
+        static juce::KeyPress asPressed (const juce::KeyPress&);
 
         /** What a JUCE list that is open asks for a key it has no use for: JUCE keeps every key while a list is open, so the
             editor closes the list, passes the key on itself (passOn) and gives the keyboard back. True when an editor took

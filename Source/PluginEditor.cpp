@@ -2,6 +2,7 @@
 
 #include "ui/bank/PatternStrip.h"
 #include "ui/bank/TriggerClip.h"
+#include "ui/KeyRouter.h"
 
 #include <cmath>
 #include <functional>
@@ -156,7 +157,7 @@ void StrandLockEditor::setKeysOn (bool on)
 void StrandLockEditor::applyFocusRules()
 {
     // No control ever holds the keyboard; the editor itself does, after a press anywhere in the window, with Keys on and off
-    // (T1). With Keys off it goes back to Cubase at the first key that is not StrandLock's (keyPressed).
+    // (T1). With Keys off it goes back to Cubase at the first key that neither is StrandLock's nor works the transport (keyWentOn).
     stopWantingFocus (*this);
     setWantsKeyboardFocus (true);
     setMouseClickGrabsKeyboardFocus (true);
@@ -173,10 +174,60 @@ void StrandLockEditor::keepKeyboard()
         grabKeyboardFocus();
 }
 
-bool StrandLockEditor::takeListKey (const juce::KeyPress& key)
+void StrandLockEditor::keyWentOn (const juce::KeyPress& key)
 {
+    // Keys off, and the key went on to Cubase. After Space, the number pad's transport keys and Ctrl+S the keyboard stays: a node
+    // chosen, Space, Space, Backspace is how a sound is worked on, and that Backspace must not delete a part in Cubase. At any
+    // other key the keyboard goes along, and so do the keys after it.
+    if (space.fails || ! sl::ui::KeyRouter::isTransport (key))
+    {
+        space.on = false;
+        keyboard.handBack();
+        return;
+    }
+    if (! key.isKeyCode (juce::KeyPress::spaceKey) || space.held)
+        return;   // (JUCE brings one press up to three times, and a held key repeats)
+    checkSpace();
+    space.held = true;
+    if (space.on)
+        return;   // the one before it still waits
+    space.on = true;
+    space.since = juce::Time::getMillisecondCounter();
+    space.changes = proc.getHostPlayChanges();
+    space.blocks = proc.getBlocksProcessed();
+}
+
+void StrandLockEditor::checkSpace()
+{
+    using Keyboard = sl::host::KeyboardHandover;
+    space.held = space.held && Keyboard::isSpaceDown();
+    if (! space.on)
+        return;
+    if (proc.getHostPlayChanges() != space.changes)
+    {
+        space.on = false;
+        space.worked = true;
+        return;
+    }
+    if (juce::Time::getMillisecondCounter() - space.since < 500u)
+        return;
+    space.on = false;
+    if (keysOn || view.isTyping() || ! keyboard.isOurs())
+        return;   // the keyboard has gone another way meanwhile
+
+    // Nothing started or stopped, so the Space may not have reached Cubase. The keyboard goes back, and the next Space goes there
+    // straight away. From then on it goes back at every key, unless a Space has worked from this window before (then this one had
+    // another reason) or Cubase asked for no sound meanwhile (then nobody can tell).
+    space.fails = ! space.worked && proc.getBlocksProcessed() != space.blocks;
+    proc.getDiag().keyReceived ("(Space changed nothing in Cubase for half a second: the keyboard went back to it)", false);
+    keyboard.handBack();
+}
+
+bool StrandLockEditor::takeListKey (const juce::KeyPress& pressed)
+{
+    const auto key = sl::host::KeyboardHandover::asPressed (pressed);
     // A drop-down list is open, and JUCE keeps every key for it. With Keys off the arrows, Return and Escape work in the list,
-    // as in any; Backspace and Delete do nothing; every other key closes it and goes on to Cubase, with the keyboard.
+    // as in any; Backspace and Delete do nothing; every other key closes it and goes on to Cubase.
     if (keysOn)
         return false;
     using K = juce::KeyPress;
@@ -187,7 +238,7 @@ bool StrandLockEditor::takeListKey (const juce::KeyPress& key)
         return true;
     juce::PopupMenu::dismissAllActiveMenus();
     keyboard.passOn (key);
-    keyboard.handBack();
+    keyWentOn (key);
     return true;
 }
 
@@ -202,8 +253,9 @@ void StrandLockEditor::mouseDown (const juce::MouseEvent&)
     view.mousePressed();
 }
 
-bool StrandLockEditor::keyPressed (const juce::KeyPress& key)
+bool StrandLockEditor::keyPressed (const juce::KeyPress& pressed)
 {
+    const auto key = sl::host::KeyboardHandover::asPressed (pressed);   // the number pad's keys by their own names
     proc.getDiag().keyReceived (key.getTextDescription(), keysOn);
 
     // The KeyRouter (M4, T1): with Keys off only Backspace and Delete are StrandLock's (and Ctrl+Z right after them); with Keys
@@ -211,10 +263,9 @@ bool StrandLockEditor::keyPressed (const juce::KeyPress& key)
     // (play and stop) and the number pad's 0 (stop), which go on to Cubase.
     const bool kept = view.handleKey (key, keysOn);
 
-    // Keys off: JUCE passes this key on to Cubase, and the ones after it go there straight away (decision 22). A modifier alone
-    // never comes here.
+    // Keys off: JUCE passes this key on to Cubase (decision 22). A modifier alone never comes here.
     if (! kept && ! keysOn)
-        keyboard.handBack();
+        keyWentOn (key);
     return kept;
 }
 
@@ -230,12 +281,13 @@ bool StrandLockEditor::keyStateChanged (bool isKeyDown)
             return false;
         const bool deletes = Keyboard::isBackspaceOrDeleteDown();
         deleteKeyKept = deleteKeyKept || deletes;
-        return deletes || (view.keepsUndo() && Keyboard::isUndoOrRedoDown()) || (view.getMessagePanel().isOpen() && Keyboard::isEscapeDown());
+        return deletes || (view.keepsUndo() && Keyboard::isUndoOrRedoDown()) || (view.getMessagePanel().isOpen() && (Keyboard::isEscapeDown() || Keyboard::isReturnDown()));
     }
 
     // A key went up: a B that was held may toggle Slide into again (its repeats do not; fix pass F4). The key itself goes on as
     // before (false), but for a Backspace or Delete that went down here.
     view.keyReleased();
+    space.held = space.held && Keyboard::isSpaceDown();
     if (deleteKeyKept && ! Keyboard::isBackspaceOrDeleteDown())
     {
         deleteKeyKept = false;
@@ -250,6 +302,7 @@ void StrandLockEditor::focusLost (juce::Component::FocusChangeType)
     view.letGoKeys();
     view.keyReleased();
     deleteKeyKept = false;
+    space.held = false;
 }
 
 //==================================================================================================
@@ -381,6 +434,7 @@ double StrandLockEditor::desktopScale() const
 void StrandLockEditor::refreshNow()
 {
     keepKeyboard();
+    checkSpace();
     proc.getDiag().setDisplayScale (desktopScale(), uiScalePercent);
     const auto snap = proc.getDiag().snapshot();
     view.tick (snap, keysOn);

@@ -115,7 +115,7 @@ SL_TEST ("ui", keysOffPassAllButDelete)
 SL_TEST ("ui", keysOffUndoAfterDelete)
 {
     section ("Keys off: after a Backspace that took something away Ctrl+Z, Ctrl+Shift+Z and Ctrl+Y are StrandLock's, until another key or a press "
-             "of the mouse; a held Backspace deletes once; the Divide badge has its Backspace first (7.14 decisions 21 and 23)");
+             "of the mouse (the transport's keys and Ctrl+S do not end it, for the keyboard stays after them); a held Backspace deletes once; the Divide badge has its Backspace first (7.14 decisions 21 and 23)");
 
     using M = juce::ModifierKeys;
     const auto back = key (juce::KeyPress::backspaceKey), undo = key ('Z', M::commandModifier), redo = key ('Y', M::commandModifier),
@@ -129,8 +129,13 @@ SL_TEST ("ui", keysOffUndoAfterDelete)
     check (! before && c.runs["delete"] == 1 && c.runs["undo"] == 0, fmt ("Ctrl+Z before it is Cubase's; ten presses of a held Backspace delete %d time", c.runs["delete"]));
     const bool ours = r.route (undo, false) && r.route (redo, false) && r.route (shiftRedo, false) && r.route (undo, false);
     check (ours && c.runs["undo"] == 2 && c.runs["redo"] == 2 && r.keepsUndo (false), "after it Ctrl+Z, Ctrl+Y, Ctrl+Shift+Z and Ctrl+Z again run here");
-    const bool space = r.route (key (juce::KeyPress::spaceKey), false), after = r.route (undo, false);
-    check (! space && ! after && c.runs["undo"] == 2 && ! r.keepsUndo (false), "Space goes on to Cubase, and Ctrl+Z after it too");
+    int passed = 0;
+    for (const auto& k : { key (juce::KeyPress::spaceKey), key (juce::KeyPress::spaceKey), key (juce::KeyPress::numberPad0), key ('S', M::commandModifier) })
+        passed += r.route (k, false) ? 0 : 1;
+    const bool still = r.keepsUndo (false) && r.route (undo, false);
+    check (passed == 4 && still && c.runs["undo"] == 3, "Space, Space, the number pad's 0 and Ctrl+S go on to Cubase, and Ctrl+Z still brings the note back here");
+    const bool letter = r.route (key ('A'), false), after = r.route (undo, false);
+    check (! letter && ! after && c.runs["undo"] == 3 && ! r.keepsUndo (false), "A goes on to Cubase, and Ctrl+Z after it too");
 
     r.keyReleased();
     (void) r.route (back, false);
@@ -155,6 +160,29 @@ SL_TEST ("ui", keysOffUndoAfterDelete)
     const KeyRouter r4 (withBadge);
     const bool both = r4.route (back, false) && r4.route (back, true) && ! r4.route (key ('4'), false);
     check (both && badge == 2 && badgeCount.runs["delete"] == 0, "an open Divide badge takes Backspace with Keys off and on, and nothing is deleted; its digits are Cubase's with Keys off");
+}
+
+SL_TEST ("ui", keysOfTheTransport)
+{
+    section ("Keys: which keys work Cubase's transport or save the project (with Keys off the keyboard stays with StrandLock after them)");
+
+    using M = juce::ModifierKeys;
+    using K = juce::KeyPress;
+    int yes = 0, no = 0;
+    const std::vector<int> transport { K::spaceKey, K::returnKey, K::numberPad0, K::numberPad1, K::numberPad2, K::numberPad3, K::numberPad4, K::numberPad5,
+                                       K::numberPad6, K::numberPad7, K::numberPad8, K::numberPad9, K::numberPadAdd, K::numberPadSubtract,
+                                       K::numberPadMultiply, K::numberPadDivide, K::numberPadDecimalPoint };
+    for (const int code : transport)
+        yes += KeyRouter::isTransport (key (code)) && KeyRouter::isTransport (key (code, M::shiftModifier)) && ! KeyRouter::isTransport (key (code, M::altModifier)) ? 1 : 0;
+    const bool save = KeyRouter::isTransport (key ('S', M::commandModifier)) && KeyRouter::isTransport (key ('s', M::ctrlModifier));
+    std::vector<juce::KeyPress> others { key ('S'), key ('S', M::commandModifier | M::shiftModifier), key ('S', M::commandModifier | M::altModifier), key ('Z', M::commandModifier) };
+    for (const int code : allKeyCodes())
+        if (std::find (transport.begin(), transport.end(), code) == transport.end())
+            others.push_back (key (code));
+    for (const auto& k : others)
+        no += KeyRouter::isTransport (k) ? 0 : 1;
+    check (yes == (int) transport.size() && save && no == (int) others.size(),
+           fmt ("%d of %d transport keys, Ctrl+S (%d), and %d of %d others are none (the digits above the letters, S, Ctrl+Shift+S)", yes, (int) transport.size(), (int) save, no, (int) others.size()));
 }
 
 SL_TEST ("ui", keysOnNeverTakeSpace)

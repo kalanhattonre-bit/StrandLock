@@ -230,6 +230,7 @@ void StrandLockProcessor::prepareToPlay (double sampleRate, int samplesPerBlock)
 {
     // The audio thread is idle here (a host calls prepareToPlay between blocks, never during one).
     recTap->interrupted();   // keys Rec heard go down end here
+    hearNext.waiting = false;   // T1: a note asked for before this is not heard after it
     engine->prepare (sampleRate);
     engine->setInst (params::readInst (paramRefs, nonParam));
     engine->setBypass (params::readBypass (paramRefs));
@@ -329,7 +330,9 @@ void StrandLockProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::
     hostSync.setPreview (host::PreviewSwitch::isOn (previewWord));
     const auto jumps = previewJumps.load (std::memory_order_acquire);   // T1: before the marker, which is set before the count
     hostSync.setStart (startMarker.load (std::memory_order_acquire), jumps);
-    hostPlays.store (hostBlock.hasPosition && hostBlock.playing, std::memory_order_release);
+    const bool hostRuns = hostBlock.hasPosition && hostBlock.playing;
+    if (hostPlays.exchange (hostRuns, std::memory_order_acq_rel) != hostRuns)
+        hostPlayChanges.fetch_add (1, std::memory_order_acq_rel);
 
     // The transport for this block: the host's, or Preview's own clock while Cubase is stopped.
     const bool plays = buffer.getNumChannels() >= 2 && n > 0;
@@ -467,9 +470,9 @@ void StrandLockProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::
 }
 
 /** T1: Cubase asked for no sound for a while after this was pushed: it is no longer what the mouse does. */
-static bool tooLate (std::uint32_t stamp) noexcept
+static bool tooLate (std::uint32_t stamp, std::uint32_t limitMs = 1000u) noexcept
 {
-    return juce::Time::getMillisecondCounter() - stamp > 1000u;
+    return juce::Time::getMillisecondCounter() - stamp > limitMs;
 }
 
 void StrandLockProcessor::applyCommand (const doc::UiCommand& command) noexcept
@@ -580,6 +583,13 @@ void StrandLockProcessor::playHearNext (std::uint64_t served, double bpm, int nu
     if (! hearNext.waiting)
         return;
     const auto& what = hearNext.what;
+    // It may have waited here for its clip version while Cubase stood still: its samples do not count then, so the clock does. (Twice
+    // the second of below, so a wait that Cubase's blocks went on through ends by the count and not by this.)
+    if (tooLate (what.stamp, 2000u))
+    {
+        hearNext.waiting = false;
+        return;
+    }
     if (served >= what.clipVersion && ! clipSilenced)
     {
         hearNext.waiting = false;

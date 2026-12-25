@@ -591,7 +591,7 @@ namespace sl::ui::roll
             return false;
         if (host.doc.rollState().mode != 1)
         {
-            toast ("Notes are locked in this mode: press 1 Build to divide them", 3200);
+            toast ("Notes stay put in this mode. Press 1 for Build to divide them.", 3200);
             return false;
         }
         const int by = std::clamp (count, 1, model::kMaxDivide);
@@ -668,6 +668,8 @@ namespace sl::ui::roll
         const auto res = model::selectSimilar (*host.doc.current(), pid, kind, ids());
         const bool keep = ! pid.empty() && std::find (res.begin(), res.end(), pid) != res.end();
         host.doc.setSelection (res, keep ? pid : res.empty() ? std::string() : res.front());
+        host.doc.setActiveNode (std::nullopt);   // notes were chosen last, so Backspace takes them (T1, as RollGestures::chooseNotes)
+        host.doc.setNodePicks ({});
         toast (! res.empty() ? nNotes ((int) res.size()) + " selected" : std::string ("No notes match"));
     }
 

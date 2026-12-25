@@ -875,7 +875,7 @@ namespace sl::ui::roll
         }
 
         // the ends, as big as a selected note's, in every mode
-        if (h.handles && ! h.box && ! h.link)
+        if (h.handles && ! h.link)
         {
             const auto a = geo.startDot (*n), b = geo.endDot (*n);
             const auto start = around (a.x, a.y, 6.0).toFloat(), end = around (b.x, b.y, 6.0).toFloat();

@@ -73,6 +73,23 @@ namespace sl::ui
         return {};
     }
 
+    bool KeyRouter::isTransport (const juce::KeyPress& key) noexcept
+    {
+        using K = juce::KeyPress;
+        const int code = key.getKeyCode();
+        const auto mods = key.getModifiers();
+        if (mods.isAltDown())
+            return false;
+        if (lowerKey (code) == 's')
+            return (mods.isCtrlDown() || mods.isCommandDown()) && ! mods.isShiftDown();
+        for (const int one : { K::spaceKey, K::returnKey, K::numberPad0, K::numberPad1, K::numberPad2, K::numberPad3, K::numberPad4, K::numberPad5,
+                               K::numberPad6, K::numberPad7, K::numberPad8, K::numberPad9, K::numberPadAdd, K::numberPadSubtract, K::numberPadMultiply,
+                               K::numberPadDivide, K::numberPadDecimalPoint, K::numberPadSeparator })
+            if (code == one)
+                return true;
+        return false;
+    }
+
     bool KeyRouter::keeps (const juce::KeyPress& key, bool keysOn) noexcept
     {
         // Keys off: everything but Backspace and Delete goes to Cubase. Space (play and stop) and the number pad's 0 (stop)
@@ -113,7 +130,7 @@ namespace sl::ui
                     fn();
                 return true;
             }
-            undoIsOurs = false;
+            undoIsOurs = undoIsOurs && isTransport (key);   // Cubase plays or saves, and the keyboard stays: what was deleted can still come back
             return false;
         }
         undoIsOurs = false;

@@ -341,8 +341,8 @@ SL_TEST ("ui", drivePanWords)
     view.setMode (10);
     r.editor->refreshNow();
     const auto pan = view.getHintText();
-    check (drive.startsWith ("DRIVE (9): notes are locked, only Drive changes") && drive.contains ("up to +24 dB on top of the Drive knob"), ("Drive's hint: " + drive).toStdString());
-    check (pan.startsWith ("PAN (0): notes are locked, only Pan changes") && pan.contains ("nodes snap to the centre"), ("Pan's hint: " + pan).toStdString());
+    check (drive.startsWith ("DRIVE: pull curve = node") && drive.contains ("notes stay put (1 moves them)") && drive.contains ("up to +24 dB on top of the Drive knob"), ("Drive's hint: " + drive).toStdString());
+    check (pan.startsWith ("PAN: pull curve = node") && pan.contains ("notes stay put (1 moves them)") && pan.contains ("nodes snap to the centre"), ("Pan's hint: " + pan).toStdString());
     const auto tryDrive = ui::tryThis (9, LaneId::travel, nullptr, {}), tryPan = ui::tryThis (10, LaneId::travel, nullptr, {});
     check (tryDrive.startsWith ("Shapes") && tryDrive.contains ("Decay") && tryPan.startsWith ("Pattern") && tryPan.contains ("1/4"),
            ("Try this: " + tryDrive + " / " + tryPan).toStdString());

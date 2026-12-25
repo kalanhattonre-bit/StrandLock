@@ -8,11 +8,10 @@ namespace sl::ui
     namespace
     {
         // The prototype's signs, as UTF-8 (the source stays ASCII): the middle dot between the parts, the filled
-        // and the hollow diamond (a slide handle, a segment's bend diamond) and the node dot.
+        // and the hollow diamond (a slide handle, a segment's bend diamond).
         const std::string kDot = " \xc2\xb7 ";
         const std::string kFilledDiamond = "\xe2\x97\x86";
         const std::string kHollowDiamond = "\xe2\x97\x87";
-        const std::string kNodeDot = "\xe2\x97\x8f";
         const std::string kSmallDown = "\xe2\x96\xbe";   // the lane button's menu arrow
 
         // sl-ui.js SUB_HINT: what each Sample lane's line does (sampleLaneHint)
@@ -88,10 +87,12 @@ namespace sl::ui
                     extra = kDot + "the middle = centre, up = right, down = left; nodes snap to the centre (hold Shift for free)";
                 else if (*lane == core::LaneId::pitch)
                     extra = kDot + "nodes snap to semitones (hold Shift for free)" + kDot + kFilledDiamond + " slide handles";
-                t = title + ": notes are locked, only " + name + " changes" + kDot + "click a note to select it" + kDot + "drag "
-                  + kNodeDot + " nodes" + kDot + "double-click the line = add a node" + kDot + "double-click a node = delete" + kDot
-                  + "drag the small " + kHollowDiamond + " in a segment = curve it (it fills in), double-click a filled " + kFilledDiamond
-                  + " = straighten" + kDot + kSmallDown + " on the lane button = shapes for every selected note" + extra;
+                // About 70 letters of it show in a window 900 px wide, so what is needed most comes first, and no mode number
+                // (the lit button above the roll shows that).
+                t = upper + ": pull curve = node" + kDot + "drag nodes, ends" + kDot + "notes stay put (1 moves them)" + kDot
+                  + "click a note to hear it" + kDot + "double-click above its line = a node at the pointer" + kDot
+                  + "Backspace or a double-click deletes a node" + kDot + "drag the small " + kHollowDiamond
+                  + " in a segment = curve it (it fills in), double-click a filled " + kFilledDiamond + " = straighten" + kDot + kSmallDown + " on the lane button = shapes for every selected note" + extra;
             }
         }
         return juce::String::fromUTF8 (t.c_str());

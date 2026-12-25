@@ -58,7 +58,7 @@ namespace sl::ui
             close();
             return true;
         }
-        return key.isKeyCode (juce::KeyPress::backspaceKey) || key.isKeyCode (juce::KeyPress::deleteKey);
+        return key.isKeyCode (juce::KeyPress::backspaceKey) || key.isKeyCode (juce::KeyPress::deleteKey) || key.isKeyCode (juce::KeyPress::returnKey);
     }
 
     void MessagePanel::mouseDown (const juce::MouseEvent& e)

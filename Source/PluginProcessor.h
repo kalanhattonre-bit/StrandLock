@@ -600,6 +600,9 @@ public:
     /** Cubase was playing in the last block it asked for. Any thread. */
     bool isHostPlaying() const noexcept { return hostPlays.load (std::memory_order_acquire); }
 
+    /** How often Cubase has started or stopped, as its blocks said (whether a Space passed on to it did something). Any thread. */
+    std::uint64_t getHostPlayChanges() const noexcept { return hostPlayChanges.load (std::memory_order_acquire); }
+
     /** The audio thread's last block played the Preview clock. Any thread. */
     bool isPreviewPlaying() const noexcept { return previewPlaying.load (std::memory_order_acquire); }
 
@@ -742,6 +745,7 @@ private:
     std::atomic<double> startMarker { std::numeric_limits<double>::quiet_NaN() };   // T1: NaN = none
     std::atomic<std::uint32_t> previewJumps { 0 };                                  // T1: counts playFromStart
     std::atomic<bool> hostPlays { false };
+    std::atomic<std::uint64_t> hostPlayChanges { 0 };
 
     // T1: hearing notes (audio thread): the newest note asked for, while it waits for its clip version.
     struct HearNext

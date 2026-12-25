@@ -333,7 +333,7 @@ SL_TEST ("ui", editorLayout)
            "mode 1 Build is on");
     view.getModeButton (3).onClick();
     check (view.getMode() == 3 && view.getModeButton (3).getToggleState() && ! view.getModeButton (1).getToggleState()
-               && proc.getUiState().mode == 3 && view.getHintText().startsWith ("VOLUME (3)"),
+               && proc.getUiState().mode == 3 && view.getHintText().startsWith ("VOLUME: "),
            fmt ("clicking 3 Volume makes it the mode (UIST %d) and the hint says \"%s\"", (int) proc.getUiState().mode,
                 view.getHintText().substring (0, 24).toRawUTF8()));
     view.setMode (8, 2);

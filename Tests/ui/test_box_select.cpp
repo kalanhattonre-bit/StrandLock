@@ -566,11 +566,12 @@ SL_TEST ("ui", boxSelectNodesSwitch)
         const auto* moved = afterAdd.picksOf (id);
         const model::Note* m2 = noteIn (*rig.doc.current(), id);
         const int countAfter = m2 != nullptr ? (int) model::noteLane (*m2, lane).size() : -1;
-        addMoved = countAfter == countBefore + 1 && moved != nullptr && moved->ks == std::vector<int> { 0, 2 };
+        const int came = countAfter - countBefore;   // one, or two or three where a smooth piece had to be cut to keep the curve (T1)
+        addMoved = came >= 1 && came <= 4 && moved != nullptr && moved->ks == std::vector<int> { 0, 1 + came };
         addText = fmt ("%d nodes, now %d, picks \"%s\"", countBefore, countAfter, moved != nullptr ? picksText ({ *moved }).c_str() : "");
 
         // a double-click on node 2 (not picked) deletes it: the pick on node 3 moves to 2
-        if (m2 != nullptr && countAfter >= 4)
+        if (m2 != nullptr && countAfter >= 5)
         {
             one[0].ks = { 0, 3 };
             rig.doc.setNodePicks (one);
@@ -590,7 +591,7 @@ SL_TEST ("ui", boxSelectNodesSwitch)
         }
     }
     check (m != nullptr && addMoved && deleteMoved,
-           fmt ("a node added between the picked nodes 0 and 1 moves the second pick to 2 (%s); node 2 deleted moves a pick on 3 to 2 (%s)",
+           fmt ("a node added between the picked nodes 0 and 1 moves the second pick along (%s); node 2 deleted moves a pick on 3 to 2 (%s)",
                 addText.c_str(), deleteText.c_str()));
 }
 

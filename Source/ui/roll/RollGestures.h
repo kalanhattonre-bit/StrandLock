@@ -173,6 +173,10 @@ namespace sl::ui::roll
 
         /** The spot's hint and tip (RollSpot.h's words for the mode shown now), and the pointer's shape. */
         std::string hintOf (const Spot&) const;
+
+        /** While a node is dragged (also one that a pull or a double-click has just made): the hint line's words about that
+            node. Empty at every other time: the words of the press stay. */
+        std::string dragHint() const;
         std::string tipOf (const Spot&) const;
         PointerShape pointerOf (const Spot&) const;
 
@@ -328,6 +332,9 @@ namespace sl::ui::roll
         bool bendsEnds() const;
         void hearEnd (const model::Note& n0, const std::optional<model::NodeList>& nd, bool start, bool shift);
         void addNodeAt (const model::Note& n, core::LaneId lane, double x, double y, bool onLine);
+        bool addNodeOnCurve (const model::Note& n, core::LaneId lane, double x, double y);
+        void newNoteAt (double x, double y, Mods mods);
+        void chooseNotes (std::vector<std::string> ids, const std::string& primary);
         void applyBox();
         void moveNodes (double x, double y, bool shift);
         void paint (double x, double y);
@@ -373,6 +380,7 @@ namespace sl::ui::roll
             int li = -1;
             double lv = 0.0;
             bool side = false;                    // end, start, an end node: the drag goes sideways too
+            bool upDown = false;                  // an end node: the drag has been clearly up or down, so its value follows
             bool click = false;                   // the press waits for the release to add the note or take it out
             bool drags = false;                   // stay: a drag of it says that notes stay put here
             std::optional<std::string> editId;    // stay: the note the press edited (heard at the release)
