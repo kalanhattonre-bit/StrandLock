@@ -3,7 +3,8 @@
 // rollGesturesMatchPrototype replays every case of Tests/fixtures/roll/gestures.json, which tools/fixtures/roll.js
 // recorded from sl-ui.js itself (its rollDown, rollMove, rollUp and context menu driven with made-up events): after
 // every press, move, release and menu pick, the C++ clip, note order, undo steps and their labels, selection,
-// primary note, inspector node, readout, toast and Slide-into arming must be the prototype's (values within 1e-9).
+// primary note, inspector node, readout, toast and Slide-into arming must be the prototype's (values within 1e-9); 21 cases only up
+// to the step where Kalan's first test round changed the gesture on purpose (changedByT1, plan 7.14).
 // The other tests check the table's rows directly: a double-click on empty space makes one note of max (1 beat,
 // grid) at the snapped position, a drag moves with grid and scale snap, an end dot bends only after 0.4 row, and every
 // finished gesture is exactly one undo step (none for a click that changes nothing).
@@ -442,7 +443,29 @@ namespace
 
     const std::vector<ChangedCase>& changedByT1()
     {
-        static const std::vector<ChangedCase> list;
+        static const std::vector<ChangedCase> list {
+            { "Pitch: drag a node, it snaps to semitones (one step \"Move node\")", 3, "an end node or an end goes sideways too (15)" },
+            { "Volume: drag a node; the first node moves only up and down", 1, "an end node or an end goes sideways too (15)" },
+            { "Formant: drag the segment diamond to bend it, double-click to straighten", 1, "a level piece has no diamond: a pull there adds a node (17)" },
+            { "Pitch: a note drag does not move the note", 1, "a pull on the curve adds a node (17)" },
+            { "seeded gestures, mode 1 #1", 23, "the first pixels of a note are its start, selected or not (13)" },
+            { "seeded gestures, mode 2 #0", 1, "a pull on the curve adds a node (17)" },
+            { "seeded gestures, mode 2 #1", 3, "a note dragged here says that it stays put (16)" },
+            { "seeded gestures, mode 3 #0", 1, "an end node or an end goes sideways too (15)" },
+            { "seeded gestures, mode 3 #1", 2, "a press near a node is the node's, not the note's (13)" },
+            { "seeded gestures, mode 4 #0", 1, "a level piece has no diamond: a pull there adds a node (17)" },
+            { "seeded gestures, mode 4 #1", 5, "an end node or an end goes sideways too (15)" },
+            { "seeded gestures, mode 5 #0", 1, "the diamond of the note under the mouse can be grabbed (14)" },
+            { "seeded gestures, mode 5 #1", 24, "a note dragged here says that it stays put (16)" },
+            { "seeded gestures, mode 6 #0", 1, "a pull on the curve adds a node (17)" },
+            { "seeded gestures, mode 6 #1", 3, "a level piece has no diamond: a pull there adds a node (17)" },
+            { "seeded gestures, mode 7 #0", 1, "a note dragged here says that it stays put (16)" },
+            { "seeded gestures, mode 7 #1", 3, "an end node or an end goes sideways too (15)" },
+            { "seeded gestures, mode 8 #0", 3, "a level piece has no diamond: a pull there adds a node (17)" },
+            { "seeded gestures, mode 8 #1", 1, "a note dragged here says that it stays put (16)" },
+            { "seeded gestures, mode 8 #2", 1, "a pull on the curve adds a node (17)" },
+            { "seeded gestures, mode 8 #3", 5, "a note dragged here says that it stays put (16)" },
+        };
         return list;
     }
 
@@ -516,7 +539,8 @@ SL_TEST ("ui", rollGesturesMatchPrototype)
     tally.finish();
     check (changedOnes == (int) changedByT1().size(), fmt ("%d cases stop being the prototype's where plan 7.14 says so (%d in the list)", changedOnes, (int) changedByT1().size()));
     note (fmt ("%d steps replayed", stepsRun));
-    check (stepsRun > 500, fmt ("the replay ran the steps of every case (%d, more than 500)", stepsRun));
+    // before T1 all 70 cases ran to their last step; now 49 do, and 21 up to the step that 7.14 changes
+    check (stepsRun >= 300 && changedOnes == 21, fmt ("the replay ran %d steps as the prototype does (at least 300)", stepsRun));
 }
 
 SL_TEST ("ui", rollDoubleClickMakesOneNote)

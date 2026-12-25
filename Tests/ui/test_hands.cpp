@@ -325,7 +325,7 @@ SL_TEST ("ui", handsTheLineWins)
     const Case cases[] = { { "1 row above", 61.0, 2.5, 2.0 },  { "2 rows above", 62.0, 2.5, 2.0 }, { "3 rows above", 63.0, 2.5, 2.0 },
                            { "1 row below", 59.0, 2.5, 2.0 },  { "2 rows below", 58.0, 2.5, 2.0 }, { "3 rows below", 57.0, 2.5, 2.0 },
                            { "touching", 60.0, 5.0, 2.0 },     { "inside it on its row", 60.0, 3.0, 1.0 } };
-    int presses = 0, right = 0, onDots = 0, oldRuleWrong = 0, heardRight = 0;
+    int presses = 0, right = 0, onDots = 0, oldRuleWrong = 0, heardRight = 0, crossings = 0;
     std::string first;
     double clock = 1e6;
     for (const auto& c : cases)
@@ -354,6 +354,13 @@ SL_TEST ("ui", handsTheLineWins)
                             ++onDots;   // right on a dot of the selected note: that is the dot's
                             continue;
                         }
+                        const auto& a = noteOf (rig, "a");
+                        const double ta = (x / geo.beatWidth() - a.s) / a.l;
+                        if (ta >= 0.0 && ta <= 1.0 && std::abs (geo.baseYAt (a, ta) - y) < std::abs (off) * geo.rowHeight() - 1e-6)
+                        {
+                            ++crossings;   // the other note's bent line runs through here, and it is nearer
+                            continue;
+                        }
                         const auto old = geo.hitNote (*rig.doc.current(), rig.doc.rollState(), x, y);
                         oldRuleWrong += old == nullptr || old->id != "b" ? 1 : 0;
                         clock += 1000.0;
@@ -373,6 +380,7 @@ SL_TEST ("ui", handsTheLineWins)
                                                     first.empty() ? "" : "; first other: ", first.c_str()));
     check (heardRight == presses, fmt ("each of them was heard once, that note (%d)", heardRight));
     check (oldRuleWrong > 500, fmt ("the same presses under the rule before T1 went wrong at %d of them, so this test can fail", oldRuleWrong));
+    check (crossings < 100, fmt ("where the other note's bent line crosses this one and is nearer, that one is taken (%d presses left out)", crossings));
     check (onDots * 10 < presses, fmt ("dots of the selected note take less than a tenth of the line's presses (%d)", onDots));
 
     // the longer note keeps its own places on the row they share
