@@ -155,27 +155,33 @@ Each pinned something 7.14 changes on purpose.
 
 ## Fix
 
-The review of T1 found 11 things. All of them were real; the architect ruled how (R1 to R12 below are his rulings).
+The review of T1 found 11 things, and a check of the fixes found 5 more. All of them were real; the architect ruled how (R1 to R12, and R13 to R17 of the second pass, are his rulings).
 
 ### Progress
 
 - Done: the roll (R1 to R7, R12), the keys (R8 to R10), the hearing and the marker's test (R11), README, the checklist's steps 2 to 6, these notes.
 - Done: the README's four pictures, from run 51712833746 (the same four snapshots as in NOTES-M9).
-- In progress: a green CI run. (The first one failed 8 checks, all of them mistakes in the new tests.)
-- Next: one rehearsal of the release by hand, the merge.
+- Done: the second pass (R13 to R17): the space bar's safety net, Scale lock above a note, a plain press on a node that is not picked, the diamond's double-click, the checklist and README.
+- In progress: one rehearsal of the release by hand, which runs every test as well.
+- Next: the merge.
 
 ### The mouse in the roll
 
 - **A double-click above a note in Build (R1)** makes a new note on the row under the pointer. The first click still picks and plays the note below. The band is the 2.6 rows
   above a note's line; on the line, the start and the end a double-click stays two clicks.
+- **The same with Scale lock on (R14)** never puts the new note on one that sounds there already. The scale's nearest pitch may be the note below (C# is C in C major): then it is
+  the scale's next pitch above the row, and when that is taken as well there is no note and a toast. "Taken" looks from the new note's start to the pointer, because with
+  the grid on the new note may start a little before a note that lies off the grid.
 - **A note clicked twice to hear it never changes its sound (R3).** In a lane mode a double-click on the note's line puts the node on the lane's curve (the code of
   + Node), and a drag that goes on moves the node by as much as the hand. I did the same for a double-click on the curve itself where it runs above the line: it is where a
   person clicks to hear the note too, and a node some pixels beside the curve is a change nobody asked for. In the band the node still goes to the pointer, and the hint says so.
   A piece that is smooth may get two or three nodes instead of one, as Divide does it, where one alone would bend the curve; picked nodes keep their places. A full lane stays as it is, and the
-  note is heard.
+  note is heard. A double-click on a straight stretch's hollow diamond does the same (R16).
 - **The first and the last node (R4)** keep their value in a drag sideways until the hand is 8 px or more above or below the press.
 - **Under the Nodes switch (R5)** the ends are dragged; the node box starts anywhere else on a selected note.
 - **What was chosen last (R7)** is what Backspace takes: Select all, a box, Duplicate, Paste, Select similar and a click on a note's line let go of the selected node and the picked ones.
+  So does a plain press on a node that is not picked, for the picked ones (R15); with Shift, Ctrl or Multi they stay. A node added with a Shift double-click leaves the
+  picks alone, and then Backspace takes the picked ones.
 - **The words (R2, R12).** "Locked" is said only of Cubase's library, a sound's place and START now. A lane mode's line begins: "TONE: pull curve = node · drag nodes, ends · notes
   stay put (1 moves them)". That much is seen at 900 px, and a test measures it. While a node is dragged the line speaks about the node.
 
@@ -185,10 +191,12 @@ The review of T1 found 11 things. All of them were real; the architect ruled how
   Space, Backspace takes the node here and no part there. (Return and the pad's Enter are one key to a window, so both count.) Every other key hands the keyboard back as before.
 - **They do not end the Ctrl+Z after a deletion either.** The plan says "until another key"; but the keyboard stays now, and a note deleted, played without, stopped and
   wanted back is one thought. After any other key Ctrl+Z is Cubase's.
-- **The safety net.** StrandLock remembers how often Cubase's transport has started or stopped (`getHostPlayChanges`, from its blocks). When nothing changed within 500 ms of a Space, the
-  keyboard goes back, and from then on it goes back at every one of those keys while this window is open. Two cases give it back that one time only: a Space has worked from this
-  window before (then this one had another reason, a count-in for example), or Cubase asked for no block meanwhile (then nobody can tell). The Diagnostics page's list of
-  keys says when it happened.
+- **The safety net (R13).** Nobody has seen yet whether Cubase answers a Space that comes from StrandLock's window. So a plain Space notes the time, how often Cubase's transport has
+  started or stopped (`getHostPlayChanges`) and how many blocks it has asked for. The next plain Space looks. When the transport has moved, all is well. When it has not, a second or more has gone
+  by, and Cubase has asked for blocks, Cubase gets the keyboard, a toast says so, and the Diagnostics page's list of keys has a line. Younger than a second: the older one still counts. No
+  block: nobody can tell, and the keyboard stays.
+- **No timer decides.** The first pass gave the keyboard back 500 ms after a Space that had changed nothing. A big project takes longer to start, and somebody who clicked a note meanwhile
+  and pressed Backspace would have deleted a part in Cubase. Nothing is remembered beyond the one Space, and it is forgotten when the keyboard leaves StrandLock and when Keys changes.
 - **The number pad (R9).** JUCE's VST3 hook turns the pad's 0 into the character "0". `KeyboardHandover::asPressed` asks Windows which key is down, so the pad's 0 is Cubase's Stop with
   Keys on and does not pick Pan. What an open list passes on is the key that was pressed; Alt with a key goes as WM_SYSKEYDOWN.
 - **Return while a question is open (R10)** is kept and does nothing.
@@ -204,10 +212,6 @@ The review of T1 found 11 things. All of them were real; the architect ruled how
   steps or a few more instead of 304, and the floor of that check is 280 instead of 300. One toast of the file ("Notes are locked in this mode ...") is compared by T1's own words.
 - `rollLiveHints`, `drivePanWords`, `rollLiveKeys`, `editorLayout`, `rollDoubleClickMakesOneNote`, the two Divide tests: they pinned the word "locked" (R2).
 - `boxSelectNodesSwitch`: a double-click on the line may add more than one node to a smooth piece, and the picks move along by as many (R3).
+  Its double-click that deletes a node beside the picked ones holds Shift now, because a plain press lets go of them (R15).
 - `keysOffUndoAfterDelete`, `deleteSaysWhat`, `keyboardBackspaceStays`: Space does not end the Ctrl+Z (R8). `keyboardGoesBackToCubase` and `keyboardOddMoments` hand the keyboard over with a letter
   where they did it with Space (R8). `resetQuestion`: Return is kept while the question is open (R10).
-
-## For the architect
-
-- Decision 22 says that the keyboard goes back at the first key that is not StrandLock's; R8 changes it, and decision 23's "until another key" now leaves out the transport's keys.
-- Decision 17 and the table of gestures do not say where a double-click on the line puts its node; R3 does.

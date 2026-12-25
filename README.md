@@ -86,7 +86,7 @@ From top to bottom:
 | Top bar | **Rec**, **Undo** and **Redo**; **Light** or **Dark**; **Keys** (the computer keyboard, see section 5); the tempo Cubase sends; **GRID**, where notes land (1/4 to 1/32, or Free); **UI SCALE**, 75 % to 200 %. |
 | Mode buttons | **1 Build** for the notes, **2** to **9** and **0** for the lines on them. The small arrow on a button opens ready-made shapes for that line. |
 | Selection row | What is selected, **Select all**, **Duplicate**, **Delete**, **Clear all** and **Reset everything** (**Reset all** in a small window); **Kits** and **Clip presets**; **Nodes**, **Freehand**, **Slide into...** and **Multi**. |
-| Tools and boxes | Only while a note is selected: **Shapes**, **Pattern**, **Random**, **Connect** and **Tools**, and boxes to type a note's start, length, pitch and velocity (how hard it is played). |
+| Tools and boxes | Only while a note is selected: **Shapes**, **Pattern**, **Random**, **Connect** and **Tools**, and boxes to type a note's start, length, pitch and velocity (how hard it is played). **+ Node** and **Delete node** are here, too. |
 | Tabs | **Sample**, **Shape**, **Macros**, **Note settings**, **Slides**, **Copy / Paste**, **Mod wheels**, **Sound**, **Diagnostics**. Click a tab to open it, and click it again (or **Hide**) to give the roll its room back. |
 | Pattern strip | 16 slots, each with a pattern of its own; **BARS**, how long the pattern on screen is. |
 | Ruler | The bar numbers over the roll. Click it to play the pattern from there while Cubase is stopped. The small **play** button at its left, over the piano keys, starts and stops it. |
@@ -119,6 +119,7 @@ The **Keys** button in the top bar decides who gets your computer keyboard.
   - **Space**, the number pad and **Ctrl + S** work in Cubase, and Backspace stays with StrandLock. So you can click a node, play, stop, and press
     Backspace: the node goes, and nothing in Cubase does.
   - **Any other key** hands the keyboard to Cubase. From then on Backspace deletes there, until you click in StrandLock again. Clicking in Cubase does the same.
+  - If Cubase does not start or stop at Space, StrandLock notices it when you press Space again, gives Cubase the keyboard and says so.
   - Right after you deleted something, **Ctrl + Z** brings it back here, also when you played in between.
 - **On:** when you have clicked the StrandLock window, it takes the keys, and the shortcuts below work. The letters play notes, too.
   Two keys always go to Cubase: **Space**, so it still starts and stops the song, and **0 on the number pad**, which is Cubase's Stop.
@@ -171,7 +172,7 @@ A long note stops after four seconds once you let go of the mouse. **Rec** does 
 
 | Do this | And this happens |
 | --- | --- |
-| Double-click empty space, also right above a note | Makes a note on that row, one beat long. Keep the button down and drag to set its length at once. |
+| Double-click empty space, also right above a note | Makes a note on that row, one beat long. Keep the button down and drag to set its length at once. (With **Scale lock** on, it goes to a row of the scale.) |
 | Drag a note | Moves it, with every other selected note. You hear it at every new place. |
 | Press Ctrl while you drag a note | Plays every note that sounds where it is now: the chord. |
 | Drag the start or the end of a note up or down | Bends that end of the note, by up to an octave, and plays the pitch it is going to. It goes in semitones; hold Shift to go in between. |
@@ -192,14 +193,14 @@ These gestures are the same in all of them.
 | --- | --- |
 | Press on the line and pull | Adds a node where you pressed, and you drag it on at once. A pale dot shows where it will be. |
 | **+ Node**, above the roll | Adds a node in the middle of the widest gap. The sound does not change until you drag it. (In Build it goes to Pitch and adds one there.) |
-| Double-click a note or its line | Adds a node on the line. The sound does not change until you drag it. |
+| Double-click a note, its line or a small hollow diamond ◇ | Adds a node on the line. The sound does not change until you drag it. |
 | Double-click in the space above a note | Adds a node right at the mouse. |
 | Drag a node ● | Moves it. A small label shows the value: semitones, dB, Hz and so on. The first and the last one also move the start or the end of the note when you drag them sideways. Their value then stays as it is, until you clearly go up or down as well. |
 | **Delete node**, above the roll, or double-click a node | Deletes it. (The first and the last one stay.) |
 | Drag a small hollow diamond ◇ up or down | Curves the line between two nodes. The diamond fills in. |
 | Double-click a filled diamond ◆ | Makes that piece straight again. |
 | **Freehand**, then drag across a note | Paints the line by hand. It turns into nodes when you let go. |
-| **Nodes**, then drag a box around nodes of the selected notes | Picks those nodes. Drag one of them and they all move. Shift adds nodes to the pick; Ctrl adds or takes out. The two ends of a note can still be dragged. |
+| **Nodes**, then drag a box around nodes of the selected notes | Picks those nodes. Drag one of them and they all move. Shift adds nodes to the pick; Ctrl adds or takes out. A click on another node, on a note or on empty space lets go of the pick. The two ends of a note can still be dragged. |
 | The small arrow on the mode button | A menu for every selected note: shapes such as **Ramp up**, **Swell** and **Decay**, a repeating **Pattern**, a **Random** line. Rest the mouse on a shape to see it on the notes first. |
 | Right-click | The same shapes, and **Copy lanes**, **Paste lanes**, **Duplicate** and **Delete**. |
 | Click a node, then type in the **VALUE** box | Sets it exactly: `+3 st`, `-6 dB`, `2.4 kHz`, `L 40`. |

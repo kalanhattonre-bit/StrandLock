@@ -25,10 +25,10 @@ a filter with resonance: its steps are in **M8.6: shaping** at the end. Please g
 You tested StrandLock in Cubase on 24 December 2026 and asked for ten changes. These 9 steps try them, one after another. Each ends with one
 question. **Yes** or **no** is enough. When the answer is not the good one, write a few words about what you heard or saw.
 
-Have ready: the newest build (**Getting the test build**, below), the project from your last test, and a few audio clips in it. Leave the **Keys**
-button off.
+Have ready: the newest build (**Getting the test build**, below), a **copy** of the project from your last test (in Cubase: **File > Save As**, so nothing
+can happen to the song itself), and a few audio clips in it. Leave the **Keys** button off.
 
-1. **The right build (1 minute).** Open the project from your last test. In the row of **Select all**, right after **Clear all**, there must be a new button,
+1. **The right build (1 minute).** Open the copy of the project from your last test. In the row of **Select all**, right after **Clear all**, there must be a new button,
    **Reset everything** (or **Reset all** in a narrow window). If it is missing, the old StrandLock.vst3 is still in place: do step 5 of **Getting the test build** again.
    Press Play. **Does your song sound as it did? Yes / No**
 
@@ -45,7 +45,7 @@ button off.
    Then click a note and try **+ Node** and **Delete node** in the row above the tabs. **Are nodes easy now, and is it clear where to click? Yes / No**
 
 5. **Backspace, with Keys off (2 minutes).** Click a node in the middle of a line (one you pulled in step 4). Press the space bar: Cubase plays. Press it again: Cubase
-   stops. Now press Backspace: the node goes, and nothing in Cubase does. Click the note's line and press Backspace: the note goes. Press Ctrl+Z twice: both come back.
+   stops. (If the space bar did nothing at the first press, write that down, and what StrandLock said.) Now press Backspace: the node goes, and nothing in Cubase does. Click the note's line and press Backspace: the note goes. Press Ctrl+Z twice: both come back.
    **Did Cubase start at the first press of the space bar and stop at the second, and did StrandLock take away only what you wanted? Yes / No**
 
 6. **Two notes close together (1 minute).** Click **1 Build**. Put two notes one semitone apart, one under the other: double-click on the row right above a note. In **1 Build**, and again in **3 Volume**, click the line of one, then the line of the
