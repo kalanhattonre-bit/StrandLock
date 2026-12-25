@@ -385,7 +385,7 @@ namespace sl::ui::roll
             case SpotKind::area:
                 // above the note's line a double-click makes something new, where the pointer is
                 if (mode == 1 || ! lane)
-                    return "NOTE: drag to move it. Double-click: a new note on this row";
+                    return "NOTE: drag to move it. Double-click: a new note here";
                 return "NOTE: click to hear it. Double-click: a node at the pointer";
             case SpotKind::line:
                 if (mode == 1 || ! lane)

@@ -570,16 +570,16 @@ SL_TEST ("ui", boxSelectNodesSwitch)
         addMoved = came >= 1 && came <= 4 && moved != nullptr && moved->ks == std::vector<int> { 0, 1 + came };
         addText = fmt ("%d nodes, now %d, picks \"%s\"", countBefore, countAfter, moved != nullptr ? picksText ({ *moved }).c_str() : "");
 
-        // a double-click on node 2 (not picked) deletes it: the pick on node 3 moves to 2
+        // a Shift double-click on node 2 (not picked) deletes it: the pick on node 3 moves to 2 (without Shift the first click lets go of the picks)
         if (m2 != nullptr && countAfter >= 5)
         {
             one[0].ks = { 0, 3 };
             rig.doc.setNodePicks (one);
             g.sync();
             const auto q = geo.nodeXY (*m2, lane, 2);
-            g.pointerDown (q.x, q.y, {}, 95000.0);
+            g.pointerDown (q.x, q.y, { true, false }, 95000.0);
             g.pointerUp();
-            g.pointerDown (q.x, q.y, {}, 95100.0);
+            g.pointerDown (q.x, q.y, { true, false }, 95100.0);
             g.pointerUp();
             const auto afterDelete = rig.doc.rollState();
             const auto* moved2 = afterDelete.picksOf (id);

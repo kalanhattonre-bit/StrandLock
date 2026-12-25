@@ -133,6 +133,15 @@ namespace sl::ui::roll
             return { cut, at };
         }
 
+        /** Whether the row p is taken for a new note that starts at from, up to the pointer at to (in beats): a note sounds there on it. */
+        bool isTaken (const model::Clip& c, double p, double from, double to) noexcept
+        {
+            return std::any_of (c.notes.begin(), c.notes.end(), [p, from, to] (const model::NotePtr& n)
+            {
+                return std::abs (n->p - p) < 0.5 && n->s <= to + 1e-9 && n->s + n->l > from + 1e-9;
+            });
+        }
+
         std::string fullLane()
         {
             return "A lane holds at most " + std::to_string (model::kMaxNodes) + " nodes, so this one has no room for another";
@@ -586,6 +595,9 @@ namespace sl::ui::roll
                 drag = std::move (d);
                 return;
             }
+            // a plain press on a node that is not among the picked ones lets go of those: Backspace means this one now
+            if (! addMode && ! mods.shift && (ks == nullptr || ! ks->has (spot.k)))
+                host.doc.setNodePicks ({});
             selectForHandle (n, addMode);
             host.doc.setActiveNode (doc::ActiveNode { n.id, *AL, spot.k, 0 });
             // the node keeps its distance to the pointer, and it moves only once the mouse has moved 3 px
@@ -613,10 +625,12 @@ namespace sl::ui::roll
             const bool bent = q.shape == model::NodeShape::bend && std::abs (q.bend) > 1e-3;
             if (isDouble (x, y, kWhatSeg, timeMs))
             {
-                // a curved segment straightens; on a straight one the double-click adds a node there
+                // a curved segment straightens; on a straight one the double-click adds a node there, on the curve, which stays as
+                // it is: in Pitch the diamond lies on the note's own line, where a person clicks twice to hear the note
                 if (! bent)
                 {
-                    addNodeAt (*h, *AL, x, y, true);
+                    if (! addNodeOnCurve (*h, *AL, x, y))
+                        done (h->id);
                     return;
                 }
                 model::NodeList nn = nd;
@@ -657,7 +671,7 @@ namespace sl::ui::roll
         const auto addNodeHere = [&] (const model::Note& n)
         {
             if (spot.kind == SpotKind::area)
-                addNodeAt (n, *AL, x, y, false);
+                addNodeAt (n, *AL, x, y);
             else if (! addNodeOnCurve (n, *AL, x, y))
                 done (n.id);   // no room for a node: the note is heard again all the same
         };
@@ -705,7 +719,7 @@ namespace sl::ui::roll
             // does not take the two rows above it away from a chord. The first click has picked and played the note below.
             if (! AL && spot.kind == SpotKind::area && ! linkArm && isDouble (x, y, kWhatEmpty, timeMs))
             {
-                newNoteAt (x, y, mods);
+                newNoteAt (x, y, mods, true);
                 return;
             }
 
@@ -785,7 +799,7 @@ namespace sl::ui::roll
                 toast ("Notes stay put in " + std::string (AL ? core::laneInfo (*AL).name : "this mode") + ". Press 1 for Build to add notes.");
                 return;
             }
-            newNoteAt (x, y, mods);
+            newNoteAt (x, y, mods, false);
             return;
         }
         // a box on empty space: it selects notes, or with the Nodes switch (a lane mode, notes selected) picks nodes
@@ -797,14 +811,28 @@ namespace sl::ui::roll
         drag = std::move (d);
     }
 
-    /** A new note on the pointer's row (Build), as long as max (1 beat, grid); the drag that goes on from here drags its end. */
-    void RollGestures::newNoteAt (double x, double y, Mods mods)
+    /** A new note on the pointer's row (Build), as long as max (1 beat, grid); the drag that goes on from here drags its end. With Scale
+        lock on, one above a note never lands on a note that sounds there already (the scale's nearest pitch may well be the note
+        below): it takes the scale's next pitch above the row, and when that is taken as well, no note is made. */
+    void RollGestures::newNoteAt (double x, double y, Mods mods, bool aboveANote)
     {
         const double b = x / geo.beatWidth();
         const double s = set.snap > 0.0 ? std::floor (b / set.snap) * set.snap : b;
         if (s >= total())
             return;
-        const double p = scaleSnap ((double) geo.pitchAt (y));
+        const double row = (double) geo.pitchAt (y);
+        double p = scaleSnap (row);
+        if (aboveANote && set.inst.scaleLock && isTaken (*clip(), p, s, b))
+        {
+            p = row + 1.0;
+            while (p <= (double) kMaxPitch && ! core::inScale (p, set.inst.key, set.inst.scale))
+                p += 1.0;
+            if (p > (double) kMaxPitch || isTaken (*clip(), p, s, b))
+            {
+                toast ("No free note of the scale there");
+                return;
+            }
+        }
         auto r = model::addNote (*clip(), p, std::max (0.0, s), std::min (std::max (1.0, minLen()), total() - s));
         if (r.refused || r.ids.empty())
         {
@@ -1072,7 +1100,7 @@ namespace sl::ui::roll
                     break;
                 }
                 const Point at = pullPoint (geo, *n, d.lane, px, py);
-                addNodeAt (*n, d.lane, px, at.y, false);
+                addNodeAt (*n, d.lane, px, at.y);
                 if (drag->t != Drag::Type::node)
                     break;
                 drag->x0 = px;
@@ -1405,7 +1433,8 @@ namespace sl::ui::roll
         return clampD ((x - x0) / std::max (1.0, x1 - x0), 0.001, 0.999);
     }
 
-    void RollGestures::addNodeAt (const model::Note& n, core::LaneId lane, double x, double y, bool onLine)
+    /** A node where the pointer is. */
+    void RollGestures::addNodeAt (const model::Note& n, core::LaneId lane, double x, double y)
     {
         const double t = timeIn (n, x);
         const model::NodeList& src = model::noteLane (n, lane);
@@ -1420,7 +1449,7 @@ namespace sl::ui::roll
         if (k <= 0)
             k = (int) nd.size() - 1;
         const model::Node prev = nd[(std::size_t) k - 1];
-        const double v = onLine ? model::evalNodes (src, t) : geo.laneValue (n, lane, t, y);
+        const double v = geo.laneValue (n, lane, t, y);
         const auto shape = prev.shape == model::NodeShape::step ? model::NodeShape::step
                          : prev.shape == model::NodeShape::linear ? model::NodeShape::linear : model::NodeShape::smooth;
         const model::Node added = model::mkNode (t, clampD (v, 0.0, 1.0), shape, 0.0);

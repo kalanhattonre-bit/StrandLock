@@ -681,7 +681,7 @@ SL_TEST ("ui", handsNewNoteAboveANote)
             const auto old = rig.doc.current()->notes.front();
             const double x = 3.6 * geo.beatWidth(), y = geo.cy (60.0 + rows);
             const auto spot = g.spotAt (x, y, {});
-            const bool said = spot.kind == SpotKind::area && spot.id == "n" && g.hintOf (spot) == "NOTE: drag to move it. Double-click: a new note on this row";
+            const bool said = spot.kind == SpotKind::area && spot.id == "n" && g.hintOf (spot) == "NOTE: drag to move it. Double-click: a new note here";
             g.pointerDown (x, y, {}, 1e6);
             g.pointerUp();
             const bool one = rig.steps == 0 && rig.doc.rollState().primary == "n" && rig.hearing() == "note n, let go";
@@ -699,6 +699,48 @@ SL_TEST ("ui", handsNewNoteAboveANote)
         }
     check (right == total && total == 4, fmt ("%d of %d: the first click plays the note below, the second makes a note of 1 beat on the row under the pointer, in one undo step, and the note below stays%s%s",
                                               right, total, first.empty() ? "" : "; first other: ", first.c_str()));
+
+    // Scale lock, in C major: the scale's nearest pitch may be the note below, and a new note never lands on one that sounds there
+    struct Locked
+    {
+        std::vector<double> rows;   // the notes that are there
+        double start;               // all of them from here on
+        double row;                 // the double-click's
+        double want;                // the new note's row (0: none)
+    };
+    const std::vector<Locked> lockedOnes { { { 60.0 }, 2.0, 61.0, 62.0 },       { { 60.0 }, 2.0, 62.0, 62.0 }, { { 60.0, 62.0 }, 2.0, 61.0, 0.0 },
+                                           { { 64.0 }, 2.0, 65.0, 65.0 },       { { 60.0 }, 3.55, 61.0, 62.0 } };   // the last one starts after the grid line where the new one goes
+    int placed = 0;
+    std::string other;
+    for (const auto& one : lockedOnes)
+    {
+        model::Clip clip = model::newClip (4.0);
+        for (std::size_t i = 0; i < one.rows.size(); ++i)
+            clip.notes.push_back (made (i == 0 ? "n" : "m", one.rows[i], one.start, 4.0));
+        RollRig rig (clip);
+        auto& g = rig.gestures();
+        g.settings().inst.scaleLock = true;
+        g.settings().inst.key = 0;
+        g.settings().inst.scale = 1;   // major
+        noSlides (rig);
+        const double x = 3.7 * g.geometry().beatWidth(), y = g.geometry().cy (one.row);
+        const bool band = g.spotAt (x, y, {}).kind == SpotKind::area;
+        for (const double t : { 0.0, 120.0 })
+        {
+            g.pointerDown (x, y, {}, 1e6 + t);
+            g.pointerUp();
+        }
+        const auto now = rig.doc.current();
+        const auto* n = modelfx::findNote (*now, rig.doc.rollState().primary);
+        const bool none = now->notes.size() == one.rows.size() && rig.steps == 0 && rig.toasts == std::vector<std::string> { "No free note of the scale there" };
+        const bool there = now->notes.size() == one.rows.size() + 1 && n != nullptr && fixture::same (n->p, one.want) && fixture::same (n->s, 3.5) && rig.steps == 1 && rig.toasts.empty();
+        const bool ok = band && (one.want > 0.0 ? there : none);
+        placed += ok ? 1 : 0;
+        if (! ok && other.empty())
+            other = fmt ("; first other: %d notes from %g up, row %g: in the band %d, now %d notes, the chosen one on %g", (int) one.rows.size(), one.rows.front(), one.row, (int) band,
+                         (int) now->notes.size(), n != nullptr ? n->p : 0.0);
+    }
+    check (placed == 5, fmt ("with Scale lock the new note takes a note of the scale that is free there, and when none is, StrandLock makes none and says so (%d of 5)%s", placed, other.c_str()));
 
     // on the note's own line a double-click is two clicks: it plays, and nothing is made
     RollRig rig (oneNote (2.0, 4.0));
@@ -785,6 +827,37 @@ SL_TEST ("ui", handsTwiceChangesNoSound)
     check (total >= 150 && still == total, fmt ("%d of %d double-clicks leave the curve as it was (at most %.4f of the lane away) and put the node there%s%s", still, total, worst,
                                                first.empty() ? "" : "; first other: ", first.c_str()));
     check (moves == total && one == total && heard == total, fmt ("a drag that goes on moves the node by as much as the hand (%d), all of it one undo step (%d), and the note is heard (%d)", moves, one, heard));
+
+    // the small hollow diamond of a smooth stretch that rises lies on the curve too (in Pitch on the note's own line)
+    int diamonds = 0;
+    double off = 0.0;
+    for (const auto lane : { LaneId::pitch, LaneId::amp })
+    {
+        RollRig up (model::setLaneNodes (oneNote (2.0, 8.0), "n", lane, { model::mkNode (0.0, 0.3), model::mkNode (1.0, 0.8) }));
+        auto& on = up.gestures();
+        noSlides (up);
+        on.setMode (lane == LaneId::pitch ? 2 : 3);
+        up.doc.setSelection ({ "n" }, std::string ("n"));
+        on.sync();
+        const auto at = on.geometry().segXY (noteOf (up, "n"), lane, 0);
+        if (! at)
+            continue;
+        const bool diamond = on.spotAt (at->x, at->y, {}).kind == SpotKind::segment;
+        const auto was = model::sampleNodes (model::noteLane (noteOf (up, "n"), lane), 1001);
+        for (const double t : { 0.0, 100.0 })
+        {
+            on.pointerDown (at->x, at->y, {}, 1e6 + t);
+            on.pointerUp();
+        }
+        const auto now = model::sampleNodes (model::noteLane (noteOf (up, "n"), lane), 1001);
+        for (std::size_t i = 0; i < now.size() && i < was.size(); ++i)
+            off = std::max (off, std::abs ((double) now[i] - (double) was[i]));
+        const auto st = up.doc.rollState();
+        const auto& nodes = model::noteLane (noteOf (up, "n"), lane);
+        diamonds += diamond && nodes.size() > 2 && st.activeNode && fixture::withinAbs (nodes[(std::size_t) st.activeNode->k].t, 0.5, 1e-9) && up.steps == 1
+                         && up.labels.back() == "Add node" ? 1 : 0;
+    }
+    check (diamonds == 2 && off < 0.003, fmt ("a double-click on the hollow diamond of a rising stretch, in Pitch and in Volume, adds a node there (%d of 2) and leaves the curve as it was (at most %.4f of the lane away)", diamonds, off));
 
     // in the band above the line the node goes where the pointer is, and the hint says so
     RollRig rig (oneNote (2.0, 4.0));
@@ -1231,6 +1304,42 @@ SL_TEST ("ui", handsWhatBackspaceTakes)
                     which = fmt ("%s, %s: %d notes chosen, %d notes and %d nodes gone", way, picked ? "a picked node" : "a selected node", (int) chosen, took.notes, took.nodes);
             }
         check (lets == ways && ways == 10, fmt ("Select all, a box, Duplicate, Paste and a click on the line let go of a node chosen before (%d of %d)%s%s", lets, ways, which.empty() ? "" : "; first other: ", which.c_str()));
+    }
+
+    // picked nodes, and then a press on another node: Backspace takes that one; with Shift, or on a picked one, the picks stay
+    {
+        struct Press
+        {
+            const char* id;
+            int k;
+            bool shift;
+            int nodesOfD, nodesOfH;   // what Backspace leaves of three nodes each
+        };
+        const std::vector<Press> presses { { "h", 1, false, 3, 2 }, { "h", 1, true, 2, 3 }, { "d", 1, false, 2, 3 } };
+        int as = 0;
+        std::string which;
+        for (const bool nodes : { false, true })
+            for (const auto& one : presses)
+            {
+                RollRig r (clip);
+                auto& on = r.gestures();
+                noSlides (r);
+                on.setMode (3);
+                on.settings().nodes = nodes;
+                r.doc.setSelection ({ "d", "h" }, std::string ("d"));
+                r.doc.setNodePicks ({ pick ("d", { 0, 1 }) });
+                on.sync();
+                const auto xy = on.geometry().nodeXY (noteOf (r, one.id), LaneId::amp, one.k);
+                on.pointerDown (xy.x, xy.y, { one.shift, false }, 5e6);
+                on.pointerUp();
+                const auto took = on.deleteChosen();
+                const bool ok = took.nodes == 1 && took.notes == 0 && (int) nodeCount (r, "d", LaneId::amp) == one.nodesOfD && (int) nodeCount (r, "h", LaneId::amp) == one.nodesOfH;
+                as += ok ? 1 : 0;
+                if (! ok && which.empty())
+                    which = fmt ("; first other: node %d of %s, Shift %d, Nodes %d: %d nodes gone, d keeps %d, h keeps %d", one.k, one.id, (int) one.shift, (int) nodes, took.nodes,
+                                 (int) nodeCount (r, "d", LaneId::amp), (int) nodeCount (r, "h", LaneId::amp));
+            }
+        check (as == 6, fmt ("a node clicked after others were picked is the one that goes; one of the picked ones, or a click with Shift, leaves the picks (%d of 6)%s", as, which.c_str()));
     }
 
     // while the button is down nothing is deleted under the mouse

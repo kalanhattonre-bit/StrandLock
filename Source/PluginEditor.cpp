@@ -149,6 +149,7 @@ void StrandLockEditor::showTheme (ThemeId t)
 void StrandLockEditor::setKeysOn (bool on)
 {
     keysOn = on;
+    space.on = false;
     proc.getUserSettings().setKeysDefault (on);
     view.setKeysOn (on);
     applyFocusRules();
@@ -172,6 +173,7 @@ void StrandLockEditor::keepKeyboard()
     if (juce::Component::getCurrentlyFocusedComponent() == nullptr && juce::Component::getCurrentlyModalComponent() == nullptr
         && isShowing() && keyboard.isOurs())
         grabKeyboardFocus();
+    space.held = space.held && sl::host::KeyboardHandover::isSpaceDown();   // (its key up may have gone elsewhere)
 }
 
 void StrandLockEditor::keyWentOn (const juce::KeyPress& key)
@@ -179,48 +181,45 @@ void StrandLockEditor::keyWentOn (const juce::KeyPress& key)
     // Keys off, and the key went on to Cubase. After Space, the number pad's transport keys and Ctrl+S the keyboard stays: a node
     // chosen, Space, Space, Backspace is how a sound is worked on, and that Backspace must not delete a part in Cubase. At any
     // other key the keyboard goes along, and so do the keys after it.
-    if (space.fails || ! sl::ui::KeyRouter::isTransport (key))
+    if (! sl::ui::KeyRouter::isTransport (key))
     {
         space.on = false;
         keyboard.handBack();
         return;
     }
-    if (! key.isKeyCode (juce::KeyPress::spaceKey) || space.held)
-        return;   // (JUCE brings one press up to three times, and a held key repeats)
-    checkSpace();
+    // JUCE brings one press up to three times, and the later ones may come when the keyboard has gone already.
+    if (! key.isKeyCode (juce::KeyPress::spaceKey) || ! keyboard.isOurs())
+        return;
+    const bool samePress = space.held && sl::host::KeyboardHandover::isSpaceDown();   // (a held key repeats, too)
     space.held = true;
-    if (space.on)
-        return;   // the one before it still waits
-    space.on = true;
-    space.since = juce::Time::getMillisecondCounter();
-    space.changes = proc.getHostPlayChanges();
-    space.blocks = proc.getBlocksProcessed();
-}
-
-void StrandLockEditor::checkSpace()
-{
-    using Keyboard = sl::host::KeyboardHandover;
-    space.held = space.held && Keyboard::isSpaceDown();
-    if (! space.on)
+    if (samePress || key.getModifiers().isAnyModifierKeyDown())
         return;
-    if (proc.getHostPlayChanges() != space.changes)
+
+    // The safety net: does Space work Cubase from here? Only the next Space asks, for a big project may take seconds to start, and
+    // until then somebody clicks and deletes in StrandLock. Without a block from Cubase nobody can tell.
+    const auto now = juce::Time::getMillisecondCounter();
+    const auto changes = proc.getHostPlayChanges(), blocks = proc.getBlocksProcessed();
+    if (space.on && changes == space.changes)
     {
-        space.on = false;
-        space.worked = true;
-        return;
+        if (now - space.since < 1000u)
+            return;   // the one before it still counts
+        if (blocks != space.blocks)
+        {
+            // This Space goes on as well, as every other key does. The next one Cubase hears itself.
+            space.on = false;
+            if (keyboard.handBack())
+            {
+                proc.getDiag().keyReceived ("(Cubase did not start or stop at Space, so it has the keyboard now)", false);
+                view.showToast ("Cubase did not answer the space bar from here, so it has the keyboard now. Press Space again. "
+                                "Click StrandLock before you use Backspace here.", 8000);
+            }
+            return;
+        }
     }
-    if (juce::Time::getMillisecondCounter() - space.since < 500u)
-        return;
-    space.on = false;
-    if (keysOn || view.isTyping() || ! keyboard.isOurs())
-        return;   // the keyboard has gone another way meanwhile
-
-    // Nothing started or stopped, so the Space may not have reached Cubase. The keyboard goes back, and the next Space goes there
-    // straight away. From then on it goes back at every key, unless a Space has worked from this window before (then this one had
-    // another reason) or Cubase asked for no sound meanwhile (then nobody can tell).
-    space.fails = ! space.worked && proc.getBlocksProcessed() != space.blocks;
-    proc.getDiag().keyReceived ("(Space changed nothing in Cubase for half a second: the keyboard went back to it)", false);
-    keyboard.handBack();
+    space.on = true;
+    space.since = now;
+    space.changes = changes;
+    space.blocks = blocks;
 }
 
 bool StrandLockEditor::takeListKey (const juce::KeyPress& pressed)
@@ -303,6 +302,7 @@ void StrandLockEditor::focusLost (juce::Component::FocusChangeType)
     view.keyReleased();
     deleteKeyKept = false;
     space.held = false;
+    space.on = false;
 }
 
 //==================================================================================================
@@ -434,7 +434,6 @@ double StrandLockEditor::desktopScale() const
 void StrandLockEditor::refreshNow()
 {
     keepKeyboard();
-    checkSpace();
     proc.getDiag().setDisplayScale (desktopScale(), uiScalePercent);
     const auto snap = proc.getDiag().snapshot();
     view.tick (snap, keysOn);

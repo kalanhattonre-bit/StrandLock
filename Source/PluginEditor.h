@@ -20,8 +20,8 @@
     Keys (T1, plan 7.14 decisions 22 to 24): a press anywhere in the window takes the keyboard, as in any plug-in. OFF,
     StrandLock uses only Backspace and Delete (and Ctrl+Z right after them); every other key goes on to Cubase. After Space, the
     number pad's transport keys and Ctrl+S StrandLock keeps the keyboard; at any other key it goes back, in the same moment, to
-    the window of Cubase that had it (host/KeyboardHandover). Should a Space not start or stop Cubase within half a second, the
-    keyboard goes back then, and at every one of those keys from then on while this window is open. ON, it keeps the keys it
+    the window of Cubase that had it (host/KeyboardHandover). Should a Space find that the Space before it, a second or more ago,
+    has started and stopped nothing in Cubase, the keyboard goes back as well, and a toast says so. ON, it keeps the keys it
     receives, except Space and the number pad's 0, which go on to Cubase. Every key that reaches the editor is recorded on the
     Diagnostics page.
     Drops: a sound file dropped anywhere on the window loads as the sound, rooted at C3 (sl-ui.js loadFile: the
@@ -94,7 +94,6 @@ private:
     void keepKeyboard();
     bool takeListKey (const juce::KeyPress&);
     void keyWentOn (const juce::KeyPress&);
-    void checkSpace();
     void takeDrop (const sl::host::CubaseDrop&);
     void loadDropped (const juce::File&);
     double desktopScale() const;
@@ -107,16 +106,15 @@ private:
     sl::host::KeyboardHandover keyboard { *this };
     bool deleteKeyKept = false;   // Backspace or Delete went down here: its key up is not Cubase's either
 
-    /** Keys off: a Space that went on to Cubase while the keyboard stayed here, until Cubase's transport answers. */
+    /** Keys off: a plain Space that went on to Cubase while the keyboard stayed here. The next one looks whether Cubase's transport
+        has answered (keyWentOn); nothing is decided by a timer. It ends when the keyboard leaves StrandLock and when Keys changes. */
     struct SpaceWatch
     {
         bool held = false;             // the key is still down: its repeats are the same press
-        bool on = false;               // waiting for the transport
+        bool on = false;               // there is one to look at
         std::uint32_t since = 0;       // ms
         std::uint64_t changes = 0;     // the transport's starts and stops until then
         std::uint64_t blocks = 0;      // the blocks Cubase had asked for until then
-        bool worked = false;           // a Space has started or stopped Cubase from this window before
-        bool fails = false;            // it never does here: the keyboard goes back at every key
     };
     SpaceWatch space;
 

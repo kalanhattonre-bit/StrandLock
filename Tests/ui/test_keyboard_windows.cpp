@@ -28,6 +28,8 @@
 #include "ui/MainView.h"
 #include "ui/MessagePanel.h"
 #include "ui/bank/PatternStrip.h"
+#include "ui/roll/RollGeometry.h"
+#include "ui/roll/RollView.h"
 
 #include <juce_gui_basics/native/juce_WindowsHooks_windows.h>
 
@@ -179,10 +181,37 @@ namespace
         void press()
         {
             SetWindowPos (GetAncestor (frame, GA_ROOT), HWND_TOP, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);   // as a real press does
-            const auto hint = editor->getView().getHintBar().getBounds().getCentre();
-            const auto lParam = MAKELPARAM (hint.x, hint.y);
+            pressAt (editor->getView().getHintBar().getBounds().getCentre());
+        }
+
+        /** The same on the middle of a note's line. */
+        void pressNote (const char* id)
+        {
+            auto& roll = editor->getView().getRoll();
+            const auto clip = proc.getDocument().current();
+            const auto n = std::find_if (clip->notes.begin(), clip->notes.end(), [id] (const model::NotePtr& one) { return one->id == id; });
+            if (n == clip->notes.end())
+                return;
+            const auto& geo = roll.getGeometry();
+            const auto at = geo.toView (((*n)->s + (*n)->l * 0.5) * geo.beatWidth(), geo.baseYAt (**n, 0.5));
+            pressAt (editor->getLocalPoint (&roll.getCanvas(), juce::Point<int> (juce::roundToInt (at.x), juce::roundToInt (at.y))));
+        }
+
+        void pressAt (juce::Point<int> at)
+        {
+            const auto lParam = MAKELPARAM (at.x, at.y);
             SendMessageW (window(), WM_LBUTTONDOWN, MK_LBUTTON, lParam);
             SendMessageW (window(), WM_LBUTTONUP, 0, lParam);
+            editor->refreshNow();
+        }
+
+        /** The roll scrolled so that both notes show. */
+        void showNotes()
+        {
+            auto& roll = editor->getView().getRoll();
+            editor->getView().setFolded (true);
+            editor->refreshNow();
+            roll.setScroll (0.0, roll.getGeometry().cy (62.0) - roll.getGeometry().viewHeight() / 2.0);
             editor->refreshNow();
         }
 
@@ -238,6 +267,27 @@ namespace
 
         JUCE_DECLARE_NON_COPYABLE (Transport)
     };
+
+    /** Time goes by: StrandLock's timer runs, and Cubase asks for blocks (or for none). */
+    void goOn (Plugin& p, Transport* cubase, int ms)
+    {
+        const auto from = juce::Time::getMillisecondCounter();
+        do
+        {
+            juce::Thread::sleep (20);
+            if (cubase != nullptr)
+                cubase->block();
+            p.editor->refreshNow();
+        } while (juce::Time::getMillisecondCounter() - from < (juce::uint32) ms);
+    }
+
+    /** StrandLock has given Cubase the keyboard because of the space bar, and says so. */
+    bool saidSo (Plugin& p)
+    {
+        const auto& view = p.editor->getView();
+        return view.isToastShown()
+               && view.getToastText() == "Cubase did not answer the space bar from here, so it has the keyboard now. Press Space again. Click StrandLock before you use Backspace here.";
+    }
 
     struct Session
     {
@@ -405,7 +455,7 @@ SL_TEST ("ui", keyboardGoesBackToCubase)
 SL_TEST ("ui", keyboardStaysForTheTransport)
 {
     section ("The keyboard, Keys off: after Space, the number pad's keys, Enter and Ctrl+S StrandLock keeps it, so Space, Space, Backspace takes the note here and "
-             "nothing in Cubase; a Space that starts nothing gives the keyboard back after half a second, and from then on at once");
+             "nothing in Cubase, however slow Cubase is; only a Space that finds that the one before it did nothing gives the keyboard to Cubase, and says so");
 
     for (const bool withHook : { false, true })
     {
@@ -423,12 +473,8 @@ SL_TEST ("ui", keyboardStaysForTheTransport)
             p.editor->refreshNow();
             Session::type (VK_SPACE);
             const bool stops = ! cubase.playing && p.hasKeyboard();
-            juce::Thread::sleep (520);
-            cubase.block();
-            p.editor->refreshNow();
-            const bool stays = p.hasKeyboard();
             Session::type (VK_BACK);
-            check (plays && stops && stays && Session::heard (VK_SPACE) == 2 && cubase.toggles == 2 && Session::heard (VK_BACK) == 0 && p.notes() == 1,
+            check (plays && stops && p.hasKeyboard() && Session::heard (VK_SPACE) == 2 && cubase.toggles == 2 && Session::heard (VK_BACK) == 0 && p.notes() == 1,
                    fmt ("%s: a note chosen, Space (plays %d), Space (stops %d), Backspace: Cubase heard %d Spaces and %d Backspaces, and the note is gone (%d left)", how, (int) plays,
                         (int) stops, Session::heard (VK_SPACE), Session::heard (VK_BACK), (int) p.notes()));
 
@@ -448,58 +494,95 @@ SL_TEST ("ui", keyboardStaysForTheTransport)
             // JUCE reads Ctrl from the real keyboard, which a test cannot press: so Ctrl+S goes in where JUCE brings it
             const bool goesOn = ! p.editor->keyPressed (juce::KeyPress ('S', juce::ModifierKeys::ctrlModifier, 0));
             check (right == keys && goesOn && p.hasKeyboard(), fmt ("%s: %d of %d keys of the number pad reach Cubase once and leave the keyboard here, and so does Ctrl+S%s", how, right, keys, first.c_str()));
-
-            // one Space that has another reason to start nothing: the keyboard goes back once, and the next Space keeps it again
-            hostHears() = nullptr;
-            Session::type (VK_SPACE);
-            const bool waits = p.hasKeyboard();
-            juce::Thread::sleep (520);
-            cubase.block();
-            p.editor->refreshNow();
-            const bool back = GetFocus() == s.pane;
-            p.press();
-            Session::type (VK_SPACE);
-            check (waits && back && p.hasKeyboard(), fmt ("%s: once Space has worked here, one that starts nothing gives the keyboard back that time only (%d, %d)", how, (int) waits, (int) back));
         }
         {
-            // a Cubase whose transport does not hear StrandLock's Space
+            // a big project: Cubase starts 1.2 s after the Space, and meanwhile a note is clicked and deleted in StrandLock
+            Session s (withHook);
+            Plugin p (s.project, Frame::owned, 100);
+            Transport cubase (p.proc);
+            p.showNotes();
+            p.press();
+            seen().clear();
+            Session::type (VK_SPACE);
+            goOn (p, &cubase, 400);
+            p.pressNote ("a");
+            const auto chosen = p.proc.getDocument().rollState().primary;
+            goOn (p, &cubase, 400);
+            const bool here = p.hasKeyboard();
+            Session::type (VK_BACK);
+            const bool gone = p.notes() == 1 && Session::heard (VK_BACK) == 0;
+            goOn (p, &cubase, 400);
+            cubase.playing = true;
+            goOn (p, &cubase, 40);
+            const bool still = p.hasKeyboard();
+            Session::type (VK_SPACE);
+            cubase.playing = false;
+            goOn (p, &cubase, 40);
+            check (chosen == "a" && here && gone && still && p.hasKeyboard() && Session::heard (VK_SPACE) == 2 && ! saidSo (p),
+                   fmt ("%s: Cubase starts 1.2 s after the Space: a note clicked meanwhile (\"%s\") goes with Backspace (%d), Cubase hears no Backspace (%d), and the keyboard stays, "
+                        "after the Space that stops Cubase too (%d %d %d)", how, chosen.c_str(), (int) gone, Session::heard (VK_BACK), (int) here, (int) still, (int) p.hasKeyboard()));
+        }
+        {
+            // a Cubase that never answers
             Session s (withHook);
             Plugin p (s.project, Frame::owned, 100);
             Transport cubase (p.proc);
             p.press();
-            seen().clear();
             Session::down (VK_SPACE);
+            goOn (p, &cubase, 1100);
             Session::down (VK_SPACE, true);
+            const bool held = p.hasKeyboard() && ! saidSo (p);
             Session::up (VK_SPACE);
-            cubase.block();
-            p.editor->refreshNow();
-            const bool waits = p.hasKeyboard() && Session::heard (VK_SPACE) == 2;
-            juce::Thread::sleep (520);
-            p.editor->refreshNow();
-            const bool back = GetFocus() == s.pane;
-            Session::type (VK_SPACE);
-            const bool second = Session::heard (VK_SPACE) == 3 && seen().back().window == s.pane;
-            int atOnce = 0;
-            for (const int key : { (int) VK_SPACE, (int) VK_NUMPAD0, (int) VK_SPACE })
-            {
-                p.press();
-                Session::type (key);
-                atOnce += GetFocus() == s.pane ? 1 : 0;
-            }
-            check (waits && back && second && atOnce == 3,
-                   fmt ("%s: nothing starts: after half a second Cubase has the keyboard (%d, %d) and hears the second Space itself (%d); from then on it has it at once (%d of 3)", how,
-                        (int) waits, (int) back, (int) second, atOnce));
+            check (held, fmt ("%s: a Space held for more than a second is one press: nothing is handed over", how));
 
-            // another window, and Cubase asks for no sound at all: nobody can tell, so nothing is concluded for the next time
-            Plugin quiet (s.project, Frame::owned, 200);
-            quiet.press();
+            seen().clear();
             Session::type (VK_SPACE);
-            juce::Thread::sleep (520);
-            quiet.editor->refreshNow();
-            const bool once = GetFocus() == s.pane;
-            quiet.press();
+            const bool over = GetFocus() == s.pane && Session::heard (VK_SPACE) == 1 && Session::downs() == 1;
+            const bool said = saidSo (p);
             Session::type (VK_SPACE);
-            check (once && quiet.hasKeyboard(), fmt ("%s: without a block from Cubase the keyboard goes back that time only", how));
+            const bool itself = Session::heard (VK_SPACE) == 2 && Session::downs() == 2 && seen().back().window == s.pane;
+            check (over && said && itself, fmt ("%s: nothing starts: the next Space gives Cubase the keyboard (%d) and says so (%d); the one after it Cubase hears itself (%d)", how, (int) over, (int) said, (int) itself));
+
+            p.press();
+            Session::type (VK_SPACE);
+            check (p.hasKeyboard(), fmt ("%s: after a press on StrandLock a Space keeps the keyboard again", how));
+        }
+        {
+            // Cubase asks for no block: nobody can tell
+            Session s (withHook);
+            Plugin p (s.project, Frame::owned, 100);
+            p.press();
+            seen().clear();
+            Session::type (VK_SPACE);
+            goOn (p, nullptr, 1100);
+            Session::type (VK_SPACE);
+            check (p.hasKeyboard() && Session::heard (VK_SPACE) == 2 && ! saidSo (p), fmt ("%s: without a block from Cubase the keyboard stays", how));
+        }
+        {
+            // what starts no watch, and what ends one: a Space more than a second later has nothing to compare with
+            Session s (withHook);
+            Plugin p (s.project, Frame::owned, 100);
+            Transport cubase (p.proc);
+            p.press();
+            const auto spaceStays = [&]
+            {
+                goOn (p, &cubase, 1100);
+                Session::type (VK_SPACE);
+                return p.hasKeyboard();
+            };
+            // JUCE reads Shift and Ctrl from the real keyboard, so these go in where JUCE brings them
+            const bool theirs = ! p.editor->keyPressed (juce::KeyPress (juce::KeyPress::spaceKey, juce::ModifierKeys::shiftModifier, 0))
+                           && ! p.editor->keyPressed (juce::KeyPress (juce::KeyPress::spaceKey, juce::ModifierKeys::ctrlModifier, 0));
+            const bool others = spaceStays();
+            check (theirs && others, fmt ("%s: Shift+Space and Ctrl+Space are not looked at (%d, %d)", how, (int) theirs, (int) others));
+
+            p.editor->setKeysOn (true);
+            p.editor->setKeysOn (false);
+            const bool afterKeys = spaceStays();
+            SetFocus (s.pane);
+            p.press();
+            const bool afterLeaving = spaceStays();
+            check (afterKeys && afterLeaving, fmt ("%s: a Space is forgotten when Keys changes (%d) and when the keyboard has been in Cubase (%d)", how, (int) afterKeys, (int) afterLeaving));
         }
     }
 }

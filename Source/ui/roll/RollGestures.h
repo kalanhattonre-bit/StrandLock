@@ -331,9 +331,9 @@ namespace sl::ui::roll
         bool endMoved (double x, double y);
         bool bendsEnds() const;
         void hearEnd (const model::Note& n0, const std::optional<model::NodeList>& nd, bool start, bool shift);
-        void addNodeAt (const model::Note& n, core::LaneId lane, double x, double y, bool onLine);
+        void addNodeAt (const model::Note& n, core::LaneId lane, double x, double y);
         bool addNodeOnCurve (const model::Note& n, core::LaneId lane, double x, double y);
-        void newNoteAt (double x, double y, Mods mods);
+        void newNoteAt (double x, double y, Mods mods, bool aboveANote);
         void chooseNotes (std::vector<std::string> ids, const std::string& primary);
         void applyBox();
         void moveNodes (double x, double y, bool shift);
