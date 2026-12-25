@@ -214,7 +214,7 @@ namespace
         return false;
     }
 
-    const model::Note& noteOf (const RollRig& rig, const std::string& id)
+    const model::Note& noteOf (const RollRig& rig, const char* id)
     {
         return *modelfx::findNote (*rig.doc.current(), id);
     }
@@ -233,7 +233,7 @@ namespace
         rig.gestures().sync();
     }
 
-    std::size_t nodeCount (const RollRig& rig, const std::string& id, LaneId lane) { return model::noteLane (noteOf (rig, id), lane).size(); }
+    std::size_t nodeCount (const RollRig& rig, const char* id, LaneId lane) { return model::noteLane (noteOf (rig, id), lane).size(); }
 }
 
 //==================================================================================================
