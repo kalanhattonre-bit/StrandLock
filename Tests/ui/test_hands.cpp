@@ -1072,15 +1072,16 @@ SL_TEST ("ui", handsAreHeardInTheWindow)
     // an end bends: a tone while the mouse is down
     rig.editor->refreshNow();
     const auto b = rig.noteNow ("b");
-    const auto end = rig.at ((b.s + b.l) * rig.geo().beatWidth() - 3.0, rig.geo().baseYAt (b, 1.0));
-    roll.press (end, {}, 4e6);
+    const double endX = (b.s + b.l) * rig.geo().beatWidth() - 3.0, endY = rig.geo().baseYAt (b, 1.0);
+    roll.press (rig.at (endX, endY), {}, 4e6);
     level (4.5);   // the note that the press played is over
-    roll.dragTo (end.translated (0.0f, (float) (-3.0 * row)), {});
+    // the press selected the note, and its row opened above the roll: the place in the window is another one now
+    roll.dragTo (rig.at (endX, endY - 3.0 * row), {});
     p.waitForSnapshot();
     level (0.2);
     const double tone = level (2.0);
     const double bent = model::noteLane (rig.noteNow ("b"), LaneId::pitch).back().v;
-    check (bent > 0.55 && tone > 0.01, fmt ("the end bent by %.1f semitones: its pitch sounds (%.3f)", (bent - 0.5) * 24.0, tone));
+    check (std::abs (bent - 0.625) < 1e-9 && tone > 0.01, fmt ("the end bent by %.1f semitones: its pitch sounds (%.3f)", (bent - 0.5) * 24.0, tone));
 
     // closing the window in the middle of the drag: nothing keeps sounding
     rig.editor.reset();
