@@ -32,20 +32,23 @@ button off.
    **Reset everything** (or **Reset all** in a narrow window). If it is missing, the old StrandLock.vst3 is still in place: do step 5 of **Getting the test build** again.
    Press Play. **Does your song sound as it did? Yes / No**
 
-2. **Hear what you do (2 minutes).** Stop Cubase. Click **1 Build**. Click a few notes, then double-click on an empty place to make a new one. Drag a note slowly up and
-   down, and sideways. Keep holding the mouse button and press Ctrl. *Listen for:* the note itself with all its lines, at every new place;
+2. **Hear what you do (2 minutes).** Stop Cubase. Click **1 Build**. Click a few notes, then double-click on an empty place to make a new one, and once more right above
+   a note. Drag a note slowly up and down, and sideways. Keep holding the mouse button. Drag the note until it starts under another note, then press Ctrl. *Listen for:* the note itself with all its lines, at every new place;
    with Ctrl, every note that sounds there. **Do you always hear where the note lands? Yes / No**
 
 3. **The end of a note (1 minute).** Move the mouse to the end of a note that is not selected: the mouse pointer changes. Drag the end sideways, then up and down.
-   Click **3 Volume** and drag an end sideways there, too. *Listen for:* the pitch the end is going to. **Could you drag it at the first try, in both modes? Yes / No**
+   Click **3 Volume** and drag an end sideways there, too. *Listen for:* when you drag the end up or down in **1 Build**, the pitch it is going to. Sideways you hear the
+   note when you let go. **Could you drag it at the first try, in both modes? Yes / No**
 
-4. **Nodes (3 minutes).** Click **5 Tone**. Move the mouse along the orange line of a note: a pale dot shows where a node will be. Press there and pull. Pull a second one.
+4. **Nodes (3 minutes).** Click **5 Tone**. Take a note with no other note just above it. Move the mouse along its orange line: a pale dot shows where a node will be. Press
+   there and pull. Pull a second one, so that the line has two nodes between its ends.
    Then click a note and try **+ Node** and **Delete node** in the row above the tabs. **Are nodes easy now, and is it clear where to click? Yes / No**
 
-5. **Backspace, with Keys off (2 minutes).** Click a node and press Backspace: the node goes. Click the note's line and press Backspace: the note goes. Press Ctrl+Z twice: both
-   come back. Now press the space bar. **Did StrandLock take away only what you wanted, and did Cubase start at the first press of the space bar? Yes / No**
+5. **Backspace, with Keys off (2 minutes).** Click a node in the middle of a line (one you pulled in step 4). Press the space bar: Cubase plays. Press it again: Cubase
+   stops. Now press Backspace: the node goes, and nothing in Cubase does. Click the note's line and press Backspace: the note goes. Press Ctrl+Z twice: both come back.
+   **Did Cubase start at the first press of the space bar and stop at the second, and did StrandLock take away only what you wanted? Yes / No**
 
-6. **Two notes close together (1 minute).** Put two notes one semitone apart, one under the other. In **1 Build**, and again in **3 Volume**, click the line of one, then the line of the
+6. **Two notes close together (1 minute).** Click **1 Build**. Put two notes one semitone apart, one under the other: double-click on the row right above a note. In **1 Build**, and again in **3 Volume**, click the line of one, then the line of the
    other. **Did you always get the one you clicked? Yes / No**
 
 7. **Play from the ruler (1 minute).** Stop Cubase. Click StrandLock's ruler at bar 2 or later. *Listen for:* the pattern from that spot, then round again from bar 1. The new

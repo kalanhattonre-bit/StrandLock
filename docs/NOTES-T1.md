@@ -9,7 +9,7 @@ and what the next one must know.
 - done: the five hear functions, the engine's heard voices (EngineHear.cpp), the start marker in HostSync
 - done: the ruler's mouse, the marker's line, the corner button (RollStart.cpp), README
 - done: the tests (test_hear.cpp in engine and plugin, test_ruler.cpp, a row in test_preview.cpp) and the pictures (t1_start_*)
-- next: a green run on top of main, the merge
+- done: merged to main
 
 **What is where**
 - `engine/EngineHear.cpp`: a heard note is a clip voice with the flag `heard` on a clock of its own (`Voice::ownClock`, as a voice a trigger let
@@ -61,7 +61,7 @@ and what the next one must know.
 - Done: Backspace's order (deleteChosen, 21); spotAt (13, 14); the gestures and what is heard (2 to 5, 15 to 17); + Node and Delete node (18);
   the drawing (19); the words and the tip (20); README; the tests and the pictures.
   `handsAreHeardInTheWindow` goes from a press in the window to the sound, on top of T1-A.
-- In progress: nothing.
+- Done: merged to main.
 - Next: nothing in part B. One press of a key deletes once, however long it is held: that is T1-C's KeyRouter. `deleteChosen ()` itself
   deletes one thing at each call.
 
@@ -83,8 +83,8 @@ and what the next one must know.
 - An end keeps its distance to the pointer while it is dragged, and it moves after 3 px; a note moves up or down after 3 px. So a click never changes
   anything.
 - With Ctrl or Multi, a press on the end or the curve of a selected note waits: a drag drags it, a click takes the note out of the selection.
-- A pull on a full lane (128 nodes) says so and leaves the lane as it is. (A double-click there still thins the lane out first, as before.)
-- In Build a double-click in the band just above a note takes the note, as before: a new note 1 or 2 rows above another one needs a place beside it.
+- A pull on a full lane (128 nodes) says so and leaves the lane as it is. (A double-click in the band above the line still thins the lane out first, as before.)
+- In Build a double-click in the band just above a note makes a new note on that row, as on empty space (changed in the fix pass, below).
 
 ### Earlier tests changed, and why
 
@@ -104,8 +104,8 @@ and what the next one must know.
 
 - Done: the keys (KeyboardHandover, KeyRouter, the editor), Reset everything (button, question, processor, undo), the trigger notes' words, the
   reader of Cubase's drops and the load of a clip's piece, their tests, README and release notes.
-- In progress: a green CI run on top of T1-A.
-- Next: look at the pictures, rebase, merge.
+- Done: merged to main.
+- Next: nothing in part C. The fix pass below changed the rule of the keys with Keys off.
 
 ### The keys (decisions 21 to 24)
 
@@ -117,11 +117,13 @@ and what the next one must know.
   is always on top and the other is not. Else, or when that window is gone, hidden or disabled, the frame around StrandLock gets it.
 - **Backspace must not slip past.** Windows sends the key and then its character, and JUCE runs `keyPressed` on the character. In a host that does not use the
   hook of JUCE's wrapper the key itself would be on its way to Cubase before StrandLock has answered. So `keyStateChanged` says "ours" for Backspace, Delete, the armed
-  Ctrl+Z, and Escape while a question is open.
+  Ctrl+Z, and Escape and Return while a question is open.
+- **Which keys give the keyboard back, Keys off:** see the fix pass below. After Space, the number pad's keys, Enter and Ctrl+S it stays.
 - **Ctrl+Z after a deletion** is StrandLock's only when something was really deleted.
 - **An open list, Keys off:** the arrows, Return and Escape work in the list. Backspace and Delete do nothing. Every other key closes the list and goes to
-  Cubase, with the keyboard. (JUCE keeps every key while a list is open, so the editor posts that one itself.)
-- **An open question (MessagePanel):** Escape closes it with Keys on and off. Return does not say yes. Space plays Cubase.
+  Cubase; the keyboard follows by the same rule as without a list. (JUCE keeps every key while a list is open, so the editor posts that one itself.)
+- **An open question (MessagePanel):** while StrandLock has the keyboard, Escape closes it with Keys on and off, Return does nothing, here or in Cubase, and Space plays
+  Cubase. The help after a drop does not take the keyboard, which is Cubase's then: a click on its button or beside it closes it.
 - **A window that Cubase closes while it has the keyboard** gives it back to the window that had it.
 
 ### Reset everything (25, 26)
@@ -153,4 +155,57 @@ Each pinned something 7.14 changes on purpose.
 
 ## Fix
 
+The review of T1 found 11 things. All of them were real; the architect ruled how (R1 to R12 below are his rulings).
+
+### Progress
+
+- Done: the roll (R1 to R7, R12), the keys (R8 to R10), the hearing and the marker's test (R11), README, the checklist's steps 2 to 6, these notes.
+- In progress: the first CI run.
+- Next: the pictures for the README, one rehearsal of the release by hand, the merge.
+
+### The mouse in the roll
+
+- **A double-click above a note in Build (R1)** makes a new note on the row under the pointer. The first click still picks and plays the note below. The band is the 2.6 rows
+  above a note's line; on the line, the start and the end a double-click stays two clicks.
+- **A note clicked twice to hear it never changes its sound (R3).** In a lane mode a double-click on the note's line puts the node on the lane's curve (the code of
+  + Node), and a drag that goes on moves the node by as much as the hand. I did the same for a double-click on the curve itself where it runs above the line: it is where a
+  person clicks to hear the note too, and a node some pixels beside the curve is a change nobody asked for. In the band the node still goes to the pointer, and the hint says so.
+  A piece that is smooth may get two or three nodes instead of one, as Divide does it, where one alone would bend the curve; picked nodes keep their places. A full lane stays as it is, and the
+  note is heard.
+- **The first and the last node (R4)** keep their value in a drag sideways until the hand is 8 px or more above or below the press.
+- **Under the Nodes switch (R5)** the ends are dragged; the node box starts anywhere else on a selected note.
+- **What was chosen last (R7)** is what Backspace takes: Select all, a box, Duplicate, Paste, Select similar and a click on a note's line let go of the selected node and the picked ones.
+- **The words (R2, R12).** "Locked" is said only of Cubase's library, a sound's place and START now. A lane mode's line begins: "TONE: pull curve = node · drag nodes, ends · notes
+  stay put (1 moves them)". That much is seen at 900 px, and a test measures it. While a node is dragged the line speaks about the node.
+
+### The keyboard with Keys off (R8 to R10)
+
+- **StrandLock keeps the keyboard after Space, the number pad's 0 to 9, + - * / and decimal key, Enter and Ctrl+S.** They go on to Cubase as before. So a node chosen, Space,
+  Space, Backspace takes the node here and no part there. (Return and the pad's Enter are one key to a window, so both count.) Every other key hands the keyboard back as before.
+- **They do not end the Ctrl+Z after a deletion either.** The plan says "until another key"; but the keyboard stays now, and a note deleted, played without, stopped and
+  wanted back is one thought. After any other key Ctrl+Z is Cubase's.
+- **The safety net.** StrandLock remembers how often Cubase's transport has started or stopped (`getHostPlayChanges`, from its blocks). When nothing changed within 500 ms of a Space, the
+  keyboard goes back, and from then on it goes back at every one of those keys while this window is open. Two cases give it back that one time only: a Space has worked from this
+  window before (then this one had another reason, a count-in for example), or Cubase asked for no block meanwhile (then nobody can tell). The Diagnostics page's list of
+  keys says when it happened.
+- **The number pad (R9).** JUCE's VST3 hook turns the pad's 0 into the character "0". `KeyboardHandover::asPressed` asks Windows which key is down, so the pad's 0 is Cubase's Stop with
+  Keys on and does not pick Pan. What an open list passes on is the key that was pressed; Alt with a key goes as WM_SYSKEYDOWN.
+- **Return while a question is open (R10)** is kept and does nothing.
+
+### Hearing (R11)
+
+- A note that waits in the audio thread for its clip version is dropped when 2 seconds of the clock have gone by without it being played, and by `prepareToPlay`.
+- `previewStartsAtTheMarker` (Tests/plugin/test_hear.cpp) goes through the processor: Preview begins on the marker and jumps there, and a marker that is only moved changes nothing.
+
+### Earlier tests that changed
+
+- `roll/gestures.json`, "seeded gestures, mode 5 #1": it is the prototype's up to step 2 now (24 before). Its second click is a double-click on the Tone curve, some pixels beside it (R3).
+- `rollLiveHints`, `drivePanWords`, `rollLiveKeys`, `editorLayout`, `rollDoubleClickMakesOneNote`, the two Divide tests: they pinned the word "locked" (R2).
+- `boxSelectNodesSwitch`: a double-click on the line may add more than one node to a smooth piece, and the picks move along by as many (R3).
+- `keysOffUndoAfterDelete`, `deleteSaysWhat`, `keyboardBackspaceStays`: Space does not end the Ctrl+Z (R8). `keyboardGoesBackToCubase` and `keyboardOddMoments` hand the keyboard over with a letter
+  where they did it with Space (R8). `resetQuestion`: Return is kept while the question is open (R10).
+
 ## For the architect
+
+- Decision 22 says that the keyboard goes back at the first key that is not StrandLock's; R8 changes it, and decision 23's "until another key" now leaves out the transport's keys.
+- Decision 17 and the table of gestures do not say where a double-click on the line puts its node; R3 does.

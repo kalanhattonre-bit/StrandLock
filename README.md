@@ -102,8 +102,9 @@ From top to bottom:
 
 ## 5. The modes, with every gesture and key
 
-The rule is simple. In **1 Build** the mouse changes the notes. In every other mode the notes are locked, and the mouse
-changes one kind of line on them. So you cannot move a note by accident while you draw. Only the two ends of a note work in every mode.
+The rule is simple. In **1 Build** the mouse changes the notes. In every other mode the notes stay put, and the mouse
+changes one kind of line on them. So you cannot move a note by accident while you draw: click **1 Build** to move them. Only the two ends of a
+note work in every mode.
 
 A line belongs to its note: move the note and the line goes along. It is made of *nodes*, the round points you drag.
 
@@ -114,8 +115,11 @@ to be selected first: the note under the mouse shows its nodes and its ends, and
 
 The **Keys** button in the top bar decides who gets your computer keyboard.
 
-- **Off:** when you have clicked the StrandLock window, **Backspace** and **Delete** delete here. Every other key goes to Cubase, and from then on
-  Cubase has the keyboard again, until you click in StrandLock. Right after you deleted something, Ctrl + Z brings it back here.
+- **Off:** when you have clicked the StrandLock window, **Backspace** and **Delete** delete here. Every other key goes to Cubase.
+  - **Space**, the number pad and **Ctrl + S** work in Cubase, and Backspace stays with StrandLock. So you can click a node, play, stop, and press
+    Backspace: the node goes, and nothing in Cubase does.
+  - **Any other key** hands the keyboard to Cubase. From then on Backspace deletes there, until you click in StrandLock again. Clicking in Cubase does the same.
+  - Right after you deleted something, **Ctrl + Z** brings it back here, also when you played in between.
 - **On:** when you have clicked the StrandLock window, it takes the keys, and the shortcuts below work. The letters play notes, too.
   Two keys always go to Cubase: **Space**, so it still starts and stops the song, and **0 on the number pad**, which is Cubase's Stop.
 
@@ -155,7 +159,7 @@ A long note stops after four seconds once you let go of the mouse. **Rec** does 
 | Ctrl + A | Select all |
 | Ctrl + D | Duplicate the selected notes, right after themselves |
 | Ctrl + C, Ctrl + V | Copy the **lines** of the selected note, and paste them onto every selected note. (To copy the notes, use the **Copy / Paste** tab.) |
-| Delete or Backspace (with **Keys** off, too) | Delete the nodes you picked, or else the selected node, or else the selected notes. The first and last node of a line stay: to delete the note, click its line first. |
+| Delete or Backspace (with **Keys** off, too) | Delete what you chose last: the nodes you picked, the node you clicked, or the notes. The first and last node of a line stay: to delete the note, click its line first. |
 | Esc | Let go of the selection |
 | B | **Slide into**: the next note you click is the one the selected note slides into (in Build and Pitch) |
 | N | Turns **Nodes** on or off (in the line modes) |
@@ -167,7 +171,7 @@ A long note stops after four seconds once you let go of the mouse. **Rec** does 
 
 | Do this | And this happens |
 | --- | --- |
-| Double-click empty space | Makes a note, one beat long. Keep the button down and drag to set its length at once. |
+| Double-click empty space, also right above a note | Makes a note on that row, one beat long. Keep the button down and drag to set its length at once. |
 | Drag a note | Moves it, with every other selected note. You hear it at every new place. |
 | Press Ctrl while you drag a note | Plays every note that sounds where it is now: the chord. |
 | Drag the start or the end of a note up or down | Bends that end of the note, by up to an octave, and plays the pitch it is going to. It goes in semitones; hold Shift to go in between. |
@@ -188,13 +192,14 @@ These gestures are the same in all of them.
 | --- | --- |
 | Press on the line and pull | Adds a node where you pressed, and you drag it on at once. A pale dot shows where it will be. |
 | **+ Node**, above the roll | Adds a node in the middle of the widest gap. The sound does not change until you drag it. (In Build it goes to Pitch and adds one there.) |
-| Double-click the line | Adds a node, too. |
-| Drag a node ● | Moves it. A small label shows the value: semitones, dB, Hz and so on. The first and the last one also move the start or the end of the note when you drag them sideways. |
+| Double-click a note or its line | Adds a node on the line. The sound does not change until you drag it. |
+| Double-click in the space above a note | Adds a node right at the mouse. |
+| Drag a node ● | Moves it. A small label shows the value: semitones, dB, Hz and so on. The first and the last one also move the start or the end of the note when you drag them sideways. Their value then stays as it is, until you clearly go up or down as well. |
 | **Delete node**, above the roll, or double-click a node | Deletes it. (The first and the last one stay.) |
 | Drag a small hollow diamond ◇ up or down | Curves the line between two nodes. The diamond fills in. |
 | Double-click a filled diamond ◆ | Makes that piece straight again. |
 | **Freehand**, then drag across a note | Paints the line by hand. It turns into nodes when you let go. |
-| **Nodes**, then drag a box around nodes of the selected notes | Picks those nodes. Drag one of them and they all move. Shift adds nodes to the pick; Ctrl adds or takes out. |
+| **Nodes**, then drag a box around nodes of the selected notes | Picks those nodes. Drag one of them and they all move. Shift adds nodes to the pick; Ctrl adds or takes out. The two ends of a note can still be dragged. |
 | The small arrow on the mode button | A menu for every selected note: shapes such as **Ramp up**, **Swell** and **Decay**, a repeating **Pattern**, a **Random** line. Rest the mouse on a shape to see it on the notes first. |
 | Right-click | The same shapes, and **Copy lanes**, **Paste lanes**, **Duplicate** and **Delete**. |
 | Click a node, then type in the **VALUE** box | Sets it exactly: `+3 st`, `-6 dB`, `2.4 kHz`, `L 40`. |
