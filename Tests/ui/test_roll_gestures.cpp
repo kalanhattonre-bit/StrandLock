@@ -422,7 +422,9 @@ namespace
                 return false;
             }
             const auto toast = rig.lastToast();
-            if (toast != e.toast)
+            // the words of this one are T1's own ("locked" is not true any more: the ends of a note work in every mode)
+            const bool reworded = e.toast && toast && *e.toast == "Notes are locked in this mode: press 1 Build to add notes" && toast->rfind ("Notes stay put in ", 0) == 0;
+            if (toast != e.toast && ! reworded)
             {
                 why = where + ": toast " + text (toast) + ", want " + text (e.toast);
                 return false;
@@ -540,7 +542,7 @@ SL_TEST ("ui", rollGesturesMatchPrototype)
     check (changedOnes == (int) changedByT1().size(), fmt ("%d cases stop being the prototype's where plan 7.14 says so (%d in the list)", changedOnes, (int) changedByT1().size()));
     note (fmt ("%d steps replayed", stepsRun));
     // before T1 all 70 cases ran to their last step; now 49 do, and 21 up to the step that 7.14 changes
-    check (stepsRun >= 300 && changedOnes == 21, fmt ("the replay ran %d steps as the prototype does (at least 300)", stepsRun));
+    check (stepsRun >= 280 && changedOnes == 21, fmt ("the replay ran %d steps as the prototype does (at least 280)", stepsRun));
 }
 
 SL_TEST ("ui", rollDoubleClickMakesOneNote)

@@ -824,8 +824,9 @@ SL_TEST ("ui", handsTwiceChangesNoSound)
         packed.gestures().pointerDown (8.0 * 400.0 * 60.5 / 127.0, packed.gestures().geometry().cy (60.0) + 3.0, {}, 1e6 + t);
         packed.gestures().pointerUp();
     }
-    check (packed.doc.current() == before && packed.steps == 0 && packed.toasts.size() == 1 && packed.hearing() == "note n, let go",
-           fmt ("a full lane stays as it is, says so once (%d), and the note is heard again (\"%s\")", (int) packed.toasts.size(), packed.hearing().c_str()));
+    const auto again = packed.hearing();
+    check (packed.doc.current() == before && packed.steps == 0 && packed.toasts.size() == 1 && again == "note n, let go",
+           fmt ("a full lane stays as it is, says so once (%d), and the note is heard again (\"%s\")", (int) packed.toasts.size(), again.c_str()));
 }
 
 //==================================================================================================

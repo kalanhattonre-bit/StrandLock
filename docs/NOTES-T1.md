@@ -160,8 +160,9 @@ The review of T1 found 11 things. All of them were real; the architect ruled how
 ### Progress
 
 - Done: the roll (R1 to R7, R12), the keys (R8 to R10), the hearing and the marker's test (R11), README, the checklist's steps 2 to 6, these notes.
-- In progress: the first CI run.
-- Next: the pictures for the README, one rehearsal of the release by hand, the merge.
+- Done: the README's four pictures, from run 51712833746 (the same four snapshots as in NOTES-M9).
+- In progress: a green CI run. (The first one failed 8 checks, all of them mistakes in the new tests.)
+- Next: one rehearsal of the release by hand, the merge.
 
 ### The mouse in the roll
 
@@ -199,7 +200,8 @@ The review of T1 found 11 things. All of them were real; the architect ruled how
 
 ### Earlier tests that changed
 
-- `roll/gestures.json`, "seeded gestures, mode 5 #1": it is the prototype's up to step 2 now (24 before). Its second click is a double-click on the Tone curve, some pixels beside it (R3).
+- `roll/gestures.json`, "seeded gestures, mode 5 #1": it is the prototype's up to step 2 now (24 before). Its second click is a double-click on the Tone curve, some pixels beside it (R3). So the file replays 282
+  steps or a few more instead of 304, and the floor of that check is 280 instead of 300. One toast of the file ("Notes are locked in this mode ...") is compared by T1's own words.
 - `rollLiveHints`, `drivePanWords`, `rollLiveKeys`, `editorLayout`, `rollDoubleClickMakesOneNote`, the two Divide tests: they pinned the word "locked" (R2).
 - `boxSelectNodesSwitch`: a double-click on the line may add more than one node to a smooth piece, and the picks move along by as many (R3).
 - `keysOffUndoAfterDelete`, `deleteSaysWhat`, `keyboardBackspaceStays`: Space does not end the Ctrl+Z (R8). `keyboardGoesBackToCubase` and `keyboardOddMoments` hand the keyboard over with a letter

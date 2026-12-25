@@ -193,21 +193,23 @@ SL_TEST ("plugin", hearingTheNewestEdit)
     check (r.level (0.1) < 1e-5, "and it ends when it is let go");
 
     // the same while the request already waits in the audio thread for its clip version
-    const auto waits = [&r, &publisher] (const std::function<void()>& meanwhile)
+    int pitchNow = 69;   // each time another pitch: the same clip again would be no edit, and nothing would wait
+    const auto waits = [&r, &publisher, &pitchNow] (const std::function<void()>& meanwhile)
     {
         r.p.hearStop();
         r.run (0.05);
         publisher.setHeld (true);
-        r.p.editClip ("edit", clipOf (4, { model::mkNote (69, 8, 8, "n") }));
+        r.p.editClip ("edit", clipOf (4, { model::mkNote (++pitchNow, 8, 8, "n") }));
         r.p.hearNote ("n");
-        r.run (0.02);
+        const bool silent = r.level (0.02) < 1e-5;
         publisher.setHeld (false);
         r.p.waitForSnapshot();
         meanwhile();
-        return r.level (0.3);
+        const double after = r.level (0.3);
+        return silent ? after : -1.0;
     };
     const double soon = waits ([] {}), late = waits ([] { juce::Thread::sleep (2100); }), prepared = waits ([&r] { r.p.prepareToPlay (kSr, kBlock); });
-    check (soon > 0.01 && late < 1e-5 && prepared < 1e-5,
+    check (soon > 0.01 && late >= 0.0 && late < 1e-5 && prepared >= 0.0 && prepared < 1e-5,
            fmt ("a note that waits for its clip is heard (%.3f), but not after 2 s without a block (%.6f), nor after prepareToPlay (%.6f)", soon, late, prepared));
 }
 
