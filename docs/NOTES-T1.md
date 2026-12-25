@@ -60,8 +60,8 @@ and what the next one must know.
 
 - Done: Backspace's order (deleteChosen, 21); spotAt (13, 14); the gestures and what is heard (2 to 5, 15 to 17); + Node and Delete node (18);
   the drawing (19); the words and the tip (20); README; the tests and the pictures.
-- In progress: the first green run.
-- Next: rebase, main.
+- In progress: the green run on this head, then main.
+- Next: nothing in part B.
 
 ### How it is built
 
@@ -85,6 +85,15 @@ and what the next one must know.
 - In Build a double-click in the band just above a note takes the note, as before: a new note 1 or 2 rows above another one needs a place beside it.
 
 ### Earlier tests changed, and why
+
+- `roll/gestures.json` (test_roll_gestures.cpp): 49 of the prototype's 70 cases still run to their end bit for bit. 21 run up to the step where 7.14
+  changes the gesture on purpose. `changedByT1` names each one, its step and the reason: ends and end nodes go sideways too (15), a pull on the curve
+  adds a node (17), a level piece has no diamond (17), a note dragged in a lane mode says that it stays put (16), the start of a note not yet selected
+  (13), a node near the press (13), the diamond of the note under the mouse (14). The test fails when a case differs anywhere else, and also when one
+  of the 21 no longer differs. The fixture file is as it was.
+- `laneModesLockTheNotes` and `drivePanDrags`: a lane mode still changes nothing but its lane, except the start and the length of the one note whose
+  end, start, first node or last node was pressed (15). The tests ask `spotAt` before the press and allow that note alone.
+- `rollAddNodeOnFullLane`: more zoom, so that no node is within 13 px of its double-click; nearer than that, the press takes the node (13).
 
 
 ## T1-C Window
